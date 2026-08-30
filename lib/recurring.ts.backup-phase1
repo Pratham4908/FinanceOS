@@ -1,0 +1,28 @@
+import { Transaction } from "./types";
+
+export type RecurringRule={
+ id:string;name:string;accountId:string;amount:number;type:"income"|"expense";
+ category:string;merchant?:string;frequency:"weekly"|"monthly"|"yearly";
+ nextRun:string;active:boolean;
+};
+
+export function nextOccurrence(rule:RecurringRule,from=new Date()){
+ const d=new Date(from);
+ if(rule.frequency==="weekly")d.setDate(d.getDate()+7);
+ if(rule.frequency==="monthly")d.setMonth(d.getMonth()+1);
+ if(rule.frequency==="yearly")d.setFullYear(d.getFullYear()+1);
+ return d.toISOString();
+}
+
+export function materializeDueRules(rules:RecurringRule[],now=new Date()){
+ const due:RecurringRule[]=[]; const updated=rules.map(r=>{
+   if(!r.active||new Date(r.nextRun)>now)return r;
+   due.push(r); return {...r,nextRun:nextOccurrence(r,now)};
+ });
+ return {due,updated};
+}
+
+export function transactionFromRule(r:RecurringRule,date=new Date()):Transaction{
+ return {id:`rt_${Date.now()}_${r.id}`,accountId:r.accountId,amount:r.amount,type:r.type,
+ category:r.category,merchant:r.merchant,date:date.toISOString(),source:"recurring"};
+}

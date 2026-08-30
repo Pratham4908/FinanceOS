@@ -1,0 +1,785 @@
+import {supabase} from "./supabase";
+
+async function userId(){
+  if(!supabase)return null;
+
+  const {data,error}=await supabase.auth.getUser();
+
+  if(error)throw error;
+
+  return data.user?.id??null;
+}
+
+const cloudAccountIds=new Map<string,string>();
+
+function isUuid(value:any){
+  return typeof value==="string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
+export function rememberCloudAccountId(
+  localId:string,
+  cloudId:string
+){
+  if(localId && isUuid(cloudId)){
+    cloudAccountIds.set(localId,cloudId);
+  }
+}
+
+function normalizeDate(value:any){
+  if(!value)return null;
+
+  const v=String(value).trim();
+
+  if(/^\\d{4}$/.test(v)){
+    return `${v}-01-01`;
+  }
+
+  if(/^\\d{4}-\\d{2}$/.test(v)){
+    return `${v}-01`;
+  }
+
+  if(/^\\d{4}-\\d{2}-\\d{2}$/.test(v)){
+    return v;
+  }
+
+  const parsed=new Date(v);
+
+  if(Number.isNaN(parsed.getTime())){
+    return null;
+  }
+
+  return parsed.toISOString().slice(0,10);
+}
+
+export async function saveAccount(account:any){
+  const uid=await userId();
+
+  if(!uid)return;
+
+  const isUuid=(value:any)=>{
+    return typeof value==="string" &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+  };
+
+  /*
+   * Supabase account IDs are UUIDs.
+   *
+   * Finance OS may intentionally use local IDs such as
+   * provider_mock_bank_primary. Never send those IDs into
+   * the UUID primary-key column.
+   *
+   * For provider/legacy accounts, resolve the existing
+   * cloud account by name. If none exists, let Supabase
+   * generate a UUID.
+   */
+  let cloudId:string|undefined;
+
+  if(isUuid(account?.id)){
+    cloudId=String(account.id);
+  }else{
+    const existing=await supabase!
+      .from("accounts")
+      .select("id")
+      .eq("user_id",uid)
+      .eq("name",account?.name||"Account")
+      .limit(1);
+
+    if(existing.error)throw existing.error;
+
+    cloudId=existing.data?.[0]?.id;
+  }
+
+  const row:any={
+    user_id:uid,
+    name:account?.name||"Account",
+    institution:account?.institution||"",
+    type:account?.type||"bank",
+    balance:Number(account?.balance||0),
+    currency:account?.currency||"INR",
+    connected:!!account?.connected,
+    last_synced_at:account?.lastSyncedAt||null
+  };
+
+  /*
+   * Only send id when it is a valid UUID or when an
+   * existing cloud account was resolved.
+   */
+  if(cloudId){
+    row.id=cloudId;
+  }
+
+  const response=await supabase!
+    .from("accounts")
+    .upsert(row)
+    .select("id")
+    .single();
+
+  if(response.error)throw response.error;
+
+  const localId=String(account?.id||"");
+  const resolvedCloudId=String(response.data.id);
+
+  rememberCloudAccountId(localId,resolvedCloudId);
+
+  return {
+    localId,
+    cloudId:resolvedCloudId
+  };
+}
+
+export async function resolveCloudAccountId(
+  localId:string
+):Promise<string>{
+
+  if(isUuid(localId)){
+    return localId;
+  }
+
+  const cached=cloudAccountIds.get(localId);
+
+  if(cached){
+    return cached;
+  }
+
+  throw new Error(
+    `Cloud account UUID not resolved for local account ${localId}`
+  );
+}
+
+export async function deleteAccount(id:string){
+  const uid=await userId();
+
+  if(!uid)return;
+
+  const {error}=await supabase!
+    .from("accounts")
+    .delete()
+    .eq("id",id)
+    .eq("user_id",uid);
+
+  if(error)throw error;
+}
+
+export async function saveBudget(budget:any){
+  const uid=await userId();
+
+  if(!uid)return;
+
+  const {error}=await supabase!
+    .from("budgets")
+    .upsert({
+      id:budget.id,
+      user_id:uid,
+      category:budget.category,
+      monthly_limit:budget.monthlyLimit,
+      rollover:budget.rollover??false
+    });
+
+  if(error)throw error;
+}
+
+export async function deleteBudget(id:string){
+  const uid=await userId();
+
+  if(!uid)return;
+
+  const {error}=await supabase!
+    .from("budgets")
+    .delete()
+    .eq("id",id)
+    .eq("user_id",uid);
+
+  if(error)throw error;
+}
+
+export async function saveLiability(liability:any){
+  const uid=await userId();
+
+  if(!uid)return;
+
+  const {error}=await supabase!
+    .from("liabilities")
+    .upsert({
+      id:liability.id,
+      user_id:uid,
+      name:liability.name,
+      original_amount:liability.originalAmount,
+      outstanding_amount:liability.outstandingAmount
+    });
+
+  if(error)throw error;
+}
+
+export async function deleteLiability(id:string){
+  const uid=await userId();
+
+  if(!uid)return;
+
+  const {error}=await supabase!
+    .from("liabilities")
+    .delete()
+    .eq("id",id)
+    .eq("user_id",uid);
+
+  if(error)throw error;
+}
+
+export async function saveAsset(asset:any){
+  const uid=await userId();
+
+  if(!uid)return;
+
+  const {error}=await supabase!
+    .from("assets")
+    .upsert({
+      id:asset.id,
+      user_id:uid,
+      name:asset.name,
+      type:asset.type,
+      purchase_value:asset.purchaseValue,
+      current_value:asset.currentValue,
+      purchase_date:normalizeDate(asset.purchaseDate)
+    });
+
+  if(error)throw error;
+}
+
+export async function deleteAsset(id:string){
+  const uid=await userId();
+
+  if(!uid)return;
+
+  const {error}=await supabase!
+    .from("assets")
+    .delete()
+    .eq("id",id)
+    .eq("user_id",uid);
+
+  if(error)throw error;
+}
+
+export async function saveHolding(holding:any){
+  const uid=await userId();
+
+  if(!uid)return;
+
+  const {error}=await supabase!
+    .from("holdings")
+    .upsert({
+      id:holding.id,
+      user_id:uid,
+      symbol:holding.symbol,
+      name:holding.name,
+      quantity:holding.quantity,
+      average_cost:holding.averageCost,
+      current_price:holding.currentPrice,
+      asset_class:holding.assetClass,
+      currency:holding.currency
+    });
+
+  if(error)throw error;
+}
+
+export async function deleteHolding(id:string){
+  const uid=await userId();
+
+  if(!uid)return;
+
+  const {error}=await supabase!
+    .from("holdings")
+    .delete()
+    .eq("id",id)
+    .eq("user_id",uid);
+
+  if(error)throw error;
+}
+
+export async function saveInvestmentTransaction(t:any){
+  const uid=await userId();
+
+  if(!uid)return;
+
+  const {error}=await supabase!
+    .from("investment_transactions")
+    .upsert({
+      id:t.id,
+      user_id:uid,
+      holding_id:t.holdingId,
+      transaction_date:t.date,
+      type:t.type,
+      quantity:t.quantity,
+      price:t.price,
+      fees:t.fees,
+      note:t.note||null
+    });
+
+  if(error)throw error;
+}
+
+export async function deleteInvestmentTransaction(id:string){
+  const uid=await userId();
+
+  if(!uid)return;
+
+  const {error}=await supabase!
+    .from("investment_transactions")
+    .delete()
+    .eq("id",id)
+    .eq("user_id",uid);
+
+  if(error)throw error;
+}
+
+export async function saveRecurring(rule:any){
+  const uid=await userId();
+
+  if(!uid)return;
+
+  const {error}=await supabase!
+    .from("recurring_rules")
+    .upsert({
+      id:rule.id,
+      user_id:uid,
+      name:rule.name,
+      account_id:rule.accountId||null,
+      amount:rule.amount,
+      type:rule.type,
+      category:rule.category,
+      merchant:rule.merchant||null,
+      frequency:rule.frequency,
+      next_run:rule.nextRun,
+      active:rule.active
+    });
+
+  if(error)throw error;
+}
+
+export async function deleteRecurring(id:string){
+  const uid=await userId();
+
+  if(!uid)return;
+
+  const {error}=await supabase!
+    .from("recurring_rules")
+    .delete()
+    .eq("id",id)
+    .eq("user_id",uid);
+
+  if(error)throw error;
+}
+
+export async function saveGoal(goal:any){
+  const uid = await userId();
+
+  if(!uid)return;
+
+  const {error}=await supabase!
+    .from("goals")
+    .upsert({
+      id:goal.id,
+      user_id:uid,
+      name:goal.name,
+      target:goal.target,
+      current:goal.current,
+      deadline:goal.deadline||null
+    });
+
+  if(error)throw error;
+}
+
+export async function deleteGoal(id:string){
+  const uid=await userId();
+
+  if(!uid)return;
+
+  const {error}=await supabase!
+    .from("goals")
+    .delete()
+    .eq("id",id)
+    .eq("user_id",uid);
+
+  if(error)throw error;
+}
+
+export async function saveTransaction(t:any){
+  const uid=await userId();
+
+  if(!uid){
+    console.error("SAVE TRANSACTION NO USER");
+    return;
+  }
+
+  if(!t?.accountId){
+    console.error(
+      "SAVE TRANSACTION REJECTED: MISSING ACCOUNT",
+      {
+        id:t?.id,
+        amount:t?.amount,
+        type:t?.type,
+        category:t?.category,
+        date:t?.date
+      }
+    );
+
+    throw new Error(
+      `Transaction ${t?.id||"<unknown>"} has no accountId`
+    );
+  }
+
+  const cloudAccountId=
+    await resolveCloudAccountId(
+      String(t.accountId)
+    );
+
+  const row:any={
+    user_id:uid,
+    account_id:cloudAccountId,
+    destination_account_id:
+      isUuid(t.destinationAccountId)
+        ?t.destinationAccountId
+        :null,
+    amount:t.amount,
+    type:t.type,
+    category:t.category??null,
+    merchant:t.merchant??null,
+    description:t.note??null,
+    payment_method:t.paymentMethod??null,
+    transaction_date:t.date,
+    source:t.source,
+    external_id:t.externalId??null
+  };
+
+  if(isUuid(t.id)){
+    row.id=String(t.id);
+  }
+
+  const response=await supabase!
+    .from("transactions")
+    .upsert(row);
+
+  if(response.error){
+    console.error(
+      "SAVE TRANSACTION SUPABASE ERROR",
+      response.error
+    );
+    throw response.error;
+  }
+
+  console.log(
+    "SAVE TRANSACTION SUCCESS",
+    {
+      id:t.id,
+      externalId:t.externalId,
+      localAccountId:t.accountId,
+      cloudAccountId
+    }
+  );
+}
+
+export async function deleteTransaction(id:string){
+  const uid=await userId();
+
+  if(!uid)return;
+
+  const {error}=await supabase!
+    .from("transactions")
+    .delete()
+    .eq("id",id)
+    .eq("user_id",uid);
+
+  if(error)throw error;
+}
+
+export async function pullAll(){
+  const uid=await userId();
+
+  if(!uid)return null;
+
+  const tables=[
+    "accounts",
+    "transactions",
+    "assets",
+    "liabilities",
+    "goals",
+    "budgets",
+    "holdings",
+    "recurring_rules"
+  ] as const;
+
+  const out:any={};
+
+  for(const table of tables){
+    const {data,error}=await supabase!
+      .from(table)
+      .select("*")
+      .eq("user_id",uid);
+
+    if(error)throw error;
+
+    out[table]=data??[];
+  }
+
+  return {
+    accounts:out.accounts,
+    transactions:out.transactions,
+    assets:out.assets,
+    liabilities:out.liabilities,
+    goals:out.goals,
+    budgets:out.budgets,
+    holdings:out.holdings,
+    recurring:out.recurring_rules
+  };
+}
+
+export async function replaceCloudSnapshot(payload:any){
+  const uid=await userId();
+
+  if(!uid)return;
+
+  const isUuid=(value:any)=>{
+    return typeof value==="string" &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+  };
+
+  /*
+   * Local Finance OS can contain demo IDs such as a1/t1.
+   * Supabase uses UUID primary keys, so demo IDs must never
+   * be sent directly to UUID columns.
+   *
+   * Existing UUID records keep their IDs.
+   * Non-UUID local records receive fresh database-generated IDs.
+   */
+
+  const accountIdMap=new Map<string,string>();
+
+  const existingAccounts=await supabase!
+    .from("accounts")
+    .select("id,name")
+    .eq("user_id",uid);
+
+  if(existingAccounts.error)throw existingAccounts.error;
+
+  const existingByName=new Map<string,string>();
+
+  for(const row of existingAccounts.data||[]){
+    if(row.name){
+      existingByName.set(
+        String(row.name).trim().toLowerCase(),
+        String(row.id)
+      );
+    }
+  }
+
+  /*
+   * Build a deterministic local-account -> Supabase-account map.
+   *
+   * UUID local IDs are already valid Supabase IDs.
+   * Legacy IDs such as a1 are resolved by account name.
+   */
+  const accountRows=(payload.accounts||[]).map((a:any)=>{
+    const oldId=String(a.id||"");
+    const nameKey=String(a.name||"Account").trim().toLowerCase();
+
+    let cloudId:string|undefined;
+
+    if(isUuid(oldId)){
+      cloudId=oldId;
+    }else{
+      cloudId=existingByName.get(nameKey);
+    }
+
+    const row:any={
+      user_id:uid,
+      name:a.name||"Account",
+      institution:a.institution||"",
+      type:a.type||"bank",
+      balance:Number(a.balance||0),
+      currency:a.currency||"INR",
+      connected:!!a.connected,
+      last_synced_at:a.lastSyncedAt||null
+    };
+
+    if(cloudId){
+      row.id=cloudId;
+      accountIdMap.set(oldId,cloudId);
+    }
+
+    return row;
+  });
+
+  if(accountRows.length){
+
+    const {data,error}=await supabase!
+      .from("accounts")
+      .upsert(accountRows)
+      .select("id,name");
+
+    if(error)throw error;
+
+    /*
+     * Resolve any newly generated IDs back to the original
+     * local account IDs using the account row position/name.
+     */
+    for(const localAccount of payload.accounts||[]){
+
+      const oldId=String(localAccount.id||"");
+
+      if(accountIdMap.has(oldId))continue;
+
+      const nameKey=
+        String(localAccount.name||"Account")
+          .trim()
+          .toLowerCase();
+
+      const cloudAccount=(data||[]).find(
+        (x:any)=>
+          String(x.name||"")
+            .trim()
+            .toLowerCase()===nameKey
+      );
+
+      if(cloudAccount){
+        accountIdMap.set(
+          oldId,
+          String(cloudAccount.id)
+        );
+      }
+    }
+  }
+
+  const transactions=(payload.transactions||[])
+    .map((t:any)=>{
+
+      const localAccountId=
+        String(t.accountId||"");
+
+      const localDestinationId=
+        String(t.destinationAccountId||"");
+
+      const accountId=
+        localAccountId
+          ? accountIdMap.get(localAccountId)
+          : undefined;
+
+      const destinationId=
+        localDestinationId
+          ? accountIdMap.get(localDestinationId)
+          : undefined;
+
+      /*
+       * Never silently create an orphan transaction.
+       */
+      if(localAccountId && !accountId){
+
+        throw new Error(
+          `Unable to map transaction account ${localAccountId} for transaction ${t.id}`
+        );
+      }
+
+      if(localDestinationId && !destinationId){
+
+        throw new Error(
+          `Unable to map destination account ${localDestinationId} for transaction ${t.id}`
+        );
+      }
+
+      const row:any={
+        user_id:uid,
+        amount:Number(t.amount||0),
+        type:t.type||"expense",
+        category:t.category||null,
+        subcategory:t.subcategory||null,
+        merchant:t.merchant||null,
+        description:t.note||null,
+        payment_method:t.paymentMethod||null,
+        transaction_date:t.date,
+        source:t.source||"manual",
+        external_id:t.externalId||null
+      };
+
+      if(accountId){
+        row.account_id=accountId;
+      }
+
+      if(destinationId){
+        row.destination_account_id=destinationId;
+      }
+
+      if(isUuid(t.id)){
+        row.id=t.id;
+      }
+
+      return row;
+    });
+
+  if(transactions.length){
+
+    const {error}=await supabase!
+      .from("transactions")
+      .upsert(transactions);
+
+    if(error)throw error;
+  }
+
+  const simpleRows=[
+    ["assets",payload.assets||[],(x:any)=>({
+      user_id:uid,
+      ...(isUuid(x.id)?{id:x.id}:{}),
+      name:x.name||"Asset",
+      type:x.type||"other",
+      purchase_value:Number(x.purchaseValue||0),
+      current_value:Number(x.currentValue||0),
+      purchase_date:normalizeDate(x.purchaseDate)
+    })],
+
+    ["liabilities",payload.liabilities||[],(x:any)=>({
+      user_id:uid,
+      ...(isUuid(x.id)?{id:x.id}:{}),
+      name:x.name||"Liability",
+      original_amount:Number(x.originalAmount||0),
+      outstanding_amount:Number(x.outstandingAmount||0)
+    })],
+
+    ["goals",payload.goals||[],(x:any)=>({
+      user_id:uid,
+      ...(isUuid(x.id)?{id:x.id}:{}),
+      name:x.name||"Goal",
+      target:Number(x.target||0),
+      current:Number(x.current||0),
+      deadline:x.deadline||null
+    })],
+
+    ["budgets",payload.budgets||[],(x:any)=>({
+      user_id:uid,
+      ...(isUuid(x.id)?{id:x.id}:{}),
+      category:x.category||"Other",
+      monthly_limit:Number(x.monthlyLimit||0),
+      rollover:!!x.rollover
+    })],
+
+    ["holdings",payload.holdings||[],(x:any)=>({
+      user_id:uid,
+      ...(isUuid(x.id)?{id:x.id}:{}),
+      symbol:x.symbol||"",
+      name:x.name||"Holding",
+      quantity:Number(x.quantity||0),
+      average_cost:Number(x.averageCost||0),
+      current_price:Number(x.currentPrice||0),
+      asset_class:x.assetClass||"other",
+      currency:x.currency||"INR"
+    })]
+  ] as any[];
+
+  for(const [table,items,mapper] of simpleRows){
+    if(!items.length)continue;
+
+    const rows=items.map(mapper);
+
+    const {error}=await supabase!
+      .from(table)
+      .upsert(rows);
+
+    if(error)throw error;
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "result": [
+    "timeout",
+    ""
+  ],
+  "package_lock_created": false,
+  "node_modules_created": false
+}

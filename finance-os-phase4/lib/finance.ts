@@ -1,0 +1,8 @@
+import {Account,Asset,Liability,Transaction} from './types';
+export const totalAssets=(a:Account[],x:Asset[])=>a.filter(v=>v.type!=='credit_card').reduce((s,v)=>s+Math.max(v.balance,0),0)+x.reduce((s,v)=>s+v.currentValue,0);
+export const totalLiabilities=(a:Account[],l:Liability[])=>a.filter(v=>v.type==='credit_card').reduce((s,v)=>s+Math.max(-v.balance,0),0)+l.reduce((s,v)=>s+v.outstandingAmount,0);
+export const netWorth=(a:Account[],x:Asset[],l:Liability[])=>totalAssets(a,x)-totalLiabilities(a,l);
+export const monthlyCashFlow=(ts:Transaction[],month=new Date())=>ts.reduce((o,t)=>{const d=new Date(t.date);if(d.getFullYear()!==month.getFullYear()||d.getMonth()!==month.getMonth())return o;if(t.type==='income'||t.type==='refund')o.income+=t.amount;if(t.type==='expense'||t.type==='fee')o.expenses+=t.amount;return o},{income:0,expenses:0});
+export const applyTransaction=(accounts:Account[],t:Transaction)=>{const n=accounts.map(a=>({...a})),s=n.find(a=>a.id===t.accountId),d=t.destinationAccountId?n.find(a=>a.id===t.destinationAccountId):undefined;if(!s)return n;if(t.type==='income'||t.type==='refund')s.balance+=t.amount;else if(t.type==='expense'||t.type==='fee')s.balance-=t.amount;else if(t.type==='transfer'){s.balance-=t.amount;if(d)d.balance+=t.amount;}return n;};
+export const formatINR=(v:number)=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(v);
+export const compact=(v:number)=>{const a=Math.abs(v),sg=v<0?'-':'';if(a>=1e7)return `${sg}₹${(a/1e7).toFixed(2)}Cr`;if(a>=1e5)return `${sg}₹${(a/1e5).toFixed(2)}L`;if(a>=1e3)return `${sg}₹${(a/1e3).toFixed(1)}K`;return formatINR(v)};

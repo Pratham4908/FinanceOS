@@ -1,0 +1,258 @@
+import {Account,Goal,Transaction} from "./types";
+
+export type AlertItem={
+  id:string;
+  title:string;
+  message:string;
+  severity:"info"|"warning"|"critical";
+  createdAt:string;
+  read:boolean;
+};
+
+export type AlertBudget={
+  id:string;
+  category:string;
+  monthlyLimit:number;
+  rollover:boolean;
+};
+
+export type AlertRecurring={
+  id:string;
+  name:string;
+  accountId:string;
+  amount:number;
+  type:"income"|"expense";
+  category:string;
+  merchant?:string;
+  frequency:"weekly"|"monthly"|"yearly";
+  nextRun:string;
+  active:boolean;
+};
+
+const daysBetween=(a:Date,b:Date)=>{
+  return Math.ceil(
+    (a.getTime()-b.getTime())/
+    (1000*60*60*24)
+  );
+};
+
+export function buildAlerts(
+  transactions:Transaction[],
+  budgets:AlertBudget[]=[],
+  accounts:Account[]=[],
+  goals:Goal[]=[],
+  recurring:AlertRecurring[]=[]
+):AlertItem[]{
+
+  const out:AlertItem[]=[];
+  const now=new Date();
+
+  const expenses=transactions.filter(
+    t=>t.type==="expense"||t.type==="fee"
+  );
+
+  /*
+   * 1. LARGE TRANSACTIONS
+   */
+  const avg=
+    expenses.reduce(
+      (sum,t)=>sum+t.amount,
+      0
+    )/(expenses.length||1);
+
+  expenses
+    .filter(
+      t=>t.amount>Math.max(avg*4,10000)
+    )
+    .slice(0,5)
+    .forEach(t=>{
+
+      out.push({
+        id:`anomaly_${t.id}`,
+        title:"Large transaction detected",
+        message:
+          `${t.merchant||t.category} is significantly above your normal transaction size.`,
+        severity:"warning",
+        createdAt:t.date,
+        read:false
+      });
+
+    });
+
+  /*
+   * 2. BUDGET ALERTS
+   */
+  for(const b of budgets){
+
+    if(b.monthlyLimit<=0)continue;
+
+    const spent=expenses
+      .filter(t=>{
+        const d=new Date(t.date);
+
+        return(
+          t.category===b.category&&
+          d.getFullYear()===now.getFullYear()&&
+          d.getMonth()===now.getMonth()
+        );
+      })
+      .reduce(
+        (sum,t)=>sum+t.amount,
+        0
+      );
+
+    const ratio=spent/b.monthlyLimit;
+
+    if(ratio>=1){
+
+      out.push({
+        id:`budget_exceeded_${b.id}`,
+        title:`${b.category} budget exceeded`,
+        message:
+          `You are over the monthly limit by ₹${(spent-b.monthlyLimit).toFixed(0)}.`,
+        severity:"critical",
+        createdAt:now.toISOString(),
+        read:false
+      });
+
+    }else if(ratio>=0.8){
+
+      out.push({
+        id:`budget_warning_${b.id}`,
+        title:`${b.category} budget almost full`,
+        message:
+          `You have used ${Math.round(ratio*100)}% of this month's budget.`,
+        severity:"warning",
+        createdAt:now.toISOString(),
+        read:false
+      });
+
+    }
+  }
+
+  /*
+   * 3. LOW ACCOUNT BALANCE
+   */
+  for(const account of accounts){
+
+    if(
+      account.type==="credit_card"||
+      account.type==="investment"
+    )continue;
+
+    if(account.balance<5000){
+
+      out.push({
+        id:`low_balance_${account.id}`,
+        title:"Low account balance",
+        message:
+          `${account.name} has only ₹${account.balance.toFixed(0)} available.`,
+        severity:account.balance<1000
+          ?"critical"
+          :"warning",
+        createdAt:now.toISOString(),
+        read:false
+      });
+
+    }
+  }
+
+  /*
+   * 4. GOAL DEADLINE
+   */
+  for(const goal of goals){
+
+    if(!goal.deadline||goal.current>=goal.target)continue;
+
+    const deadline=new Date(goal.deadline);
+    const days=daysBetween(deadline,now);
+
+    if(days>=0&&days<=30){
+
+      const remaining=Math.max(
+        0,
+        goal.target-goal.current
+      );
+
+      out.push({
+        id:`goal_deadline_${goal.id}`,
+        title:"Goal deadline approaching",
+        message:
+          `${goal.name} has ₹${remaining.toFixed(0)} remaining with ${days} day${days===1?"":"s"} left.`,
+        severity:days<=7
+          ?"critical"
+          :"warning",
+        createdAt:now.toISOString(),
+        read:false
+      });
+
+    }
+  }
+
+  /*
+   * 5. RECURRING PAYMENT DUE
+   */
+  for(const rule of recurring){
+
+    if(!rule.active||rule.type!=="expense")continue;
+
+    const next=new Date(rule.nextRun);
+    const days=daysBetween(next,now);
+
+    if(days>=0&&days<=7){
+
+      out.push({
+        id:`recurring_due_${rule.id}`,
+        title:"Recurring payment due soon",
+        message:
+          `${rule.name} of ₹${rule.amount.toFixed(0)} is due in ${days} day${days===1?"":"s"}.`,
+        severity:days<=1
+          ?"critical"
+          :"info",
+        createdAt:now.toISOString(),
+        read:false
+      });
+
+    }
+  }
+
+  /*
+   * 6. TOP SPENDING CATEGORY
+   */
+  const categoryTotals=
+    expenses.reduce<Record<string,number>>(
+      (out,t)=>{
+        const d=new Date(t.date);
+
+        if(
+          d.getFullYear()===now.getFullYear()&&
+          d.getMonth()===now.getMonth()
+        ){
+          out[t.category]=
+            (out[t.category]||0)+t.amount;
+        }
+
+        return out;
+      },
+      {}
+    );
+
+  const top=Object.entries(categoryTotals)
+    .sort((a,b)=>b[1]-a[1])[0];
+
+  if(top&&top[1]>0){
+
+    out.push({
+      id:"top_category",
+      title:"Top spending category",
+      message:
+        `${top[0]} is your largest spending category this month.`,
+      severity:"info",
+      createdAt:now.toISOString(),
+      read:false
+    });
+
+  }
+
+  return out;
+}

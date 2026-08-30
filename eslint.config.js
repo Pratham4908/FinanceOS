@@ -1,0 +1,38 @@
+import eslint from "@eslint/js";
+
+export default [
+  {
+    ignores: [
+      "node_modules/**",
+      ".expo/**",
+      "dist/**",
+      "build/**"
+    ]
+  },
+
+  eslint.configs.recommended,
+
+  {
+    files: [
+      "app.config.js",
+      "scripts/**/*.mjs",
+      "jest.setup.js"
+    ],
+    languageOptions: {
+      globals: {
+        console: "readonly",
+        process: "readonly",
+        module: "readonly"
+      }
+    }
+  },
+
+  {
+    files: ["jest.setup.js"],
+    languageOptions: {
+      globals: {
+        jest: "readonly"
+      }
+    }
+  }
+];

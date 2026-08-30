@@ -1,0 +1,33 @@
+import {
+  FINANCE_BACKGROUND_TASK,
+  executeFinanceBackgroundTask,
+  defineFinanceBackgroundTask
+} from "../lib/background";
+
+describe("Finance OS background scheduler",()=>{
+
+  test("has a stable task name",()=>{
+    expect(
+      FINANCE_BACKGROUND_TASK
+    ).toBe(
+      "finance-os-background"
+    );
+  });
+
+  test("background execution hydrates before automation",async()=>{
+    const result=
+      await executeFinanceBackgroundTask();
+
+    expect(typeof result)
+      .toBe("boolean");
+  });
+
+  test("task definition is safe to initialize",()=>{
+    const result=
+      defineFinanceBackgroundTask();
+
+    expect(result)
+      .toBe(true);
+  });
+
+});

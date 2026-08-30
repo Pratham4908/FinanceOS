@@ -1,0 +1,14 @@
+{
+  "audit": {
+    "returncode": 0,
+    "output": "{\n  \"ok\": true,\n  \"findings\": [],\n  \"missing\": [],\n  \"scannedAt\": \"2026-08-17T15:11:37.370Z\"\n}\n"
+  },
+  "probe": {
+    "returncode": 0,
+    "output": "{\n  \"node\": \"v22.16.0\",\n  \"npm\": \"10.9.2\",\n  \"npx\": \"10.9.2\",\n  \"packageManager\": \"unknown\",\n  \"nodeModules\": false,\n  \"expoInstalled\": false,\n  \"jestInstalled\": false\n}\n"
+  },
+  "dependency": {
+    "returncode": 1,
+    "output": "{\n  \"packageLock\": false,\n  \"nodeModules\": false,\n  \"expo\": false,\n  \"jest\": false,\n  \"readyForCi\": false\n}\n"
+  }
+}

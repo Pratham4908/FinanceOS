@@ -1,0 +1,16 @@
+module.exports = {
+  name: "Finance OS",
+  slug: "finance-os",
+  version: "0.1.0",
+  newArchEnabled: true,
+
+  plugins: [
+    "expo-background-task"
+  ],
+
+  extra: {
+    eas: {
+      projectId: process.env.EAS_PROJECT_ID || undefined
+    }
+  }
+};

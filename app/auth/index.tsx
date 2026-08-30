@@ -1,0 +1,8 @@
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { router } from "expo-router";
+import { colors } from "@/constants/theme";
+
+export default function Auth(){
+ return <View style={s.screen}><View style={s.logo}><Text style={s.logoText}>F</Text></View><Text style={s.brand}>FINANCE OS</Text><Text style={s.title}>Know your money.</Text><Text style={s.subtitle}>A private command center for everything you own, owe, earn and spend.</Text><Pressable style={s.primary} onPress={()=>router.push("/auth/login")}><Text style={s.primaryText}>Sign in</Text></Pressable><Pressable style={s.secondary} onPress={()=>router.push("/auth/signup")}><Text style={s.secondaryText}>Create account</Text></Pressable></View>
+}
+const s=StyleSheet.create({screen:{flex:1,backgroundColor:colors.background,padding:24,justifyContent:"center",alignItems:"stretch"},logo:{width:72,height:72,borderRadius:22,backgroundColor:colors.deepBlue,alignItems:"center",justifyContent:"center",alignSelf:"center"},logoText:{color:"#fff",fontSize:34,fontWeight:"900"},brand:{textAlign:"center",color:colors.primary,fontSize:12,fontWeight:"900",letterSpacing:2,marginTop:15},title:{textAlign:"center",fontSize:34,fontWeight:"900",color:colors.text,marginTop:8},subtitle:{textAlign:"center",fontSize:14,color:colors.secondary,lineHeight:21,marginTop:8,marginBottom:30},primary:{height:54,borderRadius:16,backgroundColor:colors.primary,alignItems:"center",justifyContent:"center"},primaryText:{color:"#fff",fontWeight:"900",fontSize:15},secondary:{height:54,borderRadius:16,borderWidth:1,borderColor:colors.border,backgroundColor:"#fff",alignItems:"center",justifyContent:"center",marginTop:12},secondaryText:{color:colors.primary,fontWeight:"900",fontSize:15}});

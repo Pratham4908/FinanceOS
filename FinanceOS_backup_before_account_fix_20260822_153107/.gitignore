@@ -1,0 +1,23 @@
+
+.env
+.env.local
+
+# Expo local state
+.expo/
+
+# Node dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+
+# Native build outputs
+android/.gradle/
+android/app/build/
+android/build/
+ios/build/
+
+# Generated release/QA reports
+release-audit.json
+release-gate-result.json

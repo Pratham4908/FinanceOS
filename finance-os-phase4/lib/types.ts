@@ -1,0 +1,8 @@
+export type AccountType='bank'|'cash'|'credit_card'|'wallet'|'investment';
+export type TransactionType='income'|'expense'|'transfer'|'investment_buy'|'investment_sell'|'refund'|'fee'|'liability_payment';
+export type AssetType='financial'|'property'|'vehicle'|'electronics'|'gold'|'digital'|'other';
+export type Account={id:string;name:string;institution:string;type:AccountType;balance:number;connected:boolean;lastSyncedAt?:string};
+export type Transaction={id:string;accountId:string;destinationAccountId?:string;amount:number;type:TransactionType;category:string;merchant?:string;note?:string;paymentMethod?:string;date:string;source:'manual'|'sync'|'demo';externalId?:string};
+export type Asset={id:string;name:string;type:AssetType;purchaseValue:number;currentValue:number;purchaseDate?:string};
+export type Liability={id:string;name:string;originalAmount:number;outstandingAmount:number};
+export type Goal={id:string;name:string;target:number;current:number;deadline?:string};

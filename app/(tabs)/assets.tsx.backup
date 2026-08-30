@@ -1,0 +1,21 @@
+import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { colors } from "@/constants/theme";
+import { formatINR } from "@/lib/finance";
+import { useFinanceStore } from "@/lib/store";
+
+export default function Assets() {
+ const assets=useFinanceStore(s=>s.assets);
+ const total=assets.reduce((s,a)=>s+a.currentValue,0);
+ return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+  <Text style={styles.title}>Assets</Text>
+  <Text style={styles.subtitle}>Everything you own and track.</Text>
+  <View style={styles.hero}><Text style={styles.label}>TOTAL TRACKED ASSETS</Text><Text style={styles.value}>{formatINR(total)}</Text><Text style={styles.meta}>{assets.length} assets</Text></View>
+  {assets.map(a=><View style={styles.card} key={a.id}><View style={styles.icon}><Ionicons name="cube-outline" size={19} color={colors.primary}/></View><View style={{flex:1}}><Text style={styles.name}>{a.name}</Text><Text style={styles.meta}>{a.type}</Text></View><View><Text style={styles.amount}>{formatINR(a.currentValue)}</Text><Text style={styles.purchase}>Bought {formatINR(a.purchaseValue)}</Text></View></View>)}
+ </ScrollView>
+}
+const styles=StyleSheet.create({
+ screen:{flex:1,backgroundColor:colors.background},content:{padding:20,paddingTop:58,paddingBottom:40},title:{fontSize:30,fontWeight:"900",color:colors.text},subtitle:{fontSize:13,color:colors.secondary,marginTop:4,marginBottom:18},
+ hero:{backgroundColor:colors.deepBlue,borderRadius:22,padding:22,marginBottom:14},label:{fontSize:10,fontWeight:"800",letterSpacing:1,color:"#DCE9FF"},value:{fontSize:30,fontWeight:"900",color:"#fff",marginTop:6},meta:{fontSize:11,color:colors.secondary,marginTop:4},heroMeta:{color:"#DCE9FF"},
+ card:{backgroundColor:"#fff",borderRadius:16,padding:15,flexDirection:"row",alignItems:"center",marginBottom:8},icon:{width:40,height:40,borderRadius:12,backgroundColor:colors.lightBlue,alignItems:"center",justifyContent:"center",marginRight:12},name:{fontWeight:"800",color:colors.text},amount:{fontWeight:"800",color:colors.text},purchase:{fontSize:10,color:colors.secondary,marginTop:3}
+});

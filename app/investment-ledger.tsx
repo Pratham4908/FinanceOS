@@ -1,0 +1,762 @@
+import {useMemo,useState} from "react";
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View
+} from "react-native";
+import {Ionicons} from "@expo/vector-icons";
+import {colors} from "@/constants/theme";
+import {formatINR} from "@/lib/finance";
+import {xirr} from "@/lib/xirr";
+import {
+  cashFlowForHolding,
+  InvestmentTxn
+} from "@/lib/investmentLedger";
+import {useFinanceStore} from "@/lib/store";
+
+const types:InvestmentTxn["type"][]=[
+  "buy",
+  "sell",
+  "dividend",
+  "fee"
+];
+
+export default function InvestmentLedger(){
+
+  const {
+    holdings,
+    investmentTransactions,
+    addInvestmentTransaction,
+    updateInvestmentTransaction,
+    deleteInvestmentTransaction
+  }=useFinanceStore();
+
+  const [show,setShow]=useState(false);
+  const [editing,setEditing]=useState<InvestmentTxn|null>(null);
+
+  const [holdingId,setHoldingId]=useState(
+    holdings[0]?.id||""
+  );
+
+  const [type,setType]=useState<
+    InvestmentTxn["type"]
+  >("buy");
+
+  const [qty,setQty]=useState("");
+  const [price,setPrice]=useState("");
+  const [fees,setFees]=useState("0");
+  const [note,setNote]=useState("");
+
+  const reset=()=>{
+    setEditing(null);
+    setHoldingId(holdings[0]?.id||"");
+    setType("buy");
+    setQty("");
+    setPrice("");
+    setFees("0");
+    setNote("");
+    setShow(false);
+  };
+
+  const openCreate=()=>{
+    setEditing(null);
+    setHoldingId(holdings[0]?.id||"");
+    setType("buy");
+    setQty("");
+    setPrice("");
+    setFees("0");
+    setNote("");
+    setShow(true);
+  };
+
+  const openEdit=(t:InvestmentTxn)=>{
+    setEditing(t);
+    setHoldingId(t.holdingId);
+    setType(t.type);
+    setQty(String(t.quantity));
+    setPrice(String(t.price));
+    setFees(String(t.fees));
+    setNote(t.note||"");
+    setShow(true);
+  };
+
+  const save=()=>{
+    const q=Number(qty);
+    const p=Number(price);
+    const f=Number(fees)||0;
+
+    if(
+      !holdingId||
+      !q||
+      q<0||
+      p<0||
+      f<0
+    ){
+      Alert.alert(
+        "Invalid investment event",
+        "Enter valid holding, quantity, price and fees."
+      );
+      return;
+    }
+
+    if(editing){
+      updateInvestmentTransaction(
+        editing.id,
+        {
+          holdingId,
+          type,
+          quantity:q,
+          price:p,
+          fees:f,
+          note:note.trim()||undefined
+        }
+      );
+    }else{
+      addInvestmentTransaction({
+        id:`it_${Date.now()}`,
+        holdingId,
+        date:new Date().toISOString(),
+        type,
+        quantity:q,
+        price:p,
+        fees:f,
+        note:note.trim()||undefined
+      });
+    }
+
+    reset();
+  };
+
+  const confirmDelete=(t:InvestmentTxn)=>{
+    Alert.alert(
+      "Delete investment event?",
+      `${t.type.toUpperCase()} · ${formatINR(t.quantity*t.price)}`,
+      [
+        {
+          text:"Cancel",
+          style:"cancel"
+        },
+        {
+          text:"Delete",
+          style:"destructive",
+          onPress:()=>{
+            deleteInvestmentTransaction(t.id);
+          }
+        }
+      ]
+    );
+  };
+
+  const grouped=useMemo(
+    ()=>holdings.map(h=>({
+      holding:h,
+      transactions:
+        investmentTransactions
+          .filter(t=>t.holdingId===h.id)
+          .slice()
+          .sort(
+            (a,b)=>
+              +new Date(b.date)-
+              +new Date(a.date)
+          )
+    })),
+    [holdings,investmentTransactions]
+  );
+
+  return (
+    <View style={s.screen}>
+
+      <ScrollView
+        contentContainerStyle={s.content}
+      >
+
+        <View style={s.head}>
+          <View>
+            <Text style={s.title}>
+              Investment Ledger
+            </Text>
+
+            <Text style={s.sub}>
+              Track every investment event.
+            </Text>
+          </View>
+
+          <Pressable
+            style={s.add}
+            onPress={openCreate}
+          >
+            <Ionicons
+              name="add"
+              size={24}
+              color="#fff"
+            />
+          </Pressable>
+        </View>
+
+        {grouped.map(({holding,transactions})=>{
+
+          const rate=xirr(
+            cashFlowForHolding(
+              transactions,
+              holding.quantity,
+              holding.currentPrice
+            )
+          );
+
+          return (
+            <View
+              style={s.section}
+              key={holding.id}
+            >
+
+              <View style={s.holdingHeader}>
+
+                <View style={s.icon}>
+                  <Ionicons
+                    name="trending-up-outline"
+                    size={19}
+                    color={colors.primary}
+                  />
+                </View>
+
+                <View style={{flex:1}}>
+                  <Text style={s.name}>
+                    {holding.symbol}
+                  </Text>
+
+                  <Text style={s.meta}>
+                    {holding.name} ·{" "}
+                    {transactions.length} events
+                  </Text>
+                </View>
+
+                <View style={s.summary}>
+                  <Text style={s.amount}>
+                    {formatINR(
+                      holding.quantity*
+                      holding.currentPrice
+                    )}
+                  </Text>
+
+                  <Text style={s.rate}>
+                    {rate==null
+                      ?"XIRR —"
+                      :`XIRR ${(rate*100).toFixed(2)}%`}
+                  </Text>
+                </View>
+
+              </View>
+
+              {transactions.length===0?(
+                <View style={s.empty}>
+                  <Text style={s.emptyText}>
+                    No investment events yet.
+                  </Text>
+                </View>
+              ):(
+                transactions.map(t=>(
+                  <Pressable
+                    key={t.id}
+                    style={s.event}
+                    onPress={()=>openEdit(t)}
+                    onLongPress={()=>confirmDelete(t)}
+                  >
+
+                    <View style={s.eventIcon}>
+                      <Ionicons
+                        name={
+                          t.type==="buy"
+                            ?"arrow-down-circle-outline"
+                            :t.type==="sell"
+                            ?"arrow-up-circle-outline"
+                            :t.type==="dividend"
+                            ?"cash-outline"
+                            :"receipt-outline"
+                        }
+                        size={18}
+                        color={
+                          t.type==="buy"
+                            ?colors.red
+                            :colors.primary
+                        }
+                      />
+                    </View>
+
+                    <View style={{flex:1}}>
+                      <View style={s.eventRow}>
+                        <Text style={s.eventType}>
+                          {t.type.toUpperCase()}
+                        </Text>
+
+                        <Text style={s.eventValue}>
+                          {formatINR(
+                            t.quantity*t.price
+                          )}
+                        </Text>
+                      </View>
+
+                      <Text style={s.meta}>
+                        {new Date(
+                          t.date
+                        ).toLocaleDateString("en-IN")}
+                        {" · "}
+                        Qty {t.quantity}
+                        {" · "}
+                        Price {formatINR(t.price)}
+                      </Text>
+
+                      {t.fees>0&&(
+                        <Text style={s.meta}>
+                          Fees {formatINR(t.fees)}
+                        </Text>
+                      )}
+
+                      {t.note&&(
+                        <Text style={s.note}>
+                          {t.note}
+                        </Text>
+                      )}
+                    </View>
+
+                    <Ionicons
+                      name="chevron-forward"
+                      size={18}
+                      color={colors.muted}
+                    />
+
+                  </Pressable>
+                ))
+              )}
+
+            </View>
+          );
+        })}
+
+        {!holdings.length&&(
+          <View style={s.emptyCard}>
+            <Ionicons
+              name="trending-up-outline"
+              size={34}
+              color={colors.primary}
+            />
+
+            <Text style={s.emptyTitle}>
+              No holdings yet
+            </Text>
+
+            <Text style={s.meta}>
+              Add a holding from Investments
+              before recording ledger events.
+            </Text>
+          </View>
+        )}
+
+      </ScrollView>
+
+      {show&&(
+        <View style={s.overlay}>
+
+          <View style={s.sheet}>
+
+            <View style={s.row}>
+              <Text style={s.sheetTitle}>
+                {editing
+                  ?"Edit investment event"
+                  :"Investment event"}
+              </Text>
+
+              <Pressable onPress={reset}>
+                <Ionicons
+                  name="close"
+                  size={24}
+                  color={colors.secondary}
+                />
+              </Pressable>
+            </View>
+
+            <Text style={s.fieldLabel}>
+              Holding
+            </Text>
+
+            <ScrollView horizontal>
+              {holdings.map(h=>(
+                <Pressable
+                  key={h.id}
+                  onPress={()=>setHoldingId(h.id)}
+                  style={[
+                    s.chip,
+                    holdingId===h.id&&s.active
+                  ]}
+                >
+                  <Text
+                    style={[
+                      s.chipText,
+                      holdingId===h.id&&
+                      s.activeText
+                    ]}
+                  >
+                    {h.symbol}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+
+            <Text style={s.fieldLabel}>
+              Event type
+            </Text>
+
+            <ScrollView horizontal>
+              {types.map(t=>(
+                <Pressable
+                  key={t}
+                  onPress={()=>setType(t)}
+                  style={[
+                    s.chip,
+                    type===t&&s.active
+                  ]}
+                >
+                  <Text
+                    style={[
+                      s.chipText,
+                      type===t&&s.activeText
+                    ]}
+                  >
+                    {t}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+
+            <TextInput
+              value={qty}
+              onChangeText={setQty}
+              keyboardType="decimal-pad"
+              placeholder="Quantity"
+              placeholderTextColor={colors.muted}
+              style={s.input}
+            />
+
+            <TextInput
+              value={price}
+              onChangeText={setPrice}
+              keyboardType="decimal-pad"
+              placeholder="Price / dividend per unit ₹"
+              placeholderTextColor={colors.muted}
+              style={s.input}
+            />
+
+            <TextInput
+              value={fees}
+              onChangeText={setFees}
+              keyboardType="decimal-pad"
+              placeholder="Fees ₹"
+              placeholderTextColor={colors.muted}
+              style={s.input}
+            />
+
+            <TextInput
+              value={note}
+              onChangeText={setNote}
+              placeholder="Note (optional)"
+              placeholderTextColor={colors.muted}
+              style={s.input}
+            />
+
+            <Pressable
+              style={s.save}
+              onPress={save}
+            >
+              <Text style={s.saveText}>
+                {editing
+                  ?"Save changes"
+                  :"Record event"}
+              </Text>
+            </Pressable>
+
+            {editing&&(
+              <Pressable
+                style={s.deleteButton}
+                onPress={()=>
+                  confirmDelete(editing)
+                }
+              >
+                <Text style={s.deleteText}>
+                  Delete event
+                </Text>
+              </Pressable>
+            )}
+
+          </View>
+        </View>
+      )}
+
+    </View>
+  );
+}
+
+const s=StyleSheet.create({
+
+  screen:{
+    flex:1,
+    backgroundColor:colors.background
+  },
+
+  content:{
+    padding:20,
+    paddingTop:58,
+    paddingBottom:90
+  },
+
+  head:{
+    flexDirection:"row",
+    justifyContent:"space-between",
+    alignItems:"center"
+  },
+
+  title:{
+    fontSize:30,
+    fontWeight:"900",
+    color:colors.text
+  },
+
+  sub:{
+    fontSize:13,
+    color:colors.secondary,
+    marginTop:4,
+    marginBottom:18
+  },
+
+  add:{
+    width:46,
+    height:46,
+    borderRadius:16,
+    backgroundColor:colors.primary,
+    alignItems:"center",
+    justifyContent:"center"
+  },
+
+  section:{
+    marginBottom:15
+  },
+
+  holdingHeader:{
+    backgroundColor:"#fff",
+    borderRadius:18,
+    padding:15,
+    flexDirection:"row",
+    alignItems:"center"
+  },
+
+  icon:{
+    width:40,
+    height:40,
+    borderRadius:12,
+    backgroundColor:colors.lightBlue,
+    alignItems:"center",
+    justifyContent:"center",
+    marginRight:12
+  },
+
+  name:{
+    fontWeight:"900",
+    color:colors.text
+  },
+
+  meta:{
+    fontSize:11,
+    color:colors.secondary,
+    marginTop:3
+  },
+
+  summary:{
+    alignItems:"flex-end"
+  },
+
+  amount:{
+    fontWeight:"900",
+    color:colors.text
+  },
+
+  rate:{
+    fontSize:11,
+    fontWeight:"800",
+    color:colors.primary,
+    marginTop:3
+  },
+
+  event:{
+    backgroundColor:"#fff",
+    borderRadius:14,
+    padding:13,
+    marginTop:6,
+    flexDirection:"row",
+    alignItems:"center"
+  },
+
+  eventIcon:{
+    width:34,
+    height:34,
+    borderRadius:10,
+    backgroundColor:colors.lightBlue,
+    alignItems:"center",
+    justifyContent:"center",
+    marginRight:10
+  },
+
+  eventRow:{
+    flexDirection:"row",
+    justifyContent:"space-between",
+    alignItems:"center"
+  },
+
+  eventType:{
+    fontSize:11,
+    fontWeight:"900",
+    color:colors.text
+  },
+
+  eventValue:{
+    fontSize:12,
+    fontWeight:"800",
+    color:colors.text,
+    marginLeft:10
+  },
+
+  note:{
+    fontSize:11,
+    color:colors.secondary,
+    marginTop:4
+  },
+
+  empty:{
+    backgroundColor:"#fff",
+    padding:15,
+    borderRadius:14,
+    marginTop:6
+  },
+
+  emptyText:{
+    fontSize:12,
+    color:colors.secondary
+  },
+
+  emptyCard:{
+    backgroundColor:"#fff",
+    borderRadius:20,
+    padding:25,
+    alignItems:"center",
+    marginTop:10
+  },
+
+  emptyTitle:{
+    fontSize:18,
+    fontWeight:"900",
+    color:colors.text,
+    marginTop:10
+  },
+
+  overlay:{
+    position:"absolute",
+    left:0,
+    right:0,
+    top:0,
+    bottom:0,
+    backgroundColor:"rgba(23,32,51,.28)",
+    justifyContent:"flex-end"
+  },
+
+  sheet:{
+    backgroundColor:"#fff",
+    borderTopLeftRadius:26,
+    borderTopRightRadius:26,
+    padding:20,
+    paddingBottom:35
+  },
+
+  row:{
+    flexDirection:"row",
+    justifyContent:"space-between",
+    alignItems:"center"
+  },
+
+  sheetTitle:{
+    fontSize:22,
+    fontWeight:"900",
+    color:colors.text
+  },
+
+  fieldLabel:{
+    fontSize:11,
+    fontWeight:"800",
+    color:colors.secondary,
+    marginTop:14,
+    marginBottom:2
+  },
+
+  input:{
+    height:50,
+    borderWidth:1,
+    borderColor:colors.border,
+    borderRadius:14,
+    paddingHorizontal:15,
+    fontSize:14,
+    color:colors.text,
+    marginTop:10
+  },
+
+  chip:{
+    paddingHorizontal:14,
+    paddingVertical:10,
+    borderRadius:20,
+    backgroundColor:colors.background,
+    marginRight:7,
+    marginTop:7
+  },
+
+  active:{
+    backgroundColor:colors.lightBlue
+  },
+
+  chipText:{
+    fontSize:12,
+    color:colors.secondary
+  },
+
+  activeText:{
+    color:colors.primary,
+    fontWeight:"800"
+  },
+
+  save:{
+    height:52,
+    borderRadius:15,
+    backgroundColor:colors.primary,
+    alignItems:"center",
+    justifyContent:"center",
+    marginTop:15
+  },
+
+  saveText:{
+    color:"#fff",
+    fontWeight:"900"
+  },
+
+  deleteButton:{
+    height:50,
+    borderRadius:15,
+    backgroundColor:colors.lightRed,
+    alignItems:"center",
+    justifyContent:"center",
+    marginTop:10
+  },
+
+  deleteText:{
+    color:colors.red,
+    fontWeight:"900"
+  }
+
+});

@@ -1,0 +1,156 @@
+import {useEffect,useState} from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View
+} from "react-native";
+import {Ionicons} from "@expo/vector-icons";
+import {router} from "expo-router";
+import {colors} from "@/constants/theme";
+import {
+  authenticateFinanceOS
+} from "@/lib/deviceSecurity";
+import {
+  setFinanceOSUnlocked
+} from "@/lib/session";
+
+export default function Lock(){
+
+  const [busy,setBusy]=useState(true);
+  const [ok,setOk]=useState(false);
+  const [errorText,setErrorText]=useState("");
+
+  const authenticate=async()=>{
+
+    setBusy(true);
+
+    const result=
+      await authenticateFinanceOS();
+
+    setOk(result.success);
+    setErrorText(result.error || "");
+    setBusy(false);
+
+    if(result.success){
+      setFinanceOSUnlocked(true);
+      router.replace("/(tabs)/home");
+    }
+  };
+
+  useEffect(()=>{
+    void authenticate();
+  },[]);
+
+  if(ok){
+
+    return(
+      <View style={s.v}>
+
+        <Ionicons
+          name="checkmark-circle"
+          size={50}
+          color={colors.primary}
+        />
+
+        <Text style={s.t}>
+          Finance OS unlocked
+        </Text>
+
+      </View>
+    );
+  }
+
+  return(
+
+    <View style={s.v}>
+
+      <Ionicons
+        name="lock-closed"
+        size={48}
+        color={colors.primary}
+      />
+
+      <Text style={s.t}>
+        Finance OS is locked
+      </Text>
+
+      <Text style={s.p}>
+        {busy
+          ?"Authenticating securely…"
+          :("Authentication failed: " + (errorText || "Unknown error"))}
+      </Text>
+
+      {busy&&(
+        <ActivityIndicator
+          color={colors.primary}
+          style={{marginTop:15}}
+        />
+      )}
+
+      {!busy&&(
+        <Pressable
+          style={s.btn}
+          onPress={()=>void authenticate()}
+        >
+
+          <Ionicons
+            name="finger-print-outline"
+            size={19}
+            color="#fff"
+          />
+
+          <Text style={s.btnText}>
+            Try again
+          </Text>
+
+        </Pressable>
+      )}
+
+    </View>
+  );
+}
+
+const s=StyleSheet.create({
+
+  v:{
+    flex:1,
+    backgroundColor:colors.background,
+    alignItems:"center",
+    justifyContent:"center",
+    padding:25
+  },
+
+  t:{
+    fontSize:24,
+    fontWeight:"900",
+    color:colors.text,
+    marginTop:12
+  },
+
+  p:{
+    fontSize:13,
+    color:colors.secondary,
+    marginTop:5,
+    textAlign:"center"
+  },
+
+  btn:{
+    marginTop:20,
+    height:50,
+    paddingHorizontal:24,
+    borderRadius:15,
+    backgroundColor:colors.primary,
+    flexDirection:"row",
+    alignItems:"center",
+    justifyContent:"center",
+    gap:8
+  },
+
+  btnText:{
+    color:"#fff",
+    fontWeight:"900"
+  }
+
+});

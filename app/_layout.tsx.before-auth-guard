@@ -1,0 +1,127 @@
+import {Stack,router,usePathname} from "expo-router";
+import {SafeAreaProvider} from "react-native-safe-area-context";
+import {useEffect,useState} from "react";
+import {useFinanceStore} from "@/lib/store";
+import {
+  getSecurityPrefs,
+  isFinanceOSUnlocked,
+  setFinanceOSUnlocked
+} from "@/lib/session";
+import {biometricAvailability} from "@/lib/deviceSecurity";
+import {subscribeToFinanceChanges} from "@/lib/realtime";
+
+export default function RootLayout(){
+
+  const hydrate=useFinanceStore(
+    s=>s.hydrate
+  );
+
+  const pathname=usePathname();
+
+  useEffect(()=>{
+    console.log("FINANCE ROUTE PATHNAME",pathname);
+  },[pathname]);
+
+  const [checking,setChecking]=useState(true);
+
+  useEffect(()=>{
+    void hydrate().then(()=>{
+      void useFinanceStore.getState().refreshTransactions();
+    }).catch(error=>{
+      console.error("STARTUP HYDRATE FAILED",error);
+    });
+  },[hydrate]);
+
+  useEffect(()=>{
+
+    const unsubscribe=
+      subscribeToFinanceChanges();
+
+    return unsubscribe;
+
+  },[]);
+
+  useEffect(()=>{
+
+    if(pathname==="/lock"){
+      setChecking(false);
+      return;
+    }
+
+    let active=true;
+
+    const check=async()=>{
+
+      const prefs=
+        await getSecurityPrefs();
+
+      if(!prefs.biometricEnabled){
+
+        setFinanceOSUnlocked(true);
+
+        if(active){
+          setChecking(false);
+        }
+
+        return;
+      }
+
+      if(pathname==="/lock"){
+
+        if(active){
+          setChecking(false);
+        }
+
+        return;
+      }
+
+      if(isFinanceOSUnlocked()){
+
+        if(active){
+          setChecking(false);
+        }
+
+        return;
+      }
+
+      if(!active)return;
+
+      console.log("FINANCE LOCK CHECK", {
+        pathname,
+        unlocked:isFinanceOSUnlocked()
+      });
+
+      setFinanceOSUnlocked(false);
+
+      if(!active)return;
+
+      setChecking(false);
+
+      router.replace("/lock");
+    };
+
+    void check();
+
+    return()=>{
+      active=false;
+    };
+
+  },[pathname]);
+
+  if(checking){
+    return null;
+  }
+
+  return(
+    <SafeAreaProvider>
+
+      <Stack
+        screenOptions={{
+          headerShown:false,
+          animation:"fade"
+        }}
+      />
+
+    </SafeAreaProvider>
+  );
+}

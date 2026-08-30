@@ -1,0 +1,147 @@
+import { Account, Asset, Liability, Transaction } from "./types";
+
+const safeNumber = (value: unknown): number => {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+};
+
+export const totalAssets = (accounts: Account[], assets: Asset[]) =>
+  accounts
+    .filter(a => a.type !== "credit_card")
+    .reduce((sum, a) => sum + Math.max(safeNumber(a.balance), 0), 0) +
+  assets.reduce((sum, a) => sum + safeNumber(a.currentValue), 0);
+
+export const totalLiabilities = (
+  accounts: Account[],
+  liabilities: Liability[]
+) =>
+  accounts
+    .filter(a => a.type === "credit_card")
+    .reduce((sum, a) => sum + Math.max(-safeNumber(a.balance), 0), 0) +
+  liabilities.reduce((sum, l) => sum + safeNumber(l.outstandingAmount), 0);
+
+export const netWorth = (
+  accounts: Account[],
+  assets: Asset[],
+  liabilities: Liability[]
+) => totalAssets(accounts, assets) - totalLiabilities(accounts, liabilities);
+
+export const monthlyCashFlow = (
+  transactions: Transaction[],
+  month = new Date()
+) => {
+  const y = month.getFullYear();
+  const m = month.getMonth();
+
+  return transactions.reduce(
+    (out, t) => {
+      const d = new Date(t.date);
+
+      if (d.getFullYear() !== y || d.getMonth() !== m) return out;
+
+      if (t.type === "income" || t.type === "refund") {
+        out.income += t.amount;
+      }
+
+      if (t.type === "expense" || t.type === "fee") {
+        out.expenses += t.amount;
+      }
+
+      return out;
+    },
+    { income: 0, expenses: 0 }
+  );
+};
+
+export const formatINR = (value: number) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  }).format(value);
+
+export const formatCompactINR = (value: number) => {
+  const abs = Math.abs(value);
+  const sign = value < 0 ? "-" : "";
+
+  if (abs >= 10000000) {
+    return `${sign}₹${(abs / 10000000).toFixed(2)}Cr`;
+  }
+
+  if (abs >= 100000) {
+    return `${sign}₹${(abs / 100000).toFixed(2)}L`;
+  }
+
+  if (abs >= 1000) {
+    return `${sign}₹${(abs / 1000).toFixed(1)}K`;
+  }
+
+  return formatINR(value);
+};
+
+export const compact = formatCompactINR;
+
+/**
+ * Applies the financial effect of a transaction to account balances.
+ *
+ * Normal account convention:
+ * income/refund/sale       -> balance increases
+ * expense/fee/buy/payment  -> balance decreases
+ *
+ * Transfers and liability payments can use destinationAccountId:
+ * source account decreases and destination account increases.
+ */
+export const applyTransactionToAccounts = (
+  accounts: Account[],
+  transaction: Transaction
+): Account[] => {
+  const amount = Math.abs(transaction.amount);
+
+  if (!amount) return accounts;
+
+  const destinationId = transaction.destinationAccountId;
+
+  return accounts.map(account => {
+    if (account.id === transaction.accountId) {
+      let delta = 0;
+
+      switch (transaction.type) {
+        case "income":
+        case "refund":
+        case "investment_sell":
+          delta = amount;
+          break;
+
+        case "expense":
+        case "fee":
+        case "investment_buy":
+        case "liability_payment":
+          delta = -amount;
+          break;
+
+        case "transfer":
+          delta = -amount;
+          break;
+      }
+
+      return {
+        ...account,
+        balance: account.balance + delta,
+      };
+    }
+
+    if (
+      destinationId &&
+      account.id === destinationId &&
+      (transaction.type === "transfer" ||
+        transaction.type === "liability_payment")
+    ) {
+      return {
+        ...account,
+        balance: account.balance + amount,
+      };
+    }
+
+    return account;
+  });
+};

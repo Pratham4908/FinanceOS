@@ -1,0 +1,4 @@
+{
+  "typecheck": "not run (node_modules not present)",
+  "tests": "not run (node_modules not present)"
+}

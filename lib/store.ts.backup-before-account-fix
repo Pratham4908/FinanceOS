@@ -1,0 +1,1213 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import {create} from "zustand";
+import {Account,Asset,Goal,Liability,Transaction} from "./types";
+import {applyTransactionToAccounts} from "./finance";
+import {
+  saveAccount,
+  saveTransaction,
+  deleteTransaction as deleteCloudTransaction,
+  deleteAccount as deleteCloudAccount,
+  saveGoal,
+  deleteGoal as deleteCloudGoal,
+  saveBudget,
+  deleteBudget as deleteCloudBudget,
+  saveAsset,
+  deleteAsset as deleteCloudAsset,
+  saveLiability,
+  deleteLiability as deleteCloudLiability,
+  saveHolding,
+  deleteHolding as deleteCloudHolding,
+  saveInvestmentTransaction,
+  deleteInvestmentTransaction as deleteCloudInvestmentTransaction,
+  saveRecurring,
+  deleteRecurring as deleteCloudRecurring,
+  pullAll,
+  rememberCloudAccountId
+} from "./cloud";
+import {createId} from "./id";
+import {Snapshot} from "./networth";
+import {InvestmentTxn} from "./investmentLedger";
+import {FinanceDocument} from "./documents";
+import {buildAlerts,AlertItem} from "./alerts";
+import {createDailySnapshot,executeDueRecurring} from "./automation";
+import {csvToTransactions,validateBackup} from "./io";
+import {reconcileAccounts,reconcileTransactions} from "./reconcile";
+import {normalizeTransaction} from "./normalize";
+
+export type Budget={id:string;category:string;monthlyLimit:number;rollover:boolean};
+export type RecurringRule={id:string;name:string;accountId:string;amount:number;type:"income"|"expense";category:string;merchant?:string;frequency:"weekly"|"monthly"|"yearly";nextRun:string;active:boolean};
+
+export type Holding={id:string;symbol:string;name:string;quantity:number;averageCost:number;currentPrice:number;assetClass:"equity"|"mutual_fund"|"etf"|"bond"|"gold"|"crypto"|"other";currency:string};
+
+const demoAccounts:Account[]=[
+{id:"a1",name:"Primary Savings",institution:"Your Bank",type:"bank",balance:148500,connected:false},
+{id:"a2",name:"Cash",institution:"Personal",type:"cash",balance:12000,connected:false},
+{id:"a3",name:"Credit Card",institution:"Your Bank",type:"credit_card",balance:-18000,connected:false}];
+const demoAssets:Asset[]=[
+{id:"as1",name:"Laptop",type:"electronics",purchaseValue:90000,currentValue:62000},
+{id:"as2",name:"Gold",type:"gold",purchaseValue:50000,currentValue:72000}];
+const demoLiabilities:Liability[]=[{id:"l1",name:"Education Loan",originalAmount:300000,outstandingAmount:120000}];
+const demoTransactions:Transaction[]=[
+{id:"t1",accountId:"a1",amount:45000,type:"income",category:"Salary",date:new Date().toISOString(),source:"demo"},
+{id:"t2",accountId:"a1",amount:450,type:"expense",category:"Food",merchant:"Restaurant",paymentMethod:"UPI",date:new Date().toISOString(),source:"demo"},
+{id:"t3",accountId:"a1",amount:1250,type:"expense",category:"Shopping",merchant:"Online Store",paymentMethod:"UPI",date:new Date().toISOString(),source:"demo"}];
+
+type State={
+ accounts:Account[];transactions:Transaction[];assets:Asset[];liabilities:Liability[];goals:Goal[];
+ budgets:Budget[];snapshots:Snapshot[];holdings:Holding[];recurring:RecurringRule[];investmentTransactions:InvestmentTxn[];documents:FinanceDocument[];alerts:AlertItem[];hydrated:boolean;
+ hydrate:()=>Promise<void>;syncFromCloud:(cloud:any)=>void;
+ addTransaction:(t:Transaction)=>void;
+  updateTransaction:(id:string,p:Partial<Transaction>)=>void;
+  deleteTransaction:(id:string)=>void;
+  refreshTransactions:()=>Promise<void>;
+  refreshAccounts:()=>Promise<void>;
+ addAccount:(a:Account)=>void;updateAccount:(id:string,p:Partial<Account>)=>void;deleteAccount:(id:string)=>void;
+ addAsset:(a:Asset)=>void;updateAsset:(id:string,p:Partial<Asset>)=>void;deleteAsset:(id:string)=>void;
+ addLiability:(a:Liability)=>void;updateLiability:(id:string,p:Partial<Liability>)=>void;deleteLiability:(id:string)=>void;
+ addGoal:(a:Goal)=>void;updateGoal:(id:string,p:Partial<Goal>)=>void;deleteGoal:(id:string)=>void;
+ addBudget:(b:Budget)=>void;updateBudget:(id:string,p:Partial<Budget>)=>void;deleteBudget:(id:string)=>void;
+ addHolding:(h:Holding)=>void;updateHolding:(id:string,p:Partial<Holding>)=>void;deleteHolding:(id:string)=>void;
+ addSnapshot:(s:Snapshot)=>void;
+exportJSON:()=>string;exportCSV:()=>string;
+addDocument:(d:FinanceDocument)=>void;updateDocument:(id:string,p:Partial<FinanceDocument>)=>void;deleteDocument:(id:string)=>void;addRecurring:(r:RecurringRule)=>void;updateRecurring:(id:string,p:Partial<RecurringRule>)=>void;deleteRecurring:(id:string)=>void;addInvestmentTransaction:(t:InvestmentTxn)=>void;updateInvestmentTransaction:(id:string,p:Partial<InvestmentTxn>)=>void;deleteInvestmentTransaction:(id:string)=>void;markAlertRead:(id:string)=>void;refreshAlerts:()=>void;runAutomations:()=>void;importTransactions:(rows:Partial<Transaction>[])=>number;importBackup:(data:any)=>boolean;
+
+ addIncome:(id:string,n:number,c:string,m?:string)=>void;addExpense:(id:string,n:number,c:string,m?:string,p?:string)=>void;
+ addTransfer:(from:string,to:string,n:number,note?:string)=>void;
+ payLiability:(liabilityId:string,accountId:string,amount:number)=>void;
+};
+
+const persist=async(s:State)=>AsyncStorage.setItem("finance-os-data",JSON.stringify({
+accounts:s.accounts,transactions:s.transactions,assets:s.assets,liabilities:s.liabilities,goals:s.goals,
+budgets:s.budgets,snapshots:s.snapshots,holdings:s.holdings,recurring:s.recurring,investmentTransactions:s.investmentTransactions,documents:s.documents,alerts:s.alerts}));
+const patch=<T extends {id:string}>(xs:T[],id:string,p:Partial<T>)=>xs.map(x=>x.id===id?{...x,...p}:x);
+
+const saveChangedAccounts=(
+  before:Account[],
+  after:Account[]
+)=>{
+  const beforeById=new Map(
+    before.map(a=>[a.id,a])
+  );
+
+  for(const account of after){
+    const old=beforeById.get(account.id);
+
+    if(old && old.balance!==account.balance){
+      void saveAccount(account).catch(error=>{
+        console.warn(
+          "Cloud account balance save failed",
+          error
+        );
+      });
+    }
+  }
+};
+
+export const useFinanceStore=create<State>((set,get)=>({
+accounts:demoAccounts,transactions:demoTransactions,assets:demoAssets,liabilities:demoLiabilities,
+goals:[{id:"g1",name:"Emergency Fund",target:200000,current:85000}],budgets:[
+{id:"b1",category:"Food",monthlyLimit:8000,rollover:false},{id:"b2",category:"Shopping",monthlyLimit:10000,rollover:false}],
+snapshots:[],holdings:[],recurring:[],investmentTransactions:[],documents:[],alerts:[],hydrated:false,
+
+hydrate:async()=>{
+ const r=await AsyncStorage.getItem("finance-os-data");
+
+ if(r){
+  const d=JSON.parse(r);
+
+  const seenTransactionIds=new Set<string>();
+
+  const transactions=(d.transactions||[]).filter((t:any)=>{
+   if(!t?.id)return false;
+   if(seenTransactionIds.has(t.id))return false;
+   seenTransactionIds.add(t.id);
+   return true;
+  });
+
+  set({
+   ...d,
+   transactions,
+   budgets:d.budgets||[],
+   snapshots:d.snapshots||[],
+   holdings:d.holdings||[],
+   recurring:d.recurring||[],
+   investmentTransactions:d.investmentTransactions||[],
+   documents:d.documents||[],
+   alerts:d.alerts||[],
+   hydrated:true
+  });
+
+  await AsyncStorage.setItem(
+   "finance-os-data",
+   JSON.stringify({
+    ...d,
+    transactions
+   })
+  );
+
+ }else{
+  set({hydrated:true});
+ }
+},
+
+syncFromCloud:cloud=>{
+ if(!cloud)return;
+ const c=get();
+
+ /*
+  * Resolve local account IDs (for example "a1") to their
+  * Supabase UUIDs before any local-only transaction is uploaded.
+  */
+ for(const localAccount of c.accounts||[]){
+
+   if(!localAccount?.id)continue;
+
+   const localId=String(localAccount.id);
+
+   if(
+     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(localId)
+   ){
+     continue;
+   }
+
+   const localName=
+     String(localAccount.name||"")
+       .trim()
+       .toLowerCase();
+
+   if(!localName)continue;
+
+   const cloudAccount=
+     (cloud.accounts||[]).find((account:any)=>
+       String(account?.name||"")
+         .trim()
+         .toLowerCase()===localName
+   );
+
+   if(cloudAccount?.id){
+     rememberCloudAccountId(
+       localId,
+       String(cloudAccount.id)
+     );
+   }
+ }
+
+ const cloudTransactions=
+   (cloud.transactions||[])
+     .map(normalizeTransaction);
+
+ const tx=reconcileTransactions(
+   c.transactions,
+   cloudTransactions
+ );
+
+ console.log(
+   "RECONCILIATION DETAILS",
+   {
+     localCount:c.transactions.length,
+     cloudCount:cloudTransactions.length,
+
+     matching:tx.duplicates.slice(0,5).map(t=>({
+       id:t.id,
+       amount:t.amount,
+       type:t.type,
+       merchant:t.merchant,
+       date:t.date,
+       accountId:t.accountId,
+       externalId:t.externalId
+     })),
+
+     localOnly:tx.localOnly.slice(0,5).map(t=>({
+       id:t.id,
+       amount:t.amount,
+       type:t.type,
+       merchant:t.merchant,
+       date:t.date,
+       accountId:t.accountId,
+       externalId:t.externalId
+     })),
+
+     cloudOnly:tx.cloudOnly.slice(0,5).map(t=>({
+       id:t.id,
+       amount:t.amount,
+       type:t.type,
+       merchant:t.merchant,
+       date:t.date,
+       accountId:t.accountId,
+       externalId:t.externalId
+     }))
+   }
+ );
+
+ const ac=reconcileAccounts(
+   c.accounts,
+   cloud.accounts||[]
+ );
+
+ const seenTransactionIds=new Set<string>();
+ const uniqueTransactions=tx.transactions.filter(t=>{
+  if(seenTransactionIds.has(t.id))return false;
+  seenTransactionIds.add(t.id);
+  return true;
+ });
+
+ const n={...c,accounts:ac,transactions:uniqueTransactions,assets:cloud.assets?.length?cloud.assets:c.assets,liabilities:cloud.liabilities?.length?cloud.liabilities:c.liabilities,goals:cloud.goals?.length?cloud.goals:c.goals};
+ set(n);
+ void persist(n);
+
+ /*
+  * Retry local-only transactions that have never reached
+  * cloud successfully.
+  *
+  * This is especially important for provider/import records
+  * created before their cloud account UUID was resolved.
+  *
+  * saveTransaction() performs the final account UUID guard,
+  * so an invalid/orphan transaction can never be persisted.
+  */
+ for(const localOnlyTransaction of tx.localOnly){
+
+   void saveTransaction(
+     localOnlyTransaction
+   ).then(()=>{
+
+     console.log(
+       "LOCAL ONLY TRANSACTION UPLOADED",
+       {
+         id:localOnlyTransaction.id,
+         externalId:localOnlyTransaction.externalId
+       }
+     );
+
+   }).catch(error=>{
+
+     console.warn(
+       "LOCAL ONLY TRANSACTION UPLOAD FAILED",
+       {
+         id:localOnlyTransaction.id,
+         externalId:localOnlyTransaction.externalId,
+         error
+       }
+     );
+
+   });
+ }
+},
+
+addTransaction:t=>{
+
+ const c=get();
+
+ if(!t?.accountId){
+  console.error(
+   "ADD TRANSACTION REJECTED: MISSING ACCOUNT",
+   {
+    id:t?.id,
+    amount:t?.amount,
+    type:t?.type,
+    category:t?.category,
+    date:t?.date
+   }
+  );
+  return;
+ }
+
+ const duplicate=c.transactions.some(
+  x=>
+   x.accountId===t.accountId &&
+   x.amount===t.amount &&
+   x.type===t.type &&
+   x.category===t.category &&
+   Math.abs(+new Date(x.date)-+new Date(t.date))<120000 &&
+   (x.merchant||"").toLowerCase()===(t.merchant||"").toLowerCase()
+ );
+
+ if(duplicate)return;
+
+ const accountsNext=applyTransactionToAccounts(
+   c.accounts,
+   t
+ );
+
+ const n={
+   ...c,
+   accounts:accountsNext,
+   transactions:[t,...c.transactions]
+ };
+
+ set(n);
+ void persist(n);
+ saveChangedAccounts(c.accounts,accountsNext);
+
+ void saveTransaction(t).catch(error=>{
+   console.error("SAVE TRANSACTION FAILED",error);
+ });
+},
+
+updateTransaction:(id,p)=>{
+  const c=get();
+
+  const old=c.transactions.find(t=>t.id===id);
+
+  if(!old)return;
+
+  const updated:Transaction={
+    ...old,
+    ...p,
+    id:old.id
+  };
+
+  /*
+   * First reverse the original transaction.
+   * applyTransactionToAccounts uses absolute amounts,
+   * so we reverse by using the opposite transaction type.
+   */
+  const reverseType=(t:Transaction):Transaction['type']=>{
+    switch(t.type){
+      case "income":
+      case "refund":
+      case "investment_sell":
+        return "expense";
+
+      case "expense":
+      case "fee":
+      case "investment_buy":
+      case "liability_payment":
+        return "income";
+
+      case "transfer":
+        return "transfer";
+
+      default:
+        return "expense";
+    }
+  };
+
+  let accountsNext=c.accounts;
+
+  if(old.type==="transfer"){
+    accountsNext=applyTransactionToAccounts(
+      accountsNext,
+      {
+        ...old,
+        accountId:old.destinationAccountId || old.accountId,
+        destinationAccountId:old.accountId,
+        type:"transfer"
+      }
+    );
+  }else{
+    accountsNext=applyTransactionToAccounts(
+      accountsNext,
+      {
+        ...old,
+        type:reverseType(old)
+      }
+    );
+  }
+
+  accountsNext=applyTransactionToAccounts(
+    accountsNext,
+    updated
+  );
+
+  const n={
+    ...c,
+    accounts:accountsNext,
+    transactions:[
+      updated,
+      ...c.transactions.filter(t=>t.id!==id)
+    ]
+  };
+
+  set(n);
+  void persist(n);
+  saveChangedAccounts(c.accounts,accountsNext);
+  void saveTransaction(updated).catch(()=>{});
+},
+
+deleteTransaction:id=>{
+  const c=get();
+
+  const old=c.transactions.find(t=>t.id===id);
+
+  if(!old)return;
+
+  let accountsNext=c.accounts;
+
+  if(old.type==="transfer"){
+    accountsNext=applyTransactionToAccounts(
+      accountsNext,
+      {
+        ...old,
+        accountId:old.destinationAccountId || old.accountId,
+        destinationAccountId:old.accountId,
+        type:"transfer"
+      }
+    );
+  }else{
+
+    const reverseType=(
+      t:Transaction
+    ):Transaction['type']=>{
+
+      switch(t.type){
+        case "income":
+        case "refund":
+        case "investment_sell":
+          return "expense";
+
+        case "expense":
+        case "fee":
+        case "investment_buy":
+        case "liability_payment":
+          return "income";
+
+        default:
+          return "expense";
+      }
+    };
+
+    accountsNext=applyTransactionToAccounts(
+      accountsNext,
+      {
+        ...old,
+        type:reverseType(old)
+      }
+    );
+  }
+
+  const n={
+    ...c,
+    accounts:accountsNext,
+    transactions:c.transactions.filter(
+      t=>t.id!==id
+    )
+  };
+
+  set(n);
+
+  void persist(n);
+
+  saveChangedAccounts(c.accounts,accountsNext);
+
+  void deleteCloudTransaction(id).catch(
+    error=>console.warn(
+      "Cloud transaction delete failed",
+      error
+    )
+  );
+},
+
+refreshTransactions:async()=>{
+  try{
+
+    const {supabase}=await import("./supabase");
+
+    if(!supabase){
+      console.log("TRANSACTION REFRESH SKIPPED: SUPABASE NOT CONFIGURED");
+      return;
+    }
+
+    const {data,error}=await supabase.auth.getSession();
+
+    if(error){
+      console.warn(
+        "TRANSACTION REFRESH SESSION CHECK FAILED",
+        error
+      );
+      return;
+    }
+
+    if(!data.session){
+      console.log(
+        "TRANSACTION REFRESH SKIPPED: NO AUTH SESSION"
+      );
+      return;
+    }
+
+    const cloud=await pullAll();
+
+    if(!cloud){
+      console.warn("TRANSACTION REFRESH NO CLOUD DATA");
+      return;
+    }
+
+    get().syncFromCloud(cloud);
+
+  }catch(error){
+    console.error("TRANSACTION REFRESH FAILED",error);
+  }
+},
+
+refreshAccounts:async()=>{
+  try{
+    const cloud=await pullAll();
+
+    if(!cloud)return;
+
+    const current=get();
+
+    const n={
+      ...current,
+      accounts:cloud.accounts||[]
+    };
+
+    set(n);
+    void persist(n);
+
+  }catch(error){
+    console.warn("Account refresh failed",error);
+  }
+},
+
+addAccount:a=>{
+  const c=get();
+  const n={
+    ...c,
+    accounts:[...c.accounts,a]
+  };
+
+  set(n);
+  void persist(n);
+
+  void saveAccount(a).catch(error=>{
+    console.warn("Cloud account save failed",error);
+  });
+},
+
+updateAccount:(id,p)=>{
+  const c=get();
+  const account=c.accounts.find(x=>x.id===id);
+
+  if(!account)return;
+
+  const updated={
+    ...account,
+    ...p,
+    id:account.id
+  };
+
+  const n={
+    ...c,
+    accounts:patch(c.accounts,id,p)
+  };
+
+  set(n);
+  void persist(n);
+
+  void saveAccount(updated).catch(error=>{
+    console.warn("Cloud account update failed",error);
+  });
+},
+
+deleteAccount:id=>{
+  const c=get();
+  const account=c.accounts.find(x=>x.id===id);
+
+  if(!account)return;
+
+  const n={
+    ...c,
+    accounts:c.accounts.filter(x=>x.id!==id)
+  };
+
+  set(n);
+  void persist(n);
+
+  void deleteCloudAccount(id).catch(error=>{
+    console.warn("Cloud account delete failed",error);
+  });
+},
+addAsset:a=>{
+  const c=get();
+
+  const n={
+    ...c,
+    assets:[...c.assets,a]
+  };
+
+  set(n);
+  void persist(n);
+
+  void saveAsset(a).catch(error=>{
+    console.warn(
+      "Cloud asset save failed",
+      error
+    );
+  });
+},
+
+updateAsset:(id,p)=>{
+  const c=get();
+  const asset=c.assets.find(
+    x=>x.id===id
+  );
+
+  if(!asset)return;
+
+  const updated={
+    ...asset,
+    ...p,
+    id:asset.id
+  };
+
+  const n={
+    ...c,
+    assets:patch(
+      c.assets,
+      id,
+      p
+    )
+  };
+
+  set(n);
+  void persist(n);
+
+  void saveAsset(updated).catch(error=>{
+    console.warn(
+      "Cloud asset update failed",
+      error
+    );
+  });
+},
+
+deleteAsset:id=>{
+  const c=get();
+  const asset=c.assets.find(
+    x=>x.id===id
+  );
+
+  if(!asset)return;
+
+  const n={
+    ...c,
+    assets:c.assets.filter(
+      x=>x.id!==id
+    )
+  };
+
+  set(n);
+  void persist(n);
+
+  void deleteCloudAsset(id).catch(error=>{
+    console.warn(
+      "Cloud asset delete failed",
+      error
+    );
+  });
+},
+addLiability:a=>{
+  const c=get();
+
+  const n={
+    ...c,
+    liabilities:[...c.liabilities,a]
+  };
+
+  set(n);
+  void persist(n);
+
+  void saveLiability(a).catch(error=>{
+    console.warn(
+      "Cloud liability save failed",
+      error
+    );
+  });
+},
+
+updateLiability:(id,p)=>{
+  const c=get();
+  const liability=c.liabilities.find(x=>x.id===id);
+
+  if(!liability)return;
+
+  const updated={
+    ...liability,
+    ...p,
+    id:liability.id
+  };
+
+  const n={
+    ...c,
+    liabilities:patch(c.liabilities,id,p)
+  };
+
+  set(n);
+  void persist(n);
+
+  void saveLiability(updated).catch(error=>{
+    console.warn(
+      "Cloud liability update failed",
+      error
+    );
+  });
+},
+
+deleteLiability:id=>{
+  const c=get();
+  const liability=c.liabilities.find(x=>x.id===id);
+
+  if(!liability)return;
+
+  const n={
+    ...c,
+    liabilities:c.liabilities.filter(x=>x.id!==id)
+  };
+
+  set(n);
+  void persist(n);
+
+  void deleteCloudLiability(id).catch(error=>{
+    console.warn(
+      "Cloud liability delete failed",
+      error
+    );
+  });
+},
+addGoal:a=>{
+  const c=get();
+  const n={
+    ...c,
+    goals:[...c.goals,a]
+  };
+
+  set(n);
+  void persist(n);
+
+  void saveGoal(a).catch(error=>{
+    console.warn("Cloud goal save failed",error);
+  });
+},
+
+updateGoal:(id,p)=>{
+  const c=get();
+  const goal=c.goals.find(x=>x.id===id);
+
+  if(!goal)return;
+
+  const updated={
+    ...goal,
+    ...p,
+    id:goal.id
+  };
+
+  const n={
+    ...c,
+    goals:patch(c.goals,id,p)
+  };
+
+  set(n);
+  void persist(n);
+
+  void saveGoal(updated).catch(error=>{
+    console.warn("Cloud goal update failed",error);
+  });
+},
+
+deleteGoal:id=>{
+  const c=get();
+  const goal=c.goals.find(x=>x.id===id);
+
+  if(!goal)return;
+
+  const n={
+    ...c,
+    goals:c.goals.filter(x=>x.id!==id)
+  };
+
+  set(n);
+  void persist(n);
+
+  void deleteCloudGoal(id).catch(error=>{
+    console.warn("Cloud goal delete failed",error);
+  });
+},
+addBudget:b=>{
+  const c=get();
+
+  const n={
+    ...c,
+    budgets:[...c.budgets,b]
+  };
+
+  set(n);
+  void persist(n);
+
+  void saveBudget(b).catch(error=>{
+    console.warn(
+      "Cloud budget save failed",
+      error
+    );
+  });
+},
+
+updateBudget:(id,p)=>{
+  const c=get();
+  const budget=c.budgets.find(x=>x.id===id);
+
+  if(!budget)return;
+
+  const updated={
+    ...budget,
+    ...p,
+    id:budget.id
+  };
+
+  const n={
+    ...c,
+    budgets:patch(c.budgets,id,p)
+  };
+
+  set(n);
+  void persist(n);
+
+  void saveBudget(updated).catch(error=>{
+    console.warn(
+      "Cloud budget update failed",
+      error
+    );
+  });
+},
+
+deleteBudget:id=>{
+  const c=get();
+  const budget=c.budgets.find(x=>x.id===id);
+
+  if(!budget)return;
+
+  const n={
+    ...c,
+    budgets:c.budgets.filter(
+      x=>x.id!==id
+    )
+  };
+
+  set(n);
+  void persist(n);
+
+  void deleteCloudBudget(id).catch(error=>{
+    console.warn(
+      "Cloud budget delete failed",
+      error
+    );
+  });
+},
+addHolding:h=>{
+  const c=get();
+
+  const n={
+    ...c,
+    holdings:[...c.holdings,h]
+  };
+
+  set(n);
+  void persist(n);
+
+  void saveHolding(h).catch(error=>{
+    console.warn(
+      "Cloud holding save failed",
+      error
+    );
+  });
+},
+
+updateHolding:(id,p)=>{
+  const c=get();
+  const holding=c.holdings.find(x=>x.id===id);
+
+  if(!holding)return;
+
+  const updated={
+    ...holding,
+    ...p,
+    id:holding.id
+  };
+
+  const n={
+    ...c,
+    holdings:patch(c.holdings,id,p)
+  };
+
+  set(n);
+  void persist(n);
+
+  void saveHolding(updated).catch(error=>{
+    console.warn(
+      "Cloud holding update failed",
+      error
+    );
+  });
+},
+
+deleteHolding:id=>{
+  const c=get();
+
+  const n={
+    ...c,
+    holdings:c.holdings.filter(
+      x=>x.id!==id
+    )
+  };
+
+  set(n);
+  void persist(n);
+
+  void deleteCloudHolding(id).catch(error=>{
+    console.warn(
+      "Cloud holding delete failed",
+      error
+    );
+  });
+},
+addSnapshot:s=>{const c=get(),n={...c,snapshots:[...c.snapshots,s]};set(n);void persist(n);},
+exportJSON:()=>JSON.stringify({schemaVersion:2,exportedAt:new Date().toISOString(),accounts:get().accounts,transactions:get().transactions,assets:get().assets,liabilities:get().liabilities,goals:get().goals,budgets:get().budgets,holdings:get().holdings,recurring:get().recurring,snapshots:get().snapshots,investmentTransactions:get().investmentTransactions,documents:get().documents,alerts:get().alerts}),
+exportCSV:()=>{const t=get().transactions;const esc=(v:any)=>`"${String(v??"").replace(/"/g,'""')}"`;return ["id,date,type,amount,category,merchant,accountId,paymentMethod,note,externalId",...t.map(x=>[x.id,x.date,x.type,x.amount,x.category,x.merchant,x.accountId,x.paymentMethod,x.note,x.externalId].map(esc).join(","))].join("\n");},
+addDocument:d=>{
+  const c=get();
+
+  const n={
+    ...c,
+    documents:[
+      ...c.documents,
+      d
+    ]
+  };
+
+  set(n);
+  void persist(n);
+},
+
+updateDocument:(id,p)=>{
+  const c=get();
+
+  const existing=c.documents.find(
+    x=>x.id===id
+  );
+
+  if(!existing)return;
+
+  const n={
+    ...c,
+    documents:patch(
+      c.documents,
+      id,
+      p
+    )
+  };
+
+  set(n);
+  void persist(n);
+},
+
+deleteDocument:id=>{
+  const c=get();
+
+  const n={
+    ...c,
+    documents:c.documents.filter(
+      x=>x.id!==id
+    )
+  };
+
+  set(n);
+  void persist(n);
+},
+
+addRecurring:r=>{
+  const c=get();
+
+  const n={
+    ...c,
+    recurring:[
+      ...c.recurring,
+      r
+    ]
+  };
+
+  set(n);
+  void persist(n);
+
+  void saveRecurring(r).catch(error=>{
+    console.warn(
+      "Cloud recurring save failed",
+      error
+    );
+  });
+},
+
+updateRecurring:(id,p)=>{
+  const c=get();
+
+  const existing=c.recurring.find(
+    x=>x.id===id
+  );
+
+  if(!existing)return;
+
+  const updated={
+    ...existing,
+    ...p,
+    id:existing.id
+  };
+
+  const n={
+    ...c,
+    recurring:patch(
+      c.recurring,
+      id,
+      p
+    )
+  };
+
+  set(n);
+  void persist(n);
+
+  void saveRecurring(updated).catch(error=>{
+    console.warn(
+      "Cloud recurring update failed",
+      error
+    );
+  });
+},
+
+deleteRecurring:id=>{
+  const c=get();
+
+  const n={
+    ...c,
+    recurring:c.recurring.filter(
+      x=>x.id!==id
+    )
+  };
+
+  set(n);
+  void persist(n);
+
+  void deleteCloudRecurring(id).catch(error=>{
+    console.warn(
+      "Cloud recurring delete failed",
+      error
+    );
+  });
+},
+addInvestmentTransaction:t=>{
+  const c=get();
+
+  const n={
+    ...c,
+    investmentTransactions:[
+      ...c.investmentTransactions,
+      t
+    ]
+  };
+
+  set(n);
+  void persist(n);
+
+  void saveInvestmentTransaction(t).catch(error=>{
+    console.warn(
+      "Cloud investment transaction save failed",
+      error
+    );
+  });
+},
+
+updateInvestmentTransaction:(id,p)=>{
+  const c=get();
+
+  const existing=c.investmentTransactions.find(
+    x=>x.id===id
+  );
+
+  if(!existing)return;
+
+  const updated={
+    ...existing,
+    ...p,
+    id:existing.id
+  };
+
+  const n={
+    ...c,
+    investmentTransactions:patch(
+      c.investmentTransactions,
+      id,
+      p
+    )
+  };
+
+  set(n);
+  void persist(n);
+
+  void saveInvestmentTransaction(updated).catch(error=>{
+    console.warn(
+      "Cloud investment transaction update failed",
+      error
+    );
+  });
+},
+
+deleteInvestmentTransaction:id=>{
+  const c=get();
+
+  const n={
+    ...c,
+    investmentTransactions:
+      c.investmentTransactions.filter(
+        x=>x.id!==id
+      )
+  };
+
+  set(n);
+  void persist(n);
+
+  void deleteCloudInvestmentTransaction(id).catch(error=>{
+    console.warn(
+      "Cloud investment transaction delete failed",
+      error
+    );
+  });
+},
+markAlertRead:id=>{const c=get(),n={...c,alerts:c.alerts.map(a=>a.id===id?{...a,read:true}:a)};set(n);void persist(n);},
+refreshAlerts:()=>{const c=get(),n={...c,alerts:buildAlerts(c.transactions,c.budgets,c.accounts,c.goals,c.recurring)};set(n);void persist(n);},
+runAutomations:()=>{
+ const c=get();
+ const snap=createDailySnapshot(c.accounts,c.assets,c.liabilities,c.snapshots);
+ const rr=executeDueRecurring(c.recurring,new Date());
+ let accountsNext=c.accounts,transactionsNext=c.transactions;
+ for(const t of rr.transactions){accountsNext=applyTransactionToAccounts(accountsNext,t);transactionsNext=[t,...transactionsNext];}
+ const n:any={...c,accounts:accountsNext,transactions:transactionsNext,recurring:rr.rules,snapshots:snap?[...c.snapshots,snap]:c.snapshots};
+ n.alerts=buildAlerts(n.transactions,n.budgets,n.accounts,n.goals,n.recurring);
+ set(n);void persist(n);
+},
+importTransactions:rows=>{
+ const c=get();let count=0,accountsNext=c.accounts,txNext=c.transactions;
+ for(const row of rows){
+  const amount=Number(row.amount||0);
+  if(!amount||!row.date||!row.type||!row.category)continue;
+  const t:any={...row,id:row.id||`imp_${Date.now()}_${count}`,accountId:row.accountId||accountsNext[0]?.id,amount,source:"sync"};
+  if(!t.accountId)continue;
+  const duplicate=txNext.some(x=>x.accountId===t.accountId&&x.amount===amount&&x.type===t.type&&Math.abs(+new Date(x.date)-+new Date(t.date))<120000&&(x.merchant||"").toLowerCase()===(t.merchant||"").toLowerCase());
+  if(duplicate)continue;
+  accountsNext=applyTransactionToAccounts(accountsNext,t);txNext=[t,...txNext];count++;
+ }
+ const n:any={...c,accounts:accountsNext,transactions:txNext};set(n);void persist(n);return count;
+},
+importBackup:data=>{
+ if(!validateBackup(data))return false;
+ const c=get();const n:any={...c,accounts:data.accounts||c.accounts,transactions:data.transactions||c.transactions,assets:data.assets||c.assets,liabilities:data.liabilities||c.liabilities,goals:data.goals||c.goals,budgets:data.budgets||c.budgets,holdings:data.holdings||c.holdings,recurring:data.recurring||c.recurring,snapshots:data.snapshots||c.snapshots,investmentTransactions:data.investmentTransactions||c.investmentTransactions,documents:data.documents||c.documents,alerts:data.alerts||c.alerts};
+ set(n);void persist(n);return true;
+},
+
+addIncome:(id,n,c,m)=>get().addTransaction({id:createId(),accountId:id,amount:n,type:"income",category:c,merchant:m,date:new Date().toISOString(),source:"manual"}),
+addExpense:(id,n,c,m,p)=>get().addTransaction({id:createId(),accountId:id,amount:n,type:"expense",category:c,merchant:m,paymentMethod:p,date:new Date().toISOString(),source:"manual"}),
+addTransfer:(from,to,n,note)=>get().addTransaction({id:createId(),accountId:from,destinationAccountId:to,amount:n,type:"transfer",category:"Transfer",note,date:new Date().toISOString(),source:"manual"}),
+payLiability:(liabilityId,accountId,amount)=>{
+ const c=get(),l=c.liabilities.find(x=>x.id===liabilityId);
+ if(!l||amount<=0||amount>l.outstandingAmount)return;
+ const nextL=patch(c.liabilities,liabilityId,{outstandingAmount:l.outstandingAmount-amount});
+ const t:Transaction={id:createId(),accountId,amount,type:"liability_payment",category:"Debt Payment",merchant:l.name,note:`Payment toward ${l.name}`,date:new Date().toISOString(),source:"manual"};
+ const n={...c,liabilities:nextL,accounts:applyTransactionToAccounts(c.accounts,{...t,type:"expense"}) ,transactions:[t,...c.transactions]};
+ set(n);void persist(n);void saveTransaction(t).catch(()=>{});
+}
+}));
