@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, ThemeMode } from "@/constants/theme";
 import { getSecurityPrefs, setSecurityPrefs } from "@/lib/session";
 import { signOut } from "@/lib/auth";
@@ -26,6 +27,7 @@ import {
 } from "@/lib/panVerificationApi";
 
 export default function Settings() {
+  const insets = useSafeAreaInsets();
   const {
     themeMode,
     setThemeMode,
@@ -158,7 +160,16 @@ export default function Settings() {
   };
 
   return (
-    <ScrollView style={s.screen} contentContainerStyle={s.content}>
+    <ScrollView
+      style={s.screen}
+      contentContainerStyle={[
+        s.content,
+        {
+          paddingTop: Math.max(insets.top, Platform.OS === "web" ? 24 : 16) + 12,
+          paddingBottom: Math.max(insets.bottom, 20) + 60,
+        },
+      ]}
+    >
       {/* Header */}
       <View style={s.head}>
         <Pressable
@@ -536,8 +547,9 @@ const s = StyleSheet.create({
   },
   content: {
     padding: 20,
-    paddingTop: Platform.OS === "ios" ? 58 : 48,
-    paddingBottom: 60,
+    maxWidth: 800,
+    width: "100%",
+    alignSelf: "center",
   },
   head: {
     flexDirection: "row",

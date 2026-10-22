@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { colors } from "@/constants/theme";
 import {
@@ -27,6 +28,7 @@ import { budgetStatus } from "@/lib/budget";
 import { generateInsights } from "@/lib/insights";
 import { useFinanceStore } from "@/lib/store";
 import { BrandLogo } from "@/components/BrandLogo";
+import { getLinkedPANData, PANVerificationData } from "@/lib/panSync";
 import {
   SUPPORTED_FIPS,
   initiateAAConsent,
@@ -64,7 +66,13 @@ export default function Home() {
     triggerFullFinancialSync,
   } = useFinanceStore();
 
+  const insets = useSafeAreaInsets();
   const [refreshing, setRefreshing] = useState(false);
+  const [linkedPan, setLinkedPan] = useState<PANVerificationData | null>(null);
+
+  useEffect(() => {
+    void getLinkedPANData().then(setLinkedPan);
+  }, []);
 
   // Modal States for Indian FinTech Integrations
   const [showAAModal, setShowAAModal] = useState(false);
@@ -95,6 +103,7 @@ export default function Home() {
         refreshTransactions(),
         refreshAccounts(),
         triggerFullFinancialSync().catch(() => {}),
+        getLinkedPANData().then(setLinkedPan).catch(() => {}),
       ]);
     } finally {
       setRefreshing(false);
@@ -260,7 +269,13 @@ export default function Home() {
   return (
     <View style={s.screen}>
       <ScrollView
-        contentContainerStyle={s.content}
+        contentContainerStyle={[
+          s.content,
+          {
+            paddingTop: Math.max(insets.top, Platform.OS === "web" ? 24 : 16) + 10,
+            paddingBottom: Math.max(insets.bottom, 20) + 40,
+          },
+        ]}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -275,7 +290,15 @@ export default function Home() {
           <View style={s.brandRow}>
             <BrandLogo size="sm" />
             <View style={{ marginLeft: 10 }}>
-              <Text style={s.brandTitle}>FinanceOS</Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <Text style={s.brandTitle}>FinanceOS</Text>
+                {linkedPan?.isVerified && (
+                  <View style={s.panBadgeHeader}>
+                    <Ionicons name="checkmark-circle" size={10} color={colors.green} />
+                    <Text style={s.panBadgeHeaderText}>PAN LINKED</Text>
+                  </View>
+                )}
+              </View>
               <Text style={s.brandSub}>INTELLIGENT WEALTH LEDGER</Text>
             </View>
           </View>
@@ -475,7 +498,12 @@ export default function Home() {
 
         <View style={s.assetStack}>
           {/* Liquid Cash */}
-          <View style={s.assetRow}>
+          <Pressable
+            style={({ pressed }) => [s.assetRow, pressed && s.cardPressed]}
+            onPress={() => router.push("/(tabs)/accounts")}
+            accessibilityRole="button"
+            accessibilityLabel="Liquid Accounts"
+          >
             <View style={[s.assetIconBox, { backgroundColor: "rgba(56, 189, 248, 0.12)" }]}>
               <Ionicons name="wallet-outline" size={20} color={colors.primary} />
             </View>
@@ -484,10 +512,16 @@ export default function Home() {
               <Text style={s.assetSub}>{accounts.filter((a) => a.type !== "credit_card").length} linked bank accounts</Text>
             </View>
             <Text style={s.assetValue}>{formatINR(metrics.cash)}</Text>
-          </View>
+            <Ionicons name="chevron-forward" size={15} color={colors.secondary} style={{ marginLeft: 6 }} />
+          </Pressable>
 
           {/* Investments / Demat */}
-          <View style={s.assetRow}>
+          <Pressable
+            style={({ pressed }) => [s.assetRow, pressed && s.cardPressed]}
+            onPress={() => router.push("/(tabs)/assets")}
+            accessibilityRole="button"
+            accessibilityLabel="Demat & Mutual Funds"
+          >
             <View style={[s.assetIconBox, { backgroundColor: "rgba(16, 185, 129, 0.12)" }]}>
               <Ionicons name="trending-up-outline" size={20} color={colors.green} />
             </View>
@@ -496,10 +530,16 @@ export default function Home() {
               <Text style={s.assetSub}>{holdings.length} stocks & direct folios</Text>
             </View>
             <Text style={s.assetValue}>{formatINR(metrics.investmentValue)}</Text>
-          </View>
+            <Ionicons name="chevron-forward" size={15} color={colors.secondary} style={{ marginLeft: 6 }} />
+          </Pressable>
 
           {/* Fixed Deposits */}
-          <View style={s.assetRow}>
+          <Pressable
+            style={({ pressed }) => [s.assetRow, pressed && s.cardPressed]}
+            onPress={() => router.push("/(tabs)/assets")}
+            accessibilityRole="button"
+            accessibilityLabel="Fixed Deposits"
+          >
             <View style={[s.assetIconBox, { backgroundColor: "rgba(245, 158, 11, 0.12)" }]}>
               <Ionicons name="lock-closed-outline" size={20} color={colors.gold} />
             </View>
@@ -508,10 +548,16 @@ export default function Home() {
               <Text style={s.assetSub}>Term deposit guarantees</Text>
             </View>
             <Text style={s.assetValue}>{formatINR(metrics.fdValue)}</Text>
-          </View>
+            <Ionicons name="chevron-forward" size={15} color={colors.secondary} style={{ marginLeft: 6 }} />
+          </Pressable>
 
           {/* Credit & Liabilities */}
-          <View style={s.assetRow}>
+          <Pressable
+            style={({ pressed }) => [s.assetRow, pressed && s.cardPressed]}
+            onPress={() => router.push("/debt" as any)}
+            accessibilityRole="button"
+            accessibilityLabel="Credit & Loans"
+          >
             <View style={[s.assetIconBox, { backgroundColor: "rgba(244, 63, 94, 0.12)" }]}>
               <Ionicons name="card-outline" size={20} color={colors.rose} />
             </View>
@@ -520,7 +566,8 @@ export default function Home() {
               <Text style={s.assetSub}>Outstanding balance & EMIs</Text>
             </View>
             <Text style={[s.assetValue, { color: colors.rose }]}>-{formatINR(metrics.liabilitiesTotal)}</Text>
-          </View>
+            <Ionicons name="chevron-forward" size={15} color={colors.secondary} style={{ marginLeft: 6 }} />
+          </Pressable>
         </View>
 
         {/* Recent Enriched Activity */}
@@ -912,8 +959,26 @@ const s = StyleSheet.create({
   },
   content: {
     padding: 18,
-    paddingTop: Platform.OS === "ios" ? 54 : 44,
-    paddingBottom: 40,
+    maxWidth: 800,
+    width: "100%",
+    alignSelf: "center",
+  },
+  panBadgeHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "rgba(16, 185, 129, 0.12)",
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "rgba(16, 185, 129, 0.25)",
+  },
+  panBadgeHeaderText: {
+    fontSize: 9,
+    fontWeight: "900",
+    color: colors.green,
+    letterSpacing: 0.5,
   },
   topBar: {
     flexDirection: "row",

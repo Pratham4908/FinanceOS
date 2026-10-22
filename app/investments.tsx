@@ -12,12 +12,14 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "@/constants/theme";
 import { formatINR } from "@/lib/finance";
 import { marketValue, pnl, pnlPct, portfolioSummary } from "@/lib/investments";
 import { useFinanceStore } from "@/lib/store";
 
 export default function Investments() {
+  const insets = useSafeAreaInsets();
   const { holdings, addHolding, deleteHolding } = useFinanceStore();
   const [show, setShow] = useState(false);
   const [symbol, setSymbol] = useState("");
@@ -56,7 +58,16 @@ export default function Investments() {
 
   return (
     <View style={s.screen}>
-      <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={[
+          s.content,
+          {
+            paddingTop: Math.max(insets.top, Platform.OS === "web" ? 24 : 16) + 12,
+            paddingBottom: Math.max(insets.bottom, 20) + 70,
+          },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={s.head}>
           <Pressable
             style={s.backBtn}
@@ -184,8 +195,9 @@ const s = StyleSheet.create({
   },
   content: {
     padding: 20,
-    paddingTop: Platform.OS === "ios" ? 58 : 48,
-    paddingBottom: 90,
+    maxWidth: 800,
+    width: "100%",
+    alignSelf: "center",
   },
   head: {
     flexDirection: "row",

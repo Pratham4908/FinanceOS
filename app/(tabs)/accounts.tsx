@@ -2,6 +2,7 @@ import {useMemo,useState} from "react";
 import {
   ActivityIndicator,
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   TouchableOpacity,
@@ -11,6 +12,7 @@ import {
   View, RefreshControl} from "react-native";
 import {Ionicons} from "@expo/vector-icons";
 import {router} from "expo-router";
+import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {colors} from "@/constants/theme";
 import {formatINR} from "@/lib/finance";
 import {useFinanceStore} from "@/lib/store";
@@ -67,6 +69,7 @@ export default function Accounts(){
     isAutoSyncing,
   }=useFinanceStore();
 
+  const insets = useSafeAreaInsets();
   const[show,setShow]=useState(false);
   const[edit,setEdit]=useState<Account|null>(null);
   const[search,setSearch]=useState("");
@@ -200,7 +203,13 @@ export default function Accounts(){
   return(
     <View style={s.screen}>
       <ScrollView
-        contentContainerStyle={s.content}
+        contentContainerStyle={[
+          s.content,
+          {
+            paddingTop: Math.max(insets.top, Platform.OS === "web" ? 24 : 16) + 12,
+            paddingBottom: Math.max(insets.bottom, 20) + 70,
+          },
+        ]}
         keyboardShouldPersistTaps="handled"
       
       refreshControl={
@@ -558,19 +567,49 @@ export default function Accounts(){
             </Text>
 
             {accounts.length===0&&(
-              <Pressable
-                style={s.emptyButton}
-                onPress={()=>open()}
-              >
-                <Ionicons
-                  name="add"
-                  size={18}
-                  color="#fff"
-                />
-                <Text style={s.emptyButtonText}>
-                  Add account
-                </Text>
-              </Pressable>
+              <View style={s.emptyActionsGroup}>
+                <Pressable
+                  style={s.emptyButtonPrimary}
+                  onPress={()=>router.push("/connections")}
+                >
+                  <Ionicons
+                    name="link"
+                    size={17}
+                    color="#fff"
+                  />
+                  <Text style={s.emptyButtonPrimaryText}>
+                    Link via RBI Account Aggregator
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  style={s.emptyButtonSecondary}
+                  onPress={()=>router.push("/pan-verification")}
+                >
+                  <Ionicons
+                    name="finger-print"
+                    size={17}
+                    color={colors.primary}
+                  />
+                  <Text style={s.emptyButtonSecondaryText}>
+                    Verify PAN Card (Auto-Sync)
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  style={s.emptyButtonGhost}
+                  onPress={()=>open()}
+                >
+                  <Ionicons
+                    name="add-circle-outline"
+                    size={17}
+                    color={colors.secondary}
+                  />
+                  <Text style={s.emptyButtonGhostText}>
+                    Add Account Manually
+                  </Text>
+                </Pressable>
+              </View>
             )}
           </View>
         )}
@@ -728,9 +767,7 @@ const s=StyleSheet.create({
 
   content:{
     padding:20,
-    paddingTop:58,
-    paddingBottom:100,
-    maxWidth:1100,
+    maxWidth:800,
     width:"100%",
     alignSelf:"center"
   },
@@ -1051,20 +1088,63 @@ const s=StyleSheet.create({
     maxWidth:420
   },
 
-  emptyButton:{
-    marginTop:18,
-    height:44,
-    paddingHorizontal:18,
-    borderRadius:12,
-    backgroundColor:colors.primary,
-    flexDirection:"row",
-    alignItems:"center",
-    gap:6
+  emptyActionsGroup: {
+    width: "100%",
+    maxWidth: 380,
+    marginTop: 20,
+    gap: 10,
+    alignItems: "stretch",
   },
-
-  emptyButtonText:{
-    color:"#fff",
-    fontWeight:"800"
+  emptyButtonPrimary: {
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: colors.primary,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  emptyButtonPrimaryText: {
+    color: "#fff",
+    fontSize: 13,
+    fontWeight: "900",
+  },
+  emptyButtonSecondary: {
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: colors.lightBlue,
+    borderWidth: 1,
+    borderColor: "rgba(56, 189, 248, 0.3)",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  emptyButtonSecondaryText: {
+    color: colors.primary,
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  emptyButtonGhost: {
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: "transparent",
+    borderWidth: 1,
+    borderColor: colors.border,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  emptyButtonGhostText: {
+    color: colors.secondary,
+    fontSize: 12,
+    fontWeight: "700",
   },
 
   overlay:{

@@ -8,6 +8,7 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "@/constants/theme";
 import { router } from "expo-router";
 import { signOut } from "@/lib/auth";
@@ -150,6 +151,7 @@ const DEV_DIAGNOSTICS: HubItem[] = [
 ];
 
 export default function More() {
+  const insets = useSafeAreaInsets();
   const [showDevTools, setShowDevTools] = useState(false);
   const { isPremium, subscriptionTier } = useFinanceStore();
 
@@ -201,7 +203,16 @@ export default function More() {
   );
 
   return (
-    <ScrollView style={s.screen} contentContainerStyle={s.content}>
+    <ScrollView
+      style={s.screen}
+      contentContainerStyle={[
+        s.content,
+        {
+          paddingTop: Math.max(insets.top, Platform.OS === "web" ? 24 : 16) + 10,
+          paddingBottom: Math.max(insets.bottom, 20) + 60,
+        },
+      ]}
+    >
       {/* Header Banner */}
       <View style={s.headerBanner}>
         <BrandLogo size="sm" />
@@ -329,8 +340,9 @@ const s = StyleSheet.create({
   },
   content: {
     padding: 18,
-    paddingTop: Platform.OS === "ios" ? 54 : 44,
-    paddingBottom: 60,
+    maxWidth: 800,
+    width: "100%",
+    alignSelf: "center",
   },
   headerBanner: {
     flexDirection: "row",

@@ -1,9 +1,229 @@
-import{Alert,Pressable,ScrollView,StyleSheet,Text,View}from"react-native";import{Ionicons}from"@expo/vector-icons";import{colors}from"@/constants/theme";import{useFinanceStore}from"@/lib/store";import{pickTextFile,shareTextFile}from"@/lib/fileTransfer";import{csvToTransactions,validateBackup}from"@/lib/io";
-export default function Data(){const{exportJSON,exportCSV,importTransactions,importBackup}=useFinanceStore();
- const exportJSONFile=async()=>{const ok=await shareTextFile("finance-os-backup.json",exportJSON(),"application/json");if(!ok)Alert.alert("Sharing unavailable","Install/configure Expo file sharing to export.");};
- const exportCSVFile=async()=>{const ok=await shareTextFile("finance-os-transactions.csv",exportCSV(),"text/csv");if(!ok)Alert.alert("Sharing unavailable","Install/configure Expo file sharing to export.");};
- const importFile=async()=>{const text=await pickTextFile();if(!text)return;try{const data=JSON.parse(text);if(!validateBackup(data))throw new Error("Invalid Finance OS backup");const ok=importBackup(data);Alert.alert(ok?"Import complete":"Import failed",ok?"Your backup was restored locally.":"The backup could not be applied.");}catch{const rows=csvToTransactions(text);const n=importTransactions(rows);Alert.alert("CSV import",`${n} new transactions imported.`);}};
- return <ScrollView style={s.screen} contentContainerStyle={s.content}><Text style={s.title}>Data</Text><Text style={s.sub}>Import, export and keep your records portable.</Text>
- {[["download-outline","Export JSON backup","Full structured Finance OS backup",exportJSONFile],["grid-outline","Export transactions CSV","Spreadsheet-compatible transaction file",exportCSVFile],["cloud-upload-outline","Import JSON / CSV","Restore a backup or import transactions",importFile]].map(([i,a,b,fn]:any)=><Pressable style={s.card} key={a} onPress={fn}><View style={s.icon}><Ionicons name={i} size={20} color={colors.primary}/></View><View style={{flex:1}}><Text style={s.name}>{a}</Text><Text style={s.meta}>{b}</Text></View><Ionicons name="chevron-forward" size={18} color={colors.muted}/></Pressable>)}
- <View style={s.note}><Ionicons name="lock-closed-outline" size={17} color={colors.primary}/><Text style={s.noteText}>Exports can contain sensitive financial information. Store them securely.</Text></View></ScrollView>}
-const s=StyleSheet.create({screen:{flex:1,backgroundColor:colors.background},content:{padding:20,paddingTop:58,paddingBottom:50},title:{fontSize:30,fontWeight:"900",color:colors.text},sub:{fontSize:13,color:colors.secondary,marginTop:4,marginBottom:18},card:{backgroundColor:"#fff",borderRadius:16,padding:15,flexDirection:"row",alignItems:"center",marginBottom:8},icon:{width:40,height:40,borderRadius:12,backgroundColor:colors.lightBlue,alignItems:"center",justifyContent:"center",marginRight:12},name:{fontWeight:"800",color:colors.text},meta:{fontSize:11,color:colors.secondary,marginTop:3},note:{marginTop:12,padding:15,borderRadius:16,backgroundColor:colors.lightBlue,flexDirection:"row",gap:10},noteText:{flex:1,fontSize:11,lineHeight:16,color:colors.deepBlue}});
+import React from "react";
+import {
+  Alert,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { router } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { colors } from "@/constants/theme";
+import { useFinanceStore } from "@/lib/store";
+import { pickTextFile, shareTextFile } from "@/lib/fileTransfer";
+import { csvToTransactions, validateBackup } from "@/lib/io";
+
+export default function Data() {
+  const insets = useSafeAreaInsets();
+  const { exportJSON, exportCSV, importTransactions, importBackup } = useFinanceStore();
+
+  const exportJSONFile = async () => {
+    const ok = await shareTextFile("finance-os-backup.json", exportJSON(), "application/json");
+    if (!ok) Alert.alert("Sharing unavailable", "Install/configure Expo file sharing to export.");
+  };
+
+  const exportCSVFile = async () => {
+    const ok = await shareTextFile("finance-os-transactions.csv", exportCSV(), "text/csv");
+    if (!ok) Alert.alert("Sharing unavailable", "Install/configure Expo file sharing to export.");
+  };
+
+  const importFile = async () => {
+    const text = await pickTextFile();
+    if (!text) return;
+    try {
+      const data = JSON.parse(text);
+      if (!validateBackup(data)) throw new Error("Invalid Finance OS backup");
+      const ok = importBackup(data);
+      Alert.alert(
+        ok ? "Import Complete" : "Import Failed",
+        ok ? "Your backup was restored locally." : "The backup could not be applied."
+      );
+    } catch {
+      const rows = csvToTransactions(text);
+      const n = importTransactions(rows);
+      Alert.alert("CSV Import", `${n} new transactions imported.`);
+    }
+  };
+
+  return (
+    <ScrollView
+      style={s.screen}
+      contentContainerStyle={[
+        s.content,
+        {
+          paddingTop: Math.max(insets.top, Platform.OS === "web" ? 24 : 16) + 12,
+          paddingBottom: Math.max(insets.bottom, 20) + 50,
+        },
+      ]}
+    >
+      <View style={s.topNav}>
+        <TouchableOpacity
+          style={s.backBtn}
+          onPress={() => {
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace("/(tabs)/home");
+            }
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
+          <Ionicons name="arrow-back" size={20} color={colors.text} />
+        </TouchableOpacity>
+        <View style={s.headerIconSmall}>
+          <Ionicons name="server-outline" size={20} color={colors.primary} />
+        </View>
+      </View>
+
+      <Text style={s.title}>Data & Portability</Text>
+      <Text style={s.sub}>Import, export and keep your financial records sovereign.</Text>
+
+      {[
+        [
+          "download-outline",
+          "Export JSON Backup",
+          "Full encrypted structured Finance OS backup",
+          exportJSONFile,
+        ],
+        [
+          "grid-outline",
+          "Export Transactions CSV",
+          "Spreadsheet-compatible transaction history",
+          exportCSVFile,
+        ],
+        [
+          "cloud-upload-outline",
+          "Import JSON / CSV",
+          "Restore a backup or ingest bank transaction sheets",
+          importFile,
+        ],
+      ].map(([i, a, b, fn]: any) => (
+        <Pressable
+          style={({ pressed }) => [s.card, pressed && s.cardPressed]}
+          key={a}
+          onPress={fn}
+        >
+          <View style={s.icon}>
+            <Ionicons name={i} size={22} color={colors.primary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.name}>{a}</Text>
+            <Text style={s.meta}>{b}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.secondary} />
+        </Pressable>
+      ))}
+
+      <View style={s.note}>
+        <Ionicons name="shield-checkmark-outline" size={18} color={colors.green} />
+        <Text style={s.noteText}>
+          Your financial exports are generated locally on-device. Store backups securely in your trusted personal drive.
+        </Text>
+      </View>
+    </ScrollView>
+  );
+}
+
+const s = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  content: {
+    padding: 20,
+    maxWidth: 800,
+    width: "100%",
+    alignSelf: "center",
+  },
+  topNav: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 16,
+  },
+  backBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  headerIconSmall: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: colors.lightBlue,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  title: {
+    fontSize: 28,
+    fontWeight: "900",
+    color: colors.text,
+    letterSpacing: -0.3,
+  },
+  sub: {
+    fontSize: 13,
+    color: colors.secondary,
+    marginTop: 4,
+    marginBottom: 20,
+  },
+  card: {
+    backgroundColor: colors.card,
+    borderRadius: 16,
+    padding: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  cardPressed: {
+    opacity: 0.8,
+    backgroundColor: colors.cardElevated,
+  },
+  icon: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: colors.lightBlue,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 14,
+  },
+  name: {
+    fontSize: 15,
+    fontWeight: "800",
+    color: colors.text,
+  },
+  meta: {
+    fontSize: 11,
+    color: colors.secondary,
+    marginTop: 3,
+  },
+  note: {
+    marginTop: 14,
+    padding: 16,
+    borderRadius: 16,
+    backgroundColor: "rgba(16, 185, 129, 0.08)",
+    borderWidth: 1,
+    borderColor: "rgba(16, 185, 129, 0.2)",
+    flexDirection: "row",
+    gap: 10,
+  },
+  noteText: {
+    flex: 1,
+    fontSize: 11,
+    lineHeight: 16,
+    color: colors.green,
+    fontWeight: "600",
+  },
+});

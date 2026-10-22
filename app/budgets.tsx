@@ -1,6 +1,7 @@
 import {useMemo,useState} from "react";
 import {
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,6 +11,7 @@ import {
   View, RefreshControl} from "react-native";
 import {Ionicons} from "@expo/vector-icons";
 import {router} from "expo-router";
+import {useSafeAreaInsets} from "react-native-safe-area-context";
 import * as Crypto from "expo-crypto";
 import {colors} from "@/constants/theme";
 import {formatINR} from "@/lib/finance";
@@ -41,6 +43,7 @@ export default function Budgets(){
     refreshTransactions
   }=useFinanceStore();
 
+  const insets = useSafeAreaInsets();
   const [show,setShow]=useState(false);
   const [editing,setEditing]=useState<Budget|null>(null);
   const [category,setCategory]=useState("Food");
@@ -202,7 +205,13 @@ export default function Budgets(){
     <View style={s.screen}>
 
       <ScrollView
-        contentContainerStyle={s.content}
+        contentContainerStyle={[
+          s.content,
+          {
+            paddingTop: Math.max(insets.top, Platform.OS === "web" ? 24 : 16) + 12,
+            paddingBottom: Math.max(insets.bottom, 20) + 70,
+          },
+        ]}
       
       refreshControl={
         <RefreshControl
@@ -854,8 +863,9 @@ const s=StyleSheet.create({
 
   content:{
     padding:20,
-    paddingTop:58,
-    paddingBottom:110
+    maxWidth:800,
+    width:"100%",
+    alignSelf:"center",
   },
 
   head:{

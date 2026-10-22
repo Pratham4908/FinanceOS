@@ -1,18 +1,23 @@
 import {useState} from "react";
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View
 } from "react-native";
 import {Ionicons} from "@expo/vector-icons";
+import {router} from "expo-router";
+import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {colors} from "@/constants/theme";
 import {syncNow} from "@/lib/sync";
 import {isSupabaseConfigured} from "@/lib/supabase";
 
 export default function Sync(){
-
+  const insets = useSafeAreaInsets();
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState(
     "Ready to sync."
@@ -54,7 +59,36 @@ export default function Sync(){
 
   return(
 
-    <View style={s.v}>
+    <ScrollView
+      style={s.v}
+      contentContainerStyle={[
+        s.c,
+        {
+          paddingTop: Math.max(insets.top, Platform.OS === "web" ? 24 : 16) + 12,
+          paddingBottom: Math.max(insets.bottom, 20) + 50,
+        },
+      ]}
+    >
+
+      <View style={s.topNav}>
+        <TouchableOpacity
+          style={s.backBtn}
+          onPress={() => {
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace("/(tabs)/home");
+            }
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
+          <Ionicons name="arrow-back" size={20} color={colors.text} />
+        </TouchableOpacity>
+        <View style={s.headerIconSmall}>
+          <Ionicons name="sync-outline" size={20} color={colors.primary} />
+        </View>
+      </View>
 
       <View style={s.hero}>
 
@@ -213,7 +247,7 @@ export default function Sync(){
         Your local records remain available if cloud synchronization fails. Offline changes can remain in the Sync Queue and retry later.
       </Text>
 
-    </View>
+    </ScrollView>
   );
 }
 
@@ -222,8 +256,40 @@ const s=StyleSheet.create({
   v:{
     flex:1,
     backgroundColor:colors.background,
+  },
+
+  c:{
     padding:20,
-    paddingTop:65
+    maxWidth:800,
+    width:"100%",
+    alignSelf:"center",
+  },
+
+  topNav:{
+    flexDirection:"row",
+    alignItems:"center",
+    justifyContent:"space-between",
+    marginBottom:16,
+  },
+
+  backBtn:{
+    width:42,
+    height:42,
+    borderRadius:14,
+    backgroundColor:colors.card,
+    borderWidth:1,
+    borderColor:colors.border,
+    alignItems:"center",
+    justifyContent:"center",
+  },
+
+  headerIconSmall:{
+    width:42,
+    height:42,
+    borderRadius:14,
+    backgroundColor:colors.lightBlue,
+    alignItems:"center",
+    justifyContent:"center",
   },
 
   hero:{
@@ -247,7 +313,9 @@ const s=StyleSheet.create({
   },
 
   card:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
+    borderWidth:1,
+    borderColor:colors.border,
     borderRadius:17,
     padding:17,
     marginTop:12
@@ -315,7 +383,9 @@ const s=StyleSheet.create({
   },
 
   details:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
+    borderWidth:1,
+    borderColor:colors.border,
     borderRadius:17,
     padding:17,
     marginTop:12

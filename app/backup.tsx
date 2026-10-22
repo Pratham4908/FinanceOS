@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,6 +11,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "@/constants/theme";
 import { useFinanceStore } from "@/lib/store";
 import { pickTextFile, shareTextFile } from "@/lib/fileTransfer";
@@ -18,6 +20,7 @@ import { pullAll } from "@/lib/cloud";
 import { syncNow } from "@/lib/sync";
 
 export default function BackupScreen() {
+  const insets = useSafeAreaInsets();
   const {
     exportJSON,
     exportCSV,
@@ -153,7 +156,16 @@ export default function BackupScreen() {
   };
 
   return (
-    <ScrollView style={s.screen} contentContainerStyle={s.content}>
+    <ScrollView
+      style={s.screen}
+      contentContainerStyle={[
+        s.content,
+        {
+          paddingTop: Math.max(insets.top, Platform.OS === "web" ? 24 : 16) + 12,
+          paddingBottom: Math.max(insets.bottom, 20) + 50,
+        },
+      ]}
+    >
       {/* Top Header */}
       <View style={s.header}>
         <Pressable
@@ -305,8 +317,9 @@ const s = StyleSheet.create({
   },
   content: {
     padding: 20,
-    paddingTop: 54,
-    paddingBottom: 60,
+    maxWidth: 800,
+    width: "100%",
+    alignSelf: "center",
   },
   header: {
     flexDirection: "row",
@@ -317,7 +330,7 @@ const s = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 14,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.border,
     alignItems: "center",
@@ -339,7 +352,7 @@ const s = StyleSheet.create({
     marginTop: 2,
   },
   statusCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.card,
     borderRadius: 20,
     padding: 18,
     borderWidth: 1,
@@ -413,7 +426,7 @@ const s = StyleSheet.create({
     marginTop: 4,
   },
   actionCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.card,
     borderRadius: 16,
     padding: 15,
     flexDirection: "row",

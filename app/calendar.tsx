@@ -2,13 +2,17 @@ import {useMemo, useState} from "react";
 import {
   Alert,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View
 } from "react-native";
 import {Ionicons} from "@expo/vector-icons";
+import {router} from "expo-router";
+import {useSafeAreaInsets} from "react-native-safe-area-context";
 
 import {colors} from "@/constants/theme";
 import {formatINR} from "@/lib/finance";
@@ -82,7 +86,7 @@ function eventColor(kind:CalendarEvent["kind"]){
 }
 
 export default function Calendar(){
-
+  const insets = useSafeAreaInsets();
   const {
     recurring,
     goals,
@@ -318,28 +322,52 @@ export default function Calendar(){
 
   return(
     <View style={s.screen}>
-
       <ScrollView
-        contentContainerStyle={s.content}
+        contentContainerStyle={[
+          s.content,
+          {
+            paddingTop: Math.max(insets.top, Platform.OS === "web" ? 24 : 16) + 12,
+            paddingBottom: Math.max(insets.bottom, 20) + 60,
+          },
+        ]}
       >
+      <View style={s.topNav}>
+        <TouchableOpacity
+          style={s.backBtn}
+          onPress={() => {
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace("/(tabs)/home");
+            }
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
+          <Ionicons name="arrow-back" size={20} color={colors.text} />
+        </TouchableOpacity>
+        <View style={s.headerIconSmall}>
+          <Ionicons name="calendar-outline" size={20} color={colors.primary} />
+        </View>
+      </View>
 
-        {/* HEADER */}
+      {/* HEADER */}
 
-        <View style={s.header}>
+      <View style={s.header}>
 
-          <View>
-            <Text style={s.kicker}>
-              FINANCE CALENDAR
-            </Text>
+        <View>
+          <Text style={s.kicker}>
+            FINANCE CALENDAR
+          </Text>
 
-            <Text style={s.title}>
-              Financial Calendar
-            </Text>
+          <Text style={s.title}>
+            Financial Calendar
+          </Text>
 
-            <Text style={s.sub}>
-              See your financial future at a glance.
-            </Text>
-          </View>
+          <Text style={s.sub}>
+            See your financial future at a glance.
+          </Text>
+        </View>
 
           <Pressable
             style={s.todayButton}
@@ -805,8 +833,36 @@ const s=StyleSheet.create({
 
   content:{
     padding:20,
-    paddingTop:58,
-    paddingBottom:100
+    maxWidth:800,
+    width:"100%",
+    alignSelf:"center",
+  },
+
+  topNav:{
+    flexDirection:"row",
+    alignItems:"center",
+    justifyContent:"space-between",
+    marginBottom:16,
+  },
+
+  backBtn:{
+    width:42,
+    height:42,
+    borderRadius:14,
+    backgroundColor:colors.card,
+    borderWidth:1,
+    borderColor:colors.border,
+    alignItems:"center",
+    justifyContent:"center",
+  },
+
+  headerIconSmall:{
+    width:42,
+    height:42,
+    borderRadius:14,
+    backgroundColor:colors.lightBlue,
+    alignItems:"center",
+    justifyContent:"center",
   },
 
   header:{
@@ -859,7 +915,9 @@ const s=StyleSheet.create({
     width:42,
     height:42,
     borderRadius:13,
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
+    borderWidth:1,
+    borderColor:colors.border,
     alignItems:"center",
     justifyContent:"center"
   },
@@ -879,7 +937,9 @@ const s=StyleSheet.create({
 
   summaryCard:{
     flex:1,
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
+    borderWidth:1,
+    borderColor:colors.border,
     borderRadius:17,
     padding:15
   },
@@ -898,7 +958,9 @@ const s=StyleSheet.create({
   },
 
   calendar:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
+    borderWidth:1,
+    borderColor:colors.border,
     borderRadius:20,
     padding:10
   },
@@ -999,7 +1061,9 @@ const s=StyleSheet.create({
   },
 
   dayPanel:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
+    borderWidth:1,
+    borderColor:colors.border,
     borderRadius:20,
     padding:16,
     marginTop:14
@@ -1062,7 +1126,7 @@ const s=StyleSheet.create({
     alignItems:"center",
     paddingVertical:11,
     borderTopWidth:1,
-    borderTopColor:"#EEF2F7"
+    borderTopColor:colors.border
   },
 
   eventIcon:{
@@ -1103,7 +1167,9 @@ const s=StyleSheet.create({
   },
 
   modal:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
+    borderWidth:1,
+    borderColor:colors.border,
     borderTopLeftRadius:28,
     borderTopRightRadius:28,
     padding:22,
@@ -1114,7 +1180,7 @@ const s=StyleSheet.create({
     width:40,
     height:4,
     borderRadius:2,
-    backgroundColor:"#D9DEE7",
+    backgroundColor:colors.border,
     alignSelf:"center",
     marginBottom:15
   },
@@ -1126,7 +1192,7 @@ const s=StyleSheet.create({
     width:38,
     height:38,
     borderRadius:19,
-    backgroundColor:"#F3F5F8",
+    backgroundColor:colors.lightBlue,
     alignItems:"center",
     justifyContent:"center"
   },

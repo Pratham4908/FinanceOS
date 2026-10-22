@@ -1,12 +1,16 @@
 import {useCallback,useState} from "react";
 import {
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View
 } from "react-native";
 import {Ionicons} from "@expo/vector-icons";
+import {router} from "expo-router";
+import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {colors} from "@/constants/theme";
 import {
   runSystemHealth,
@@ -27,7 +31,7 @@ function colorFor(state:HealthState){
 }
 
 export default function Diagnostics(){
-
+  const insets = useSafeAreaInsets();
   const [health,setHealth]=useState<SystemHealth|null>(null);
   const [busy,setBusy]=useState(false);
 
@@ -46,8 +50,34 @@ export default function Diagnostics(){
   return(
     <ScrollView
       style={s.v}
-      contentContainerStyle={s.c}
+      contentContainerStyle={[
+        s.c,
+        {
+          paddingTop: Math.max(insets.top, Platform.OS === "web" ? 24 : 16) + 12,
+          paddingBottom: Math.max(insets.bottom, 20) + 50,
+        },
+      ]}
     >
+
+      <View style={s.topNav}>
+        <TouchableOpacity
+          style={s.backBtn}
+          onPress={() => {
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace("/(tabs)/home");
+            }
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
+          <Ionicons name="arrow-back" size={20} color={colors.text} />
+        </TouchableOpacity>
+        <View style={s.headerIconSmall}>
+          <Ionicons name="hardware-chip-outline" size={20} color={colors.primary} />
+        </View>
+      </View>
 
       <Text style={s.t}>
         Diagnostics
@@ -159,8 +189,36 @@ const s=StyleSheet.create({
 
   c:{
     padding:20,
-    paddingTop:58,
-    paddingBottom:50
+    maxWidth:800,
+    width:"100%",
+    alignSelf:"center",
+  },
+
+  topNav:{
+    flexDirection:"row",
+    alignItems:"center",
+    justifyContent:"space-between",
+    marginBottom:16,
+  },
+
+  backBtn:{
+    width:42,
+    height:42,
+    borderRadius:14,
+    backgroundColor:colors.card,
+    borderWidth:1,
+    borderColor:colors.border,
+    alignItems:"center",
+    justifyContent:"center",
+  },
+
+  headerIconSmall:{
+    width:42,
+    height:42,
+    borderRadius:14,
+    backgroundColor:colors.lightBlue,
+    alignItems:"center",
+    justifyContent:"center",
   },
 
   t:{
@@ -198,7 +256,9 @@ const s=StyleSheet.create({
   },
 
   empty:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
+    borderWidth:1,
+    borderColor:colors.border,
     borderRadius:18,
     padding:20,
     marginTop:2
@@ -218,7 +278,9 @@ const s=StyleSheet.create({
   },
 
   row:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
+    borderWidth:1,
+    borderColor:colors.border,
     borderRadius:15,
     padding:14,
     flexDirection:"row",

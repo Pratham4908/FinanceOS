@@ -1,11 +1,13 @@
 import React, { useMemo } from "react";
 import { Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "@/constants/theme";
 import { formatINR, monthlyCashFlow } from "@/lib/finance";
 import { useFinanceStore } from "@/lib/store";
 
 export default function Analytics() {
+  const insets = useSafeAreaInsets();
   const { transactions } = useFinanceStore();
   const cf = useMemo(() => monthlyCashFlow(transactions), [transactions]);
   const rate = cf.income ? Math.max(0, (cf.income - cf.expenses) / cf.income) : 0;
@@ -31,7 +33,16 @@ export default function Analytics() {
   }, [transactions]);
 
   return (
-    <ScrollView style={s.screen} contentContainerStyle={s.content}>
+    <ScrollView
+      style={s.screen}
+      contentContainerStyle={[
+        s.content,
+        {
+          paddingTop: Math.max(insets.top, Platform.OS === "web" ? 24 : 16) + 12,
+          paddingBottom: Math.max(insets.bottom, 20) + 40,
+        },
+      ]}
+    >
       <View style={s.header}>
         <Text style={s.title}>Wealth Analytics</Text>
         <Text style={s.subtitle}>Deep cash flow intelligence & spend velocity</Text>
@@ -109,8 +120,9 @@ const s = StyleSheet.create({
   },
   content: {
     padding: 18,
-    paddingTop: Platform.OS === "ios" ? 54 : 44,
-    paddingBottom: 40,
+    maxWidth: 800,
+    width: "100%",
+    alignSelf: "center",
   },
   header: {
     marginBottom: 20,

@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "@/constants/theme";
 import { formatINR } from "@/lib/finance";
 import {
@@ -31,6 +32,7 @@ import {
 import { useFinanceStore } from "@/lib/store";
 
 export default function PANVerificationScreen() {
+  const insets = useSafeAreaInsets();
   const [panInput, setPanInput] = useState("");
   const [nameInput, setNameInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -197,7 +199,16 @@ export default function PANVerificationScreen() {
       style={{ flex: 1, backgroundColor: colors.background }}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <ScrollView style={s.screen} contentContainerStyle={s.content}>
+      <ScrollView
+        style={s.screen}
+        contentContainerStyle={[
+          s.content,
+          {
+            paddingTop: Math.max(insets.top, Platform.OS === "web" ? 24 : 16) + 12,
+            paddingBottom: Math.max(insets.bottom, 20) + 40,
+          },
+        ]}
+      >
         {/* Navigation Bar */}
         <View style={s.navHeader}>
           <Pressable
@@ -581,8 +592,9 @@ const s = StyleSheet.create({
   },
   content: {
     padding: 18,
-    paddingTop: Platform.OS === "ios" ? 54 : 44,
-    paddingBottom: 40,
+    maxWidth: 800,
+    width: "100%",
+    alignSelf: "center",
   },
   navHeader: {
     flexDirection: "row",

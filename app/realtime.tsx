@@ -1,6 +1,15 @@
 import {useEffect,useState} from "react";
-import {StyleSheet,Text,View} from "react-native";
+import {
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View
+} from "react-native";
 import {Ionicons} from "@expo/vector-icons";
+import {router} from "expo-router";
+import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {colors} from "@/constants/theme";
 import {getRealtimeStatus,RealtimeStatus} from "@/lib/realtimeStatus";
 import {supabase} from "@/lib/supabase";
@@ -13,7 +22,7 @@ function statusLabel(status:RealtimeStatus){
 }
 
 export default function Realtime(){
-
+  const insets = useSafeAreaInsets();
   const [status,setStatus]=
     useState<RealtimeStatus>(
       getRealtimeStatus()
@@ -38,7 +47,36 @@ export default function Realtime(){
     status==="connected";
 
   return(
-    <View style={s.v}>
+    <ScrollView
+      style={s.v}
+      contentContainerStyle={[
+        s.c,
+        {
+          paddingTop: Math.max(insets.top, Platform.OS === "web" ? 24 : 16) + 12,
+          paddingBottom: Math.max(insets.bottom, 20) + 50,
+        },
+      ]}
+    >
+
+      <View style={s.topNav}>
+        <TouchableOpacity
+          style={s.backBtn}
+          onPress={() => {
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace("/(tabs)/home");
+            }
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
+          <Ionicons name="arrow-back" size={20} color={colors.text} />
+        </TouchableOpacity>
+        <View style={s.headerIconSmall}>
+          <Ionicons name="radio-outline" size={20} color={colors.primary} />
+        </View>
+      </View>
 
       <View style={s.icon}>
         <Ionicons
@@ -86,7 +124,7 @@ export default function Realtime(){
         Provider credentials are never broadcast.
       </Text>
 
-    </View>
+    </ScrollView>
   );
 }
 
@@ -94,8 +132,36 @@ const s=StyleSheet.create({
   v:{
     flex:1,
     backgroundColor:colors.background,
+  },
+  c:{
     padding:22,
-    paddingTop:70
+    maxWidth:800,
+    width:"100%",
+    alignSelf:"center",
+  },
+  topNav:{
+    flexDirection:"row",
+    alignItems:"center",
+    justifyContent:"space-between",
+    marginBottom:16,
+  },
+  backBtn:{
+    width:42,
+    height:42,
+    borderRadius:14,
+    backgroundColor:colors.card,
+    borderWidth:1,
+    borderColor:colors.border,
+    alignItems:"center",
+    justifyContent:"center",
+  },
+  headerIconSmall:{
+    width:42,
+    height:42,
+    borderRadius:14,
+    backgroundColor:colors.lightBlue,
+    alignItems:"center",
+    justifyContent:"center",
   },
   icon:{
     width:62,
@@ -119,7 +185,9 @@ const s=StyleSheet.create({
   },
   card:{
     marginTop:20,
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
+    borderWidth:1,
+    borderColor:colors.border,
     borderRadius:18,
     padding:16,
     flexDirection:"row",

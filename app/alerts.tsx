@@ -10,10 +10,12 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "@/constants/theme";
 import { useFinanceStore } from "@/lib/store";
 
 export default function AlertsScreen() {
+  const insets = useSafeAreaInsets();
   const [refreshing, setRefreshing] = useState(false);
   const { alerts, refreshAlerts, markAlertRead } = useFinanceStore();
 
@@ -30,7 +32,13 @@ export default function AlertsScreen() {
   return (
     <ScrollView
       style={s.screen}
-      contentContainerStyle={s.content}
+      contentContainerStyle={[
+        s.content,
+        {
+          paddingTop: Math.max(insets.top, Platform.OS === "web" ? 24 : 16) + 12,
+          paddingBottom: Math.max(insets.bottom, 20) + 50,
+        },
+      ]}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -124,8 +132,9 @@ const s = StyleSheet.create({
   },
   content: {
     padding: 20,
-    paddingTop: Platform.OS === "ios" ? 58 : 48,
-    paddingBottom: 50,
+    maxWidth: 800,
+    width: "100%",
+    alignSelf: "center",
   },
   head: {
     flexDirection: "row",

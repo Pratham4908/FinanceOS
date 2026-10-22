@@ -9,12 +9,14 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "@/constants/theme";
 import { formatINR, formatCompactINR } from "@/lib/finance";
 import { seriesChange } from "@/lib/networth";
 import { useFinanceStore } from "@/lib/store";
 
 export default function NetWorthScreen() {
+  const insets = useSafeAreaInsets();
   const { snapshots, accounts, assets, holdings, liabilities } = useFinanceStore();
 
   const totalLiquid = accounts.reduce((s, a) => s + (a.type !== "credit_card" ? Math.max(a.balance, 0) : 0), 0);
@@ -28,7 +30,16 @@ export default function NetWorthScreen() {
   const change = seriesChange(snapshots);
 
   return (
-    <ScrollView style={s.screen} contentContainerStyle={s.content}>
+    <ScrollView
+      style={s.screen}
+      contentContainerStyle={[
+        s.content,
+        {
+          paddingTop: Math.max(insets.top, Platform.OS === "web" ? 24 : 16) + 12,
+          paddingBottom: Math.max(insets.bottom, 20) + 60,
+        },
+      ]}
+    >
       <View style={s.head}>
         <Pressable
           style={s.backBtn}
@@ -119,8 +130,9 @@ const s = StyleSheet.create({
   },
   content: {
     padding: 20,
-    paddingTop: Platform.OS === "ios" ? 58 : 48,
-    paddingBottom: 60,
+    maxWidth: 800,
+    width: "100%",
+    alignSelf: "center",
   },
   head: {
     flexDirection: "row",

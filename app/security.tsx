@@ -1,6 +1,7 @@
 import {useEffect,useState} from "react";
 import {
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,6 +11,7 @@ import {
 } from "react-native";
 import {Ionicons} from "@expo/vector-icons";
 import {router} from "expo-router";
+import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {colors} from "@/constants/theme";
 import {
   getSecurityPrefs,
@@ -21,6 +23,7 @@ import {
 } from "@/lib/deviceSecurity";
 
 export default function Security(){
+  const insets = useSafeAreaInsets();
 
   const [prefs,setPrefs]=useState({
     biometricEnabled:false,
@@ -106,7 +109,13 @@ export default function Security(){
 
     <ScrollView
       style={s.v}
-      contentContainerStyle={s.c}
+      contentContainerStyle={[
+        s.c,
+        {
+          paddingTop: Math.max(insets.top, Platform.OS === "web" ? 24 : 16) + 12,
+          paddingBottom: Math.max(insets.bottom, 20) + 50,
+        },
+      ]}
     >
 
       <View style={s.head}>
@@ -276,8 +285,9 @@ const s=StyleSheet.create({
 
   c:{
     padding:20,
-    paddingTop:65,
-    paddingBottom:50
+    maxWidth:800,
+    width:"100%",
+    alignSelf:"center",
   },
 
   head:{
@@ -323,7 +333,9 @@ const s=StyleSheet.create({
   },
 
   card:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
+    borderWidth:1,
+    borderColor:colors.border,
     borderRadius:18,
     padding:16,
     marginBottom:10

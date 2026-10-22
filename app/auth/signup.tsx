@@ -167,7 +167,10 @@ const s = StyleSheet.create({
     flexGrow: 1,
     justifyContent: "center",
     paddingHorizontal: 26,
-    paddingVertical: 40
+    paddingVertical: 40,
+    maxWidth: 480,
+    width: "100%",
+    alignSelf: "center",
   },
   backBtn: {
     alignSelf: "flex-start",
@@ -211,7 +214,7 @@ const s = StyleSheet.create({
   },
   input: {
     height: 52,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.card,
     borderRadius: 14,
     paddingHorizontal: 16,
     fontSize: 15,

@@ -13,6 +13,7 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "@/constants/theme";
 import { formatINR } from "@/lib/finance";
 import { useFinanceStore } from "@/lib/store";
@@ -61,6 +62,7 @@ const paymentMethods = [
 type FilterType = "all" | "income" | "expense" | "upi" | "card";
 
 export default function Transactions() {
+  const insets = useSafeAreaInsets();
   const {
     transactions,
     accounts,
@@ -220,7 +222,14 @@ export default function Transactions() {
 
   return (
     <View style={s.screen}>
-      <View style={s.headerContainer}>
+      <View
+        style={[
+          s.headerContainer,
+          {
+            paddingTop: Math.max(insets.top, Platform.OS === "web" ? 24 : 16) + 8,
+          },
+        ]}
+      >
         <View style={s.headerTop}>
           <View>
             <Text style={s.pageTitle}>Activity Ledger</Text>
@@ -724,7 +733,9 @@ const s = StyleSheet.create({
   },
   headerContainer: {
     paddingHorizontal: 18,
-    paddingTop: Platform.OS === "ios" ? 52 : 42,
+    maxWidth: 800,
+    width: "100%",
+    alignSelf: "center",
     backgroundColor: colors.background,
     borderBottomWidth: 1,
     borderBottomColor: "rgba(255, 255, 255, 0.08)",
@@ -833,6 +844,9 @@ const s = StyleSheet.create({
   listContent: {
     padding: 18,
     paddingBottom: 40,
+    maxWidth: 800,
+    width: "100%",
+    alignSelf: "center",
   },
   dateDivider: {
     fontSize: 12,

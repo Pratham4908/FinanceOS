@@ -11,10 +11,12 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, radius } from "@/constants/theme";
 import { useFinanceStore } from "@/lib/store";
 
 export default function PremiumScreen() {
+  const insets = useSafeAreaInsets();
   const { isPremium, subscriptionTier, upgradeSubscription, restorePurchases } = useFinanceStore();
   const [selectedPlan, setSelectedPlan] = useState<"monthly" | "annual" | "lifetime">("annual");
   const [loading, setLoading] = useState(false);
@@ -53,7 +55,17 @@ export default function PremiumScreen() {
   };
 
   return (
-    <ScrollView style={s.screen} contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+    <ScrollView
+      style={s.screen}
+      contentContainerStyle={[
+        s.content,
+        {
+          paddingTop: Math.max(insets.top, Platform.OS === "web" ? 24 : 16) + 12,
+          paddingBottom: Math.max(insets.bottom, 20) + 40,
+        },
+      ]}
+      showsVerticalScrollIndicator={false}
+    >
       {/* Navigation Header */}
       <View style={s.navHeader}>
         <Pressable
@@ -241,8 +253,9 @@ const s = StyleSheet.create({
   },
   content: {
     padding: 18,
-    paddingTop: Platform.OS === "ios" ? 54 : 44,
-    paddingBottom: 40,
+    maxWidth: 800,
+    width: "100%",
+    alignSelf: "center",
   },
   navHeader: {
     flexDirection: "row",

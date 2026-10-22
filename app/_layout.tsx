@@ -1,6 +1,7 @@
 import { Stack, router, usePathname } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useEffect, useState } from "react";
+import { Platform, View, StyleSheet } from "react-native";
 import { useFonts } from "expo-font";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
@@ -10,6 +11,7 @@ import Feather from "@expo/vector-icons/Feather";
 
 import { useFinanceStore } from "@/lib/store";
 import { supabase } from "@/lib/supabase";
+import { colors } from "@/constants/theme";
 
 import {
   getSecurityPrefs,
@@ -326,12 +328,43 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          animation: "fade",
-        }}
-      />
+      <View style={layoutStyles.rootOuter}>
+        <View style={layoutStyles.rootInner}>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              animation: "fade",
+            }}
+          />
+        </View>
+      </View>
     </SafeAreaProvider>
   );
 }
+
+const layoutStyles = StyleSheet.create({
+  rootOuter: {
+    flex: 1,
+    backgroundColor: "#05070B",
+    width: "100%",
+    height: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  rootInner: {
+    flex: 1,
+    width: "100%",
+    maxWidth: Platform.OS === "web" ? 540 : "100%",
+    backgroundColor: colors.background,
+    overflow: "hidden",
+    ...(Platform.OS === "web"
+      ? {
+          height: "100%" as any,
+          boxShadow: "0 0 60px rgba(0, 0, 0, 0.7)",
+          borderLeftWidth: 1,
+          borderRightWidth: 1,
+          borderColor: "rgba(255, 255, 255, 0.08)",
+        }
+      : {}),
+  },
+});

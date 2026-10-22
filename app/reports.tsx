@@ -1,7 +1,8 @@
 import {useMemo,useState}from"react";
-import{Pressable,ScrollView,StyleSheet,Text,View}from"react-native";
+import{Platform,Pressable,ScrollView,StyleSheet,Text,View}from"react-native";
 import{Ionicons}from"@expo/vector-icons";
 import{router}from"expo-router";
+import{useSafeAreaInsets}from"react-native-safe-area-context";
 import{colors}from"@/constants/theme";
 import{formatINR}from"@/lib/finance";
 import{
@@ -13,6 +14,7 @@ import{
 import{useFinanceStore}from"@/lib/store";
 
 export default function Reports(){
+  const insets = useSafeAreaInsets();
   const transactions=useFinanceStore(s=>s.transactions);
   const accounts=useFinanceStore(s=>s.accounts);
   const[month,setMonth]=useState(new Date());
@@ -65,7 +67,13 @@ export default function Reports(){
   return(
     <View style={s.screen}>
       <ScrollView
-        contentContainerStyle={s.content}
+        contentContainerStyle={[
+          s.content,
+          {
+            paddingTop: Math.max(insets.top, Platform.OS === "web" ? 24 : 16) + 12,
+            paddingBottom: Math.max(insets.bottom, 20) + 70,
+          },
+        ]}
         showsVerticalScrollIndicator={false}
       >
 
@@ -364,8 +372,9 @@ const s=StyleSheet.create({
 
   content:{
     padding:20,
-    paddingTop:58,
-    paddingBottom:80
+    maxWidth:800,
+    width:"100%",
+    alignSelf:"center",
   },
 
   head:{
@@ -399,12 +408,14 @@ const s=StyleSheet.create({
   },
 
   monthBar:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     borderRadius:18,
     padding:8,
     flexDirection:"row",
     alignItems:"center",
-    marginBottom:10
+    marginBottom:10,
+    borderWidth:1,
+    borderColor:colors.border,
   },
 
   monthButton:{
@@ -440,9 +451,11 @@ const s=StyleSheet.create({
 
   box:{
     flex:1,
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     borderRadius:16,
-    padding:16
+    padding:16,
+    borderWidth:1,
+    borderColor:colors.border,
   },
 
   label:{
@@ -528,9 +541,11 @@ const s=StyleSheet.create({
 
   compareCard:{
     flex:1,
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     borderRadius:15,
-    padding:13
+    padding:13,
+    borderWidth:1,
+    borderColor:colors.border
   },
 
   compareLabel:{
@@ -553,11 +568,13 @@ const s=StyleSheet.create({
   },
 
   activityCard:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     borderRadius:16,
     padding:16,
     flexDirection:"row",
-    alignItems:"center"
+    alignItems:"center",
+    borderWidth:1,
+    borderColor:colors.border
   },
 
   activityItem:{
@@ -585,10 +602,12 @@ const s=StyleSheet.create({
   },
 
   categoryCard:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     borderRadius:15,
     padding:14,
-    marginBottom:7
+    marginBottom:7,
+    borderWidth:1,
+    borderColor:colors.border
   },
 
   categoryTop:{
@@ -643,11 +662,13 @@ const s=StyleSheet.create({
   },
 
   recurringCard:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     borderRadius:16,
     padding:15,
     flexDirection:"row",
-    alignItems:"center"
+    alignItems:"center",
+    borderWidth:1,
+    borderColor:colors.border
   },
 
   recurringIcon:{
@@ -677,12 +698,14 @@ const s=StyleSheet.create({
   },
 
   accountCard:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     borderRadius:15,
     padding:14,
     flexDirection:"row",
     alignItems:"center",
-    marginBottom:7
+    marginBottom:7,
+    borderWidth:1,
+    borderColor:colors.border
   },
 
   accountIcon:{
@@ -706,10 +729,12 @@ const s=StyleSheet.create({
   },
 
   empty:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     borderRadius:16,
     padding:22,
-    alignItems:"center"
+    alignItems:"center",
+    borderWidth:1,
+    borderColor:colors.border
   },
 
   emptyTitle:{
@@ -728,10 +753,12 @@ const s=StyleSheet.create({
   },
 
   emptySmall:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     borderRadius:15,
     padding:17,
-    alignItems:"center"
+    alignItems:"center",
+    borderWidth:1,
+    borderColor:colors.border
   },
 
   note:{

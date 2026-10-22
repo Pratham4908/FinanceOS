@@ -1,11 +1,13 @@
 import { Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Platform } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "@/constants/theme";
 import { useFinanceStore } from "@/lib/store";
 
 export default function TabsLayout() {
   const themeMode = useFinanceStore((s) => s.themeMode);
+  const insets = useSafeAreaInsets();
 
   return (
     <Tabs
@@ -15,9 +17,9 @@ export default function TabsLayout() {
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.muted,
         tabBarStyle: {
-          height: Platform.OS === "ios" ? 84 : 70,
+          height: 60 + Math.max(insets.bottom, Platform.OS === "android" ? 6 : 10),
           paddingTop: 8,
-          paddingBottom: Platform.OS === "ios" ? 24 : 10,
+          paddingBottom: Math.max(insets.bottom, 8),
           backgroundColor: colors.backgroundElevated,
           borderTopColor: colors.border,
           borderTopWidth: 1,
@@ -42,6 +44,19 @@ export default function TabsLayout() {
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? "flash" : "flash-outline"}
+              size={22}
+              color={color}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="accounts"
+        options={{
+          title: "Accounts",
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? "wallet" : "wallet-outline"}
               size={22}
               color={color}
             />
@@ -75,19 +90,6 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="analytics"
-        options={{
-          title: "Insights",
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons
-              name={focused ? "analytics" : "analytics-outline"}
-              size={22}
-              color={color}
-            />
-          ),
-        }}
-      />
-      <Tabs.Screen
         name="more"
         options={{
           title: "Hub",
@@ -100,7 +102,8 @@ export default function TabsLayout() {
           ),
         }}
       />
-      <Tabs.Screen name="accounts" options={{ href: null }} />
+      <Tabs.Screen name="analytics" options={{ href: null }} />
     </Tabs>
   );
 }
+

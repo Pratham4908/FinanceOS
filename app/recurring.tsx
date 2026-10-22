@@ -1,6 +1,7 @@
 import {useMemo,useState} from "react";
 import {
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,6 +12,7 @@ import {
 } from "react-native";
 import {Ionicons} from "@expo/vector-icons";
 import {router} from "expo-router";
+import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {colors} from "@/constants/theme";
 import {formatINR} from "@/lib/finance";
 import {RecurringRule} from "@/lib/store";
@@ -45,6 +47,7 @@ export default function Recurring(){
     deleteRecurring
   }=useFinanceStore();
 
+  const insets = useSafeAreaInsets();
   const [show,setShow]=useState(false);
   const [editing,setEditing]=useState<RecurringRule|null>(null);
   const [name,setName]=useState("");
@@ -186,7 +189,13 @@ export default function Recurring(){
   return(
     <View style={s.screen}>
       <ScrollView
-        contentContainerStyle={s.content}
+        contentContainerStyle={[
+          s.content,
+          {
+            paddingTop: Math.max(insets.top, Platform.OS === "web" ? 24 : 16) + 12,
+            paddingBottom: Math.max(insets.bottom, 20) + 70,
+          },
+        ]}
         showsVerticalScrollIndicator={false}
       >
         <View style={s.head}>
@@ -611,8 +620,9 @@ const s=StyleSheet.create({
 
   content:{
     padding:20,
-    paddingTop:58,
-    paddingBottom:90
+    maxWidth:800,
+    width:"100%",
+    alignSelf:"center",
   },
 
   head:{

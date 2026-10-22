@@ -2,14 +2,17 @@ import {useCallback,useEffect,useState} from "react";
 import {
   ActivityIndicator,
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View
 } from "react-native";
 import {Ionicons} from "@expo/vector-icons";
 import {router} from "expo-router";
+import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {colors} from "@/constants/theme";
 import {
   canRevoke,
@@ -30,6 +33,8 @@ import {
 } from "@/lib/providerImport";
 
 export default function Connections(){
+
+  const insets = useSafeAreaInsets();
 
   const [items,setItems]=
     useState<ConsentConnection[]>([]);
@@ -303,15 +308,32 @@ export default function Connections(){
   return(
     <ScrollView
       style={s.v}
-      contentContainerStyle={s.c}
+      contentContainerStyle={[
+        s.c,
+        {
+          paddingTop: Math.max(insets.top, Platform.OS === "web" ? 24 : 16) + 12,
+          paddingBottom: Math.max(insets.bottom, 20) + 50,
+        },
+      ]}
     >
-
-      <View style={s.headerIcon}>
-        <Ionicons
-          name="link-outline"
-          size={28}
-          color={colors.primary}
-        />
+      <View style={s.topNavRow}>
+        <TouchableOpacity
+          style={s.backBtn}
+          onPress={() => {
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace("/(tabs)/home");
+            }
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
+          <Ionicons name="arrow-back" size={20} color={colors.text} />
+        </TouchableOpacity>
+        <View style={s.headerIconSmall}>
+          <Ionicons name="link-outline" size={20} color={colors.primary} />
+        </View>
       </View>
 
       <Text style={s.t}>
@@ -599,17 +621,36 @@ const s=StyleSheet.create({
 
   c:{
     padding:20,
-    paddingTop:58,
-    paddingBottom:50
+    maxWidth:800,
+    width:"100%",
+    alignSelf:"center",
   },
 
-  headerIcon:{
-    width:58,
-    height:58,
-    borderRadius:18,
+  topNavRow:{
+    flexDirection:"row",
+    alignItems:"center",
+    justifyContent:"space-between",
+    marginBottom:16,
+  },
+
+  backBtn:{
+    width:42,
+    height:42,
+    borderRadius:14,
+    backgroundColor:colors.card,
+    borderWidth:1,
+    borderColor:colors.border,
+    alignItems:"center",
+    justifyContent:"center",
+  },
+
+  headerIconSmall:{
+    width:42,
+    height:42,
+    borderRadius:14,
     backgroundColor:colors.lightBlue,
     alignItems:"center",
-    justifyContent:"center"
+    justifyContent:"center",
   },
 
   t:{
@@ -658,10 +699,12 @@ const s=StyleSheet.create({
   },
 
   loading:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     borderRadius:16,
     padding:20,
-    alignItems:"center"
+    alignItems:"center",
+    borderWidth:1,
+    borderColor:colors.border
   },
 
   loadingText:{
@@ -671,12 +714,14 @@ const s=StyleSheet.create({
   },
 
   provider:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     borderRadius:16,
     padding:15,
     flexDirection:"row",
     alignItems:"center",
-    marginBottom:8
+    marginBottom:8,
+    borderWidth:1,
+    borderColor:colors.border
   },
 
   providerIcon:{
@@ -715,7 +760,7 @@ const s=StyleSheet.create({
   },
 
   disabled:{
-    backgroundColor:"#E7EAF0"
+    backgroundColor:colors.surface
   },
 
   connectText:{
@@ -725,10 +770,12 @@ const s=StyleSheet.create({
   },
 
   empty:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     borderRadius:18,
     padding:22,
-    alignItems:"center"
+    alignItems:"center",
+    borderWidth:1,
+    borderColor:colors.border
   },
 
   emptyTitle:{
@@ -747,12 +794,14 @@ const s=StyleSheet.create({
   },
 
   connection:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     borderRadius:16,
     padding:15,
     flexDirection:"row",
     alignItems:"center",
-    marginBottom:8
+    marginBottom:8,
+    borderWidth:1,
+    borderColor:colors.border
   },
 
   meta:{
@@ -804,17 +853,17 @@ const s=StyleSheet.create({
   },
 
   panBanner:{
-    backgroundColor:"#FFFFFF",
+    backgroundColor:colors.card,
     borderRadius:18,
     padding:16,
     flexDirection:"row",
     alignItems:"center",
     marginBottom:20,
     borderWidth:1.5,
-    borderColor:"rgba(26, 86, 219, 0.3)",
+    borderColor:"rgba(56, 189, 248, 0.3)",
     shadowColor:colors.primary,
     shadowOffset:{width:0,height:3},
-    shadowOpacity:0.08,
+    shadowOpacity:0.15,
     shadowRadius:8,
     elevation:2
   },
@@ -823,9 +872,9 @@ const s=StyleSheet.create({
     width:46,
     height:46,
     borderRadius:14,
-    backgroundColor:colors.surfaceBlue,
+    backgroundColor:colors.lightBlue,
     borderWidth:1,
-    borderColor:"rgba(26, 86, 219, 0.2)",
+    borderColor:"rgba(56, 189, 248, 0.2)",
     alignItems:"center",
     justifyContent:"center",
     marginRight:12

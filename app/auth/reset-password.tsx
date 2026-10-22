@@ -1,6 +1,18 @@
 import { useEffect, useState } from "react";
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import {
+  Alert,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "@/constants/theme";
 import { supabase } from "@/lib/supabase";
 
@@ -11,6 +23,7 @@ function first(value: string | string[] | undefined) {
 }
 
 export default function ResetPassword() {
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{
     code?: string | string[];
     access_token?: string | string[];
@@ -43,7 +56,7 @@ export default function ResetPassword() {
         } else if (accessToken && refreshToken) {
           const { error } = await supabase.auth.setSession({
             access_token: accessToken,
-            refresh_token: refreshToken
+            refresh_token: refreshToken,
           });
           if (error) throw error;
         } else {
@@ -57,7 +70,9 @@ export default function ResetPassword() {
     };
 
     void acceptLink();
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [params.access_token, params.code, params.error_description, params.refresh_token]);
 
   const submit = async () => {
@@ -92,18 +107,34 @@ export default function ResetPassword() {
   };
 
   return (
-    <View style={s.screen}>
-      <Pressable onPress={() => router.replace("/auth/login")} accessibilityRole="button">
-        <Text style={s.back}>‹ Sign in</Text>
-      </Pressable>
+    <ScrollView
+      style={s.screen}
+      contentContainerStyle={[
+        s.content,
+        {
+          paddingTop: Math.max(insets.top, Platform.OS === "web" ? 24 : 16) + 12,
+          paddingBottom: Math.max(insets.bottom, 20) + 50,
+        },
+      ]}
+    >
+      <TouchableOpacity
+        style={s.backBtn}
+        onPress={() => router.replace("/auth/login")}
+        accessibilityRole="button"
+        accessibilityLabel="Sign in"
+      >
+        <Ionicons name="arrow-back" size={20} color={colors.text} />
+      </TouchableOpacity>
+
       <Text style={s.title}>Choose a new password</Text>
       <Text style={s.subtitle}>
         {linkState === "checking"
           ? "Verifying your recovery link…"
           : linkState === "invalid"
-            ? "This recovery link is invalid or expired. Request a new one to continue."
-            : "Use at least 8 characters to secure your account."}
+          ? "This recovery link is invalid or expired. Request a new one to continue."
+          : "Use at least 8 characters to secure your account."}
       </Text>
+
       {linkState === "ready" && (
         <>
           <TextInput
@@ -138,22 +169,75 @@ export default function ResetPassword() {
           </Pressable>
         </>
       )}
+
       {linkState === "invalid" && (
         <Pressable onPress={() => router.replace("/auth/forgot-password")} style={s.button}>
           <Text style={s.buttonText}>Request a new link</Text>
         </Pressable>
       )}
-    </View>
+    </ScrollView>
   );
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background, padding: 24, paddingTop: 65 },
-  back: { fontSize: 16, fontWeight: "800", color: colors.primary, marginBottom: 35 },
-  title: { fontSize: 30, fontWeight: "900", color: colors.text },
-  subtitle: { fontSize: 14, lineHeight: 21, color: colors.secondary, marginTop: 7, marginBottom: 28 },
-  input: { height: 54, backgroundColor: "#fff", borderRadius: 15, paddingHorizontal: 16, fontSize: 15, color: colors.text, marginBottom: 12, borderWidth: 1, borderColor: colors.border },
-  button: { height: 54, borderRadius: 15, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", marginTop: 4 },
-  disabled: { opacity: 0.65 },
-  buttonText: { color: "#fff", fontWeight: "900", fontSize: 15 }
+  screen: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  content: {
+    padding: 24,
+    maxWidth: 500,
+    width: "100%",
+    alignSelf: "center",
+  },
+  backBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 28,
+  },
+  title: {
+    fontSize: 30,
+    fontWeight: "900",
+    color: colors.text,
+  },
+  subtitle: {
+    fontSize: 14,
+    lineHeight: 21,
+    color: colors.secondary,
+    marginTop: 7,
+    marginBottom: 28,
+  },
+  input: {
+    height: 54,
+    backgroundColor: colors.card,
+    borderRadius: 15,
+    paddingHorizontal: 16,
+    fontSize: 15,
+    color: colors.text,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  button: {
+    height: 54,
+    borderRadius: 15,
+    backgroundColor: colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 4,
+  },
+  disabled: {
+    opacity: 0.65,
+  },
+  buttonText: {
+    color: "#fff",
+    fontWeight: "900",
+    fontSize: 15,
+  },
 });

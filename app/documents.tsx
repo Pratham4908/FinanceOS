@@ -2,11 +2,13 @@ import {useMemo,useState} from "react";
 import {
   Alert,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  TouchableOpacity,
   View
 } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
@@ -14,6 +16,8 @@ import * as Sharing from "expo-sharing";
 import * as FileSystem from "expo-file-system";
 import * as IntentLauncher from "expo-intent-launcher";
 import {Ionicons} from "@expo/vector-icons";
+import {router} from "expo-router";
+import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {colors} from "@/constants/theme";
 import {formatINR} from "@/lib/finance";
 import {
@@ -26,6 +30,7 @@ import {
 import {useFinanceStore} from "@/lib/store";
 
 export default function Documents(){
+  const insets = useSafeAreaInsets();
 
   const {
     documents,
@@ -251,7 +256,35 @@ export default function Documents(){
   return(
     <View style={s.screen}>
 
-      <ScrollView contentContainerStyle={s.content}>
+      <ScrollView
+        contentContainerStyle={[
+          s.content,
+          {
+            paddingTop: Math.max(insets.top, Platform.OS === "web" ? 24 : 16) + 12,
+            paddingBottom: Math.max(insets.bottom, 20) + 60,
+          },
+        ]}
+      >
+
+        <View style={s.topNav}>
+          <TouchableOpacity
+            style={s.backBtn}
+            onPress={() => {
+              if (router.canGoBack()) {
+                router.back();
+              } else {
+                router.replace("/(tabs)/home");
+              }
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+          >
+            <Ionicons name="arrow-back" size={20} color={colors.text} />
+          </TouchableOpacity>
+          <View style={s.headerIconSmall}>
+            <Ionicons name="document-text-outline" size={20} color={colors.primary} />
+          </View>
+        </View>
 
         <View style={s.header}>
 
@@ -752,8 +785,36 @@ const s=StyleSheet.create({
 
   content:{
     padding:20,
-    paddingTop:58,
-    paddingBottom:80
+    maxWidth:800,
+    width:"100%",
+    alignSelf:"center",
+  },
+
+  topNav:{
+    flexDirection:"row",
+    alignItems:"center",
+    justifyContent:"space-between",
+    marginBottom:16,
+  },
+
+  backBtn:{
+    width:42,
+    height:42,
+    borderRadius:14,
+    backgroundColor:colors.card,
+    borderWidth:1,
+    borderColor:colors.border,
+    alignItems:"center",
+    justifyContent:"center",
+  },
+
+  headerIconSmall:{
+    width:42,
+    height:42,
+    borderRadius:14,
+    backgroundColor:colors.lightBlue,
+    alignItems:"center",
+    justifyContent:"center",
   },
 
   header:{
@@ -786,7 +847,9 @@ const s=StyleSheet.create({
 
   searchBox:{
     height:50,
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
+    borderWidth:1,
+    borderColor:colors.border,
     borderRadius:15,
     paddingHorizontal:14,
     flexDirection:"row",
@@ -810,7 +873,7 @@ const s=StyleSheet.create({
     paddingHorizontal:13,
     paddingVertical:8,
     borderRadius:20,
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     borderWidth:1,
     borderColor:colors.border
   },
@@ -837,7 +900,9 @@ const s=StyleSheet.create({
   },
 
   card:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
+    borderWidth:1,
+    borderColor:colors.border,
     borderRadius:17,
     padding:14,
     flexDirection:"row",
@@ -875,7 +940,9 @@ const s=StyleSheet.create({
   },
 
   empty:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
+    borderWidth:1,
+    borderColor:colors.border,
     borderRadius:18,
     padding:25,
     alignItems:"center",
@@ -929,7 +996,9 @@ const s=StyleSheet.create({
   },
 
   sheet:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
+    borderWidth:1,
+    borderColor:colors.border,
     borderTopLeftRadius:26,
     borderTopRightRadius:26,
     padding:20,
