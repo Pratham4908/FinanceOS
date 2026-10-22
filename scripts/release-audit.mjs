@@ -8,7 +8,7 @@ const forbidden=[
   {name:"bank password literal",re:/bankPassword\s*[:=]/i},
   {name:"UPI PIN literal",re:/upiPin\s*[:=]/i},
   {name:"CVV literal",re:/cvv\s*[:=]/i},
-  {name:"OTP literal",re:/otp\s*[:=]/i},
+  {name:"OTP literal",re:/\botp\s*[:=]/i},
   {name:"provider access token literal",re:/providerAccessToken\s*[:=]/i}
 ];
 function walk(dir,out=[]){

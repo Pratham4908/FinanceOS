@@ -31,7 +31,10 @@ export default [
     files: ["jest.setup.js"],
     languageOptions: {
       globals: {
-        jest: "readonly"
+        jest: "readonly",
+        global: "readonly",
+        require: "readonly",
+        globalThis: "readonly"
       }
     }
   }
