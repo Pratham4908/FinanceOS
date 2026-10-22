@@ -13,7 +13,13 @@ module.exports = {
     bundleIdentifier: "com.personal.financeos"
   },
 
+  web: {
+    bundler: "metro",
+    output: "single"
+  },
+
   plugins: [
+    "expo-router",
     "expo-background-task"
   ],
 
