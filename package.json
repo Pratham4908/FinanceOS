@@ -28,6 +28,7 @@
     "release:gate": "node scripts/release-gate.mjs",
     "release:prebuild": "npm run release:gate && npm run prebuild",
     "provider:check": "node scripts/provider-config-check.mjs",
+    "package:apk": "powershell -ExecutionPolicy Bypass -File scripts/build-signed-apk.ps1",
     "release:handoff": "npm run release:gate && npm run provider:check"
   },
   "dependencies": {
@@ -84,6 +85,21 @@
     "node": ">=20"
   },
   "expo": {
+    "install": {
+      "exclude": [
+        "expo",
+        "expo-asset",
+        "expo-background-task",
+        "expo-constants",
+        "expo-crypto",
+        "expo-document-picker",
+        "expo-linking",
+        "expo-router",
+        "expo-sharing",
+        "expo-task-manager",
+        "jest-expo"
+      ]
+    },
     "doctor": {
       "appConfigFieldsNotSyncedCheck": {
         "enabled": false

@@ -1,3 +1,933 @@
-import{useEffect,useState}from"react";import{Pressable,StyleSheet,Switch,Text,View}from"react-native";import{router}from"expo-router";import{colors}from"@/constants/theme";import{getSecurityPrefs,setSecurityPrefs}from"@/lib/session";import{signOut}from"@/lib/auth";
-export default function Settings(){const[p,setP]=useState({biometricEnabled:false,privacyMode:false,autoLockMinutes:5});useEffect(()=>{void getSecurityPrefs().then(setP)},[]);const patch=async(x:any)=>{const n=await setSecurityPrefs(x);setP(n)};return <View style={s.v}><Text style={s.t}>Settings</Text><Text style={s.sub}>Control how Finance OS behaves.</Text><View style={s.card}><Text style={s.name}>Biometric lock</Text><Switch value={p.biometricEnabled} onValueChange={v=>patch({biometricEnabled:v})}/></View><View style={s.card}><Text style={s.name}>Privacy mode</Text><Switch value={p.privacyMode} onValueChange={v=>patch({privacyMode:v})}/></View><Pressable style={s.row} onPress={()=>router.push("/security")}><Text style={s.name}>Security & Privacy</Text><Text style={s.link}>Open</Text></Pressable><Pressable style={s.logout} onPress={async()=>{await signOut();router.replace("/auth")}}><Text style={s.logoutText}>Sign out</Text></Pressable></View>}
-const s=StyleSheet.create({v:{flex:1,backgroundColor:colors.background,padding:20,paddingTop:65},t:{fontSize:30,fontWeight:"900",color:colors.text},sub:{fontSize:13,color:colors.secondary,marginTop:4,marginBottom:18},card:{backgroundColor:"#fff",borderRadius:16,padding:16,flexDirection:"row",justifyContent:"space-between",alignItems:"center",marginBottom:8},row:{backgroundColor:"#fff",borderRadius:16,padding:16,flexDirection:"row",justifyContent:"space-between",marginBottom:8},name:{fontWeight:"800",color:colors.text},link:{fontWeight:"900",color:colors.primary},logout:{height:50,borderRadius:15,backgroundColor:colors.lightRed,alignItems:"center",justifyContent:"center",marginTop:15},logoutText:{fontWeight:"900",color:colors.red}});
+import React, { useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { router } from "expo-router";
+import { colors, ThemeMode } from "@/constants/theme";
+import { getSecurityPrefs, setSecurityPrefs } from "@/lib/session";
+import { signOut } from "@/lib/auth";
+import { useFinanceStore } from "@/lib/store";
+import { unlinkPAN } from "@/lib/panSync";
+import {
+  getPanApiCredentials,
+  savePanApiCredentials,
+  PanApiProvider,
+} from "@/lib/panVerificationApi";
+
+export default function Settings() {
+  const {
+    themeMode,
+    setThemeMode,
+    isPremium,
+    subscriptionTier,
+    lastAutoSyncTime,
+    isAutoSyncing,
+    triggerFullFinancialSync,
+    resetToCleanProductionLedger,
+    loadDemoSandboxData,
+  } = useFinanceStore();
+
+  const [prefs, setPrefs] = useState({
+    biometricEnabled: false,
+    privacyMode: false,
+    autoLockMinutes: 5,
+  });
+
+  // FinTech API Gateways Modal State
+  const [showApiModal, setShowApiModal] = useState(false);
+  const [apiProvider, setApiProvider] = useState<PanApiProvider>("setu");
+  const [apiClientId, setApiClientId] = useState("");
+  const [apiSecret, setApiSecret] = useState("");
+  const [apiEnv, setApiEnv] = useState<"production" | "sandbox">("production");
+
+  useEffect(() => {
+    void getSecurityPrefs().then(setPrefs);
+    void getPanApiCredentials().then((creds) => {
+      setApiProvider(creds.provider);
+      setApiClientId(creds.clientId || "");
+      setApiSecret(creds.clientSecret || creds.apiKey || "");
+      setApiEnv(creds.environment || "production");
+    });
+  }, []);
+
+  const patch = async (updates: any) => {
+    const updated = await setSecurityPrefs(updates);
+    setPrefs(updated);
+  };
+
+  const handleSaveApiKeys = async () => {
+    await savePanApiCredentials({
+      provider: apiProvider,
+      clientId: apiClientId.trim(),
+      clientSecret: apiSecret.trim(),
+      apiKey: apiSecret.trim(),
+      environment: apiEnv,
+    });
+    setShowApiModal(false);
+    Alert.alert(
+      "FinTech API Gateways Saved",
+      `API Gateway configured to ${apiProvider.toUpperCase()} (${apiEnv.toUpperCase()}). Live verification and Account Aggregation calls will now use these credentials.`
+    );
+  };
+
+  const handleResetToClean = () => {
+    Alert.alert(
+      "Reset to Pure Clean Ledger",
+      "This will permanently purge all test/demo accounts, transactions, and sample assets from your device.\n\nYour ledger will be 100% clean and ready for your real bank and PAN data.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Purge & Reset",
+          style: "destructive",
+          onPress: async () => {
+            await unlinkPAN();
+            await resetToCleanProductionLedger();
+            Alert.alert(
+              "Ledger Reset Complete",
+              "All test data has been cleared. The app is in 100% clean production mode with 0 fake accounts or transactions."
+            );
+          },
+        },
+      ]
+    );
+  };
+
+  const handleLoadDemo = () => {
+    Alert.alert(
+      "Load Preview Sandbox Data",
+      "This will load sample demo accounts to preview features. You can wipe them anytime with 'Reset to Pure Clean Ledger'.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Load Preview",
+          onPress: async () => {
+            await loadDemoSandboxData();
+            Alert.alert("Preview Loaded", "Sample sandbox data loaded for UI testing.");
+          },
+        },
+      ]
+    );
+  };
+
+  const handleSignOut = async () => {
+    Alert.alert("Sign Out", "Are you sure you want to sign out of Finance OS?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Sign Out",
+        style: "destructive",
+        onPress: async () => {
+          await signOut();
+          router.replace("/auth");
+        },
+      },
+    ]);
+  };
+
+  const handleManualSync = async () => {
+    try {
+      const result = await triggerFullFinancialSync();
+      Alert.alert(
+        "Financial Sync Complete",
+        result.message || `Successfully synced ${result.accountsSynced} bank account(s).`,
+        [{ text: "OK" }]
+      );
+    } catch (err: any) {
+      Alert.alert("Sync Error", err?.message || "Failed to complete financial auto-sync.");
+    }
+  };
+
+  const formatLastSync = (iso: string | null) => {
+    if (!iso) return "Never synced";
+    try {
+      const d = new Date(iso);
+      return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    } catch {
+      return "Recently";
+    }
+  };
+
+  return (
+    <ScrollView style={s.screen} contentContainerStyle={s.content}>
+      {/* Header */}
+      <View style={s.head}>
+        <Pressable
+          style={s.backBtn}
+          hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+          onPress={() => {
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace("/(tabs)/home");
+            }
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
+          <Ionicons name="arrow-back" size={20} color={colors.text} />
+        </Pressable>
+
+        <View style={{ flex: 1, marginLeft: 12 }}>
+          <Text style={s.title}>Settings</Text>
+          <Text style={s.sub}>Preferences, theme, sync & API gateways</Text>
+        </View>
+      </View>
+
+      {/* Membership & Pro Monetization Card */}
+      <Pressable
+        style={s.membershipCard}
+        onPress={() => router.push("/premium")}
+        accessibilityRole="button"
+        accessibilityLabel="Manage Subscription"
+      >
+        <View style={s.membershipGlow} />
+        <View style={s.membershipHeader}>
+          <View style={s.membershipBadge}>
+            <Ionicons name="sparkles" size={13} color="#FBBF24" />
+            <Text style={s.membershipBadgeText}>
+              {subscriptionTier === "elite"
+                ? "ELITE WEALTH SUBSCRIBER"
+                : isPremium
+                ? "PRO ACTIVE"
+                : "UPGRADE TO PRO"}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.gold} />
+        </View>
+
+        <Text style={s.membershipTitle}>FinanceOS {isPremium ? "Pro Edition" : "Standard"}</Text>
+        <Text style={s.membershipSub}>
+          {isPremium
+            ? "RBI Account Aggregator • Real-Time PAN Tax Hub • Unlimited Bank Links"
+            : "Upgrade for live bank auto-sync, PAN wealth tracking & predictive AI."}
+        </Text>
+
+        <View style={s.membershipActionRow}>
+          <Text style={s.membershipActionText}>
+            {isPremium ? "Manage Subscription & Entitlements" : "View Pro Plans & Pricing"}
+          </Text>
+          <Ionicons name="arrow-forward" size={12} color={colors.gold} />
+        </View>
+      </Pressable>
+
+      {/* Theme & Appearance Section */}
+      <Text style={s.sectionHeader}>APPEARANCE & THEME</Text>
+      <View style={s.themeSelectorContainer}>
+        {(
+          [
+            { mode: "dark", label: "Dark Obsidian", icon: "moon" },
+            { mode: "light", label: "Light Titanium", icon: "sunny" },
+            { mode: "system", label: "System Default", icon: "contrast" },
+          ] as { mode: ThemeMode; label: string; icon: keyof typeof Ionicons.glyphMap }[]
+        ).map((item) => {
+          const isActive = themeMode === item.mode;
+          return (
+            <Pressable
+              key={item.mode}
+              style={[s.themeButton, isActive && s.themeButtonActive]}
+              onPress={() => void setThemeMode(item.mode)}
+              accessibilityRole="button"
+              accessibilityLabel={`Select ${item.label} theme`}
+            >
+              <View
+                style={[
+                  s.themeIconCircle,
+                  isActive && { backgroundColor: "rgba(56, 189, 248, 0.2)" },
+                ]}
+              >
+                <Ionicons
+                  name={item.icon}
+                  size={18}
+                  color={isActive ? colors.primary : colors.secondary}
+                />
+              </View>
+              <Text style={[s.themeButtonText, isActive && s.themeButtonTextActive]}>
+                {item.label}
+              </Text>
+              {isActive && (
+                <View style={s.activeBadge}>
+                  <Ionicons name="checkmark-circle" size={14} color={colors.primary} />
+                </View>
+              )}
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {/* Automated Banking & Live Sync Section */}
+      <Text style={[s.sectionHeader, { marginTop: 20 }]}>AUTOMATED BANKING & DATA SYNC</Text>
+      <View style={s.syncCard}>
+        <View style={s.syncHeaderRow}>
+          <View style={s.syncIconBox}>
+            <Ionicons name="sync" size={20} color={colors.primary} />
+          </View>
+          <View style={{ flex: 1, marginLeft: 12 }}>
+            <Text style={s.cardTitle}>Live Financial Auto-Sync</Text>
+            <Text style={s.cardSub}>
+              Last synced: <Text style={{ color: colors.text }}>{formatLastSync(lastAutoSyncTime)}</Text>
+            </Text>
+          </View>
+          <View style={s.statusPill}>
+            <View style={s.statusDot} />
+            <Text style={s.statusPillText}>CONNECTED</Text>
+          </View>
+        </View>
+
+        <Pressable
+          style={[s.syncBtn, isAutoSyncing && s.syncBtnDisabled]}
+          onPress={handleManualSync}
+          disabled={isAutoSyncing}
+          accessibilityRole="button"
+          accessibilityLabel="Sync financial data"
+        >
+          {isAutoSyncing ? (
+            <ActivityIndicator size="small" color="#0B0F19" />
+          ) : (
+            <Ionicons name="refresh" size={16} color="#0B0F19" />
+          )}
+          <Text style={s.syncBtnText}>
+            {isAutoSyncing ? "Syncing Live Ledgers..." : "Sync Real Bank Accounts Now"}
+          </Text>
+        </Pressable>
+      </View>
+
+      {/* FinTech Integrations Navigation */}
+      <Text style={[s.sectionHeader, { marginTop: 20 }]}>FINTECH INTEGRATIONS</Text>
+
+      <Pressable
+        style={s.rowBtn}
+        onPress={() => router.push("/pan-verification" as any)}
+        accessibilityRole="button"
+        accessibilityLabel="PAN Tax and Assets Vault"
+      >
+        <View style={s.rowIconBox}>
+          <Ionicons name="finger-print" size={18} color={colors.violet} />
+        </View>
+        <View style={{ flex: 1, marginLeft: 12 }}>
+          <Text style={s.cardTitle}>PAN Tax & Assets Vault</Text>
+          <Text style={s.cardSub}>NSDL verification & AIS/26AS tax records</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={colors.secondary} />
+      </Pressable>
+
+      <Pressable
+        style={s.rowBtn}
+        onPress={() => router.push("/accounts")}
+        accessibilityRole="button"
+        accessibilityLabel="Bank Accounts and Cards"
+      >
+        <View style={s.rowIconBox}>
+          <Ionicons name="card-outline" size={18} color={colors.primary} />
+        </View>
+        <View style={{ flex: 1, marginLeft: 12 }}>
+          <Text style={s.cardTitle}>Bank Accounts & Cards</Text>
+          <Text style={s.cardSub}>Manage linked financial institutions</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={colors.secondary} />
+      </Pressable>
+
+      {/* Production API Gateways & Credentials */}
+      <Text style={[s.sectionHeader, { marginTop: 20 }]}>API GATEWAYS & CREDENTIALS (PLAY STORE)</Text>
+
+      <Pressable
+        style={s.rowBtn}
+        onPress={() => setShowApiModal(true)}
+        accessibilityRole="button"
+        accessibilityLabel="FinTech API Gateways"
+      >
+        <View style={[s.rowIconBox, { backgroundColor: "rgba(56, 189, 248, 0.12)" }]}>
+          <Ionicons name="key-outline" size={18} color={colors.primary} />
+        </View>
+        <View style={{ flex: 1, marginLeft: 12 }}>
+          <Text style={s.cardTitle}>FinTech API Gateways</Text>
+          <Text style={s.cardSub}>
+            Setu / Sandbox.co.in / Cashfree API credentials
+          </Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={colors.secondary} />
+      </Pressable>
+
+      {/* Security & Privacy Section */}
+      <Text style={[s.sectionHeader, { marginTop: 20 }]}>SECURITY & PRIVACY</Text>
+
+      <View style={s.card}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.cardTitle}>Biometric Authentication</Text>
+          <Text style={s.cardSub}>Fingerprint / FaceID lock when opening</Text>
+        </View>
+        <Switch
+          value={prefs.biometricEnabled}
+          onValueChange={(v) => patch({ biometricEnabled: v })}
+          trackColor={{ false: colors.border, true: colors.primary }}
+        />
+      </View>
+
+      <View style={s.card}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.cardTitle}>Privacy Mode</Text>
+          <Text style={s.cardSub}>Mask sensitive balances & account numbers</Text>
+        </View>
+        <Switch
+          value={prefs.privacyMode}
+          onValueChange={(v) => patch({ privacyMode: v })}
+          trackColor={{ false: colors.border, true: colors.primary }}
+        />
+      </View>
+
+      <Pressable
+        style={s.rowBtn}
+        onPress={() => router.push("/security")}
+        accessibilityRole="button"
+        accessibilityLabel="Device Security Diagnostics"
+      >
+        <View style={s.rowIconBox}>
+          <Ionicons name="shield-checkmark-outline" size={18} color={colors.green} />
+        </View>
+        <View style={{ flex: 1, marginLeft: 12 }}>
+          <Text style={s.cardTitle}>Device Security Diagnostics</Text>
+          <Text style={s.cardSub}>Hardware integrity, biometrics & keys</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={colors.secondary} />
+      </Pressable>
+
+      {/* Production Clean Ledger & Data Management */}
+      <Text style={[s.sectionHeader, { marginTop: 20 }]}>PRODUCTION DATA MANAGEMENT</Text>
+
+      <Pressable
+        style={s.cleanLedgerBtn}
+        onPress={handleResetToClean}
+        accessibilityRole="button"
+        accessibilityLabel="Reset to Pure Clean Ledger"
+      >
+        <Ionicons name="trash-bin-outline" size={18} color={colors.rose} />
+        <View style={{ flex: 1, marginLeft: 12 }}>
+          <Text style={s.cleanLedgerTitle}>Reset to Pure Clean Ledger</Text>
+          <Text style={s.cleanLedgerSub}>
+            Wipe all sample records • Start with 0 accounts & 0 fake data
+          </Text>
+        </View>
+      </Pressable>
+
+      {/* Sign Out Button */}
+      <Pressable
+        style={s.logoutBtn}
+        onPress={handleSignOut}
+        accessibilityRole="button"
+        accessibilityLabel="Sign Out of Finance OS"
+      >
+        <Ionicons name="log-out-outline" size={18} color={colors.rose} />
+        <Text style={s.logoutText}>Sign Out of Finance OS</Text>
+      </Pressable>
+
+      {/* FinTech API Gateways Modal */}
+      <Modal visible={showApiModal} transparent animationType="slide">
+        <View style={s.modalOverlay}>
+          <View style={s.modalSheet}>
+            <View style={s.modalHeader}>
+              <View>
+                <Text style={s.modalTitle}>FinTech API Gateways</Text>
+                <Text style={s.modalSub}>Configure real credentials for NSDL & AA</Text>
+              </View>
+              <Pressable
+                style={s.modalCloseBtn}
+                onPress={() => setShowApiModal(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+              >
+                <Ionicons name="close" size={20} color={colors.secondary} />
+              </Pressable>
+            </View>
+
+            <ScrollView style={{ maxHeight: 420 }}>
+              <Text style={s.inputLabel}>Gateway Provider</Text>
+              <View style={s.providerRow}>
+                {(
+                  [
+                    { id: "setu", label: "Setu DG / AA" },
+                    { id: "sandbox", label: "Sandbox.co.in" },
+                    { id: "cashfree", label: "Cashfree" },
+                    { id: "itd_direct", label: "ITD Direct" },
+                  ] as { id: PanApiProvider; label: string }[]
+                ).map((p) => (
+                  <Pressable
+                    key={p.id}
+                    style={[s.providerPill, apiProvider === p.id && s.providerPillActive]}
+                    onPress={() => setApiProvider(p.id)}
+                  >
+                    <Text
+                      style={[
+                        s.providerPillText,
+                        apiProvider === p.id && s.providerPillTextActive,
+                      ]}
+                    >
+                      {p.label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+
+              <Text style={s.inputLabel}>Environment</Text>
+              <View style={s.providerRow}>
+                {(["production", "sandbox"] as const).map((env) => (
+                  <Pressable
+                    key={env}
+                    style={[s.providerPill, apiEnv === env && s.providerPillActive]}
+                    onPress={() => setApiEnv(env)}
+                  >
+                    <Text
+                      style={[
+                        s.providerPillText,
+                        apiEnv === env && s.providerPillTextActive,
+                      ]}
+                    >
+                      {env.toUpperCase()}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+
+              <Text style={s.inputLabel}>Client ID / API Key</Text>
+              <TextInput
+                style={s.modalInput}
+                value={apiClientId}
+                onChangeText={setApiClientId}
+                placeholder="Enter Client ID or API Key"
+                placeholderTextColor={colors.muted}
+                autoCapitalize="none"
+              />
+
+              <Text style={s.inputLabel}>Client Secret / Auth Token</Text>
+              <TextInput
+                style={s.modalInput}
+                value={apiSecret}
+                onChangeText={setApiSecret}
+                placeholder="Enter Client Secret or Token"
+                placeholderTextColor={colors.muted}
+                secureTextEntry
+                autoCapitalize="none"
+              />
+
+              <Pressable style={s.saveApiBtn} onPress={handleSaveApiKeys}>
+                <Ionicons name="checkmark-circle" size={18} color="#0B0F19" />
+                <Text style={s.saveApiBtnText}>Save Gateway Credentials</Text>
+              </Pressable>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+    </ScrollView>
+  );
+}
+
+const s = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  content: {
+    padding: 20,
+    paddingTop: Platform.OS === "ios" ? 58 : 48,
+    paddingBottom: 60,
+  },
+  head: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 20,
+  },
+  backBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  title: {
+    fontSize: 28,
+    fontWeight: "900",
+    color: colors.text,
+  },
+  sub: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.secondary,
+    marginTop: 2,
+  },
+  sectionHeader: {
+    fontSize: 10,
+    fontWeight: "900",
+    letterSpacing: 0.8,
+    color: colors.secondary,
+    marginBottom: 10,
+  },
+  membershipCard: {
+    backgroundColor: colors.card,
+    borderRadius: 20,
+    padding: 18,
+    marginBottom: 24,
+    borderWidth: 1,
+    borderColor: "rgba(245, 158, 11, 0.35)",
+    overflow: "hidden",
+    position: "relative",
+  },
+  membershipGlow: {
+    position: "absolute",
+    top: -20,
+    right: -20,
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    backgroundColor: "rgba(245, 158, 11, 0.08)",
+  },
+  membershipHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 10,
+  },
+  membershipBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "rgba(245, 158, 11, 0.15)",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "rgba(245, 158, 11, 0.3)",
+  },
+  membershipBadgeText: {
+    fontSize: 10,
+    fontWeight: "900",
+    letterSpacing: 0.6,
+    color: "#FBBF24",
+  },
+  membershipTitle: {
+    fontSize: 18,
+    fontWeight: "900",
+    color: colors.text,
+    marginBottom: 4,
+  },
+  membershipSub: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.secondary,
+    lineHeight: 18,
+    marginBottom: 14,
+  },
+  membershipActionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  membershipActionText: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: colors.gold,
+  },
+  themeSelectorContainer: {
+    gap: 8,
+    marginBottom: 10,
+  },
+  themeButton: {
+    backgroundColor: colors.card,
+    borderRadius: 16,
+    padding: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  themeButtonActive: {
+    borderColor: colors.primary,
+    backgroundColor: colors.cardElevated,
+  },
+  themeIconCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 12,
+  },
+  themeButtonText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: colors.secondary,
+    flex: 1,
+  },
+  themeButtonTextActive: {
+    color: colors.text,
+    fontWeight: "900",
+  },
+  activeBadge: {
+    marginLeft: 8,
+  },
+  syncCard: {
+    backgroundColor: colors.card,
+    borderRadius: 18,
+    padding: 16,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  syncHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 14,
+  },
+  syncIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: "rgba(56, 189, 248, 0.12)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  statusPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: "rgba(16, 185, 129, 0.12)",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: "rgba(16, 185, 129, 0.25)",
+  },
+  statusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.green,
+  },
+  statusPillText: {
+    fontSize: 9,
+    fontWeight: "900",
+    letterSpacing: 0.5,
+    color: colors.green,
+  },
+  syncBtn: {
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: colors.primary,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  syncBtnDisabled: {
+    opacity: 0.7,
+  },
+  syncBtnText: {
+    fontSize: 13,
+    fontWeight: "900",
+    color: "#0B0F19",
+  },
+  card: {
+    backgroundColor: colors.card,
+    borderRadius: 18,
+    padding: 16,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  rowBtn: {
+    backgroundColor: colors.card,
+    borderRadius: 18,
+    padding: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  rowIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cardTitle: {
+    fontSize: 14,
+    fontWeight: "800",
+    color: colors.text,
+  },
+  cardSub: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: colors.secondary,
+    marginTop: 2,
+  },
+  cleanLedgerBtn: {
+    backgroundColor: "rgba(244, 63, 94, 0.08)",
+    borderRadius: 18,
+    padding: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: "rgba(244, 63, 94, 0.22)",
+  },
+  cleanLedgerTitle: {
+    fontSize: 14,
+    fontWeight: "800",
+    color: colors.rose,
+  },
+  cleanLedgerSub: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: colors.secondary,
+    marginTop: 2,
+  },
+  demoSandboxBtn: {
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    marginBottom: 10,
+  },
+  demoSandboxText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.secondary,
+  },
+  logoutBtn: {
+    height: 52,
+    borderRadius: 16,
+    backgroundColor: "rgba(244, 63, 94, 0.1)",
+    borderWidth: 1,
+    borderColor: "rgba(244, 63, 94, 0.25)",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    marginTop: 16,
+  },
+  logoutText: {
+    fontSize: 14,
+    fontWeight: "900",
+    color: colors.rose,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.7)",
+    justifyContent: "flex-end",
+  },
+  modalSheet: {
+    backgroundColor: colors.cardElevated,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    padding: 20,
+    borderTopWidth: 1,
+    borderColor: colors.border,
+  },
+  modalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 16,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: "900",
+    color: colors.text,
+  },
+  modalSub: {
+    fontSize: 12,
+    color: colors.secondary,
+    marginTop: 2,
+  },
+  modalCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  inputLabel: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: colors.secondary,
+    marginTop: 12,
+    marginBottom: 6,
+    letterSpacing: 0.5,
+  },
+  providerRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 8,
+  },
+  providerPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  providerPillActive: {
+    backgroundColor: "rgba(56, 189, 248, 0.15)",
+    borderColor: colors.primary,
+  },
+  providerPillText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.secondary,
+  },
+  providerPillTextActive: {
+    color: colors.primary,
+    fontWeight: "900",
+  },
+  modalInput: {
+    height: 48,
+    borderRadius: 12,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 14,
+    color: colors.text,
+    fontSize: 13,
+  },
+  saveApiBtn: {
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: colors.primary,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    marginTop: 20,
+    marginBottom: 10,
+  },
+  saveApiBtnText: {
+    fontSize: 13,
+    fontWeight: "900",
+    color: "#0B0F19",
+  },
+});

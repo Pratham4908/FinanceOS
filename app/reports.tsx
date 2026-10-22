@@ -1,6 +1,7 @@
 import {useMemo,useState}from"react";
 import{Pressable,ScrollView,StyleSheet,Text,View}from"react-native";
 import{Ionicons}from"@expo/vector-icons";
+import{router}from"expo-router";
 import{colors}from"@/constants/theme";
 import{formatINR}from"@/lib/finance";
 import{
@@ -68,10 +69,30 @@ export default function Reports(){
         showsVerticalScrollIndicator={false}
       >
 
-        <Text style={s.title}>Reports</Text>
-        <Text style={s.sub}>
-          Understand where your money went and how you saved.
-        </Text>
+        <View style={s.head}>
+          <Pressable
+            style={s.backBtn}
+            hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+            onPress={() => {
+              if (router.canGoBack()) {
+                router.back();
+              } else {
+                router.replace("/(tabs)/home");
+              }
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+          >
+            <Ionicons name="arrow-back" size={20} color={colors.text} />
+          </Pressable>
+
+          <View style={{flex:1, marginLeft: 12}}>
+            <Text style={s.title}>Reports</Text>
+            <Text style={s.sub}>
+              Understand where your money went and how you saved.
+            </Text>
+          </View>
+        </View>
 
         {/* MONTH SELECTOR */}
         <View style={s.monthBar}>
@@ -345,6 +366,23 @@ const s=StyleSheet.create({
     padding:20,
     paddingTop:58,
     paddingBottom:80
+  },
+
+  head:{
+    flexDirection:"row",
+    alignItems:"center",
+    marginBottom:20
+  },
+
+  backBtn:{
+    width:42,
+    height:42,
+    borderRadius:14,
+    backgroundColor:colors.card,
+    borderWidth:1,
+    borderColor:colors.border,
+    alignItems:"center",
+    justifyContent:"center"
   },
 
   title:{

@@ -1,20 +1,208 @@
-import{ScrollView,StyleSheet,Text,View,Pressable, RefreshControl}from"react-native";import{useState}from"react";import{Ionicons}from"@expo/vector-icons";import{colors}from"@/constants/theme";import{formatINR}from"@/lib/finance";import{useFinanceStore}from"@/lib/store";
-export default function Alerts(){
-const[refreshing,setRefreshing]=useState(false);const{alerts,refreshAlerts,markAlertRead}=useFinanceStore();const refresh=async()=>{
-  if(refreshing)return;
-  setRefreshing(true);
-  try{
-    await refreshAlerts();
-  }finally{
-    setRefreshing(false);
-  }
-};
-return <ScrollView style={s.screen} contentContainerStyle={s.content}
+import React, { useState } from "react";
+import {
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { router } from "expo-router";
+import { colors } from "@/constants/theme";
+import { useFinanceStore } from "@/lib/store";
+
+export default function AlertsScreen() {
+  const [refreshing, setRefreshing] = useState(false);
+  const { alerts, refreshAlerts, markAlertRead } = useFinanceStore();
+
+  const refresh = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await refreshAlerts();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  return (
+    <ScrollView
+      style={s.screen}
+      contentContainerStyle={s.content}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
           onRefresh={refresh}
+          tintColor={colors.primary}
+          colors={[colors.primary]}
         />
-      }><View style={s.head}><View><Text style={s.title}>Alerts</Text><Text style={s.sub}>Important changes and unusual activity.</Text></View>
-</View>{alerts.map(a=><Pressable key={a.id} onPress={()=>markAlertRead(a.id)} style={[s.card,!a.read&&s.unread]}><View style={[s.icon,{backgroundColor:a.severity==="critical"?colors.lightRed:colors.lightBlue}]}><Ionicons name={a.severity==="critical"?"alert-circle-outline":"warning-outline"} size={20} color={a.severity==="critical"?colors.red:colors.primary}/></View><View style={{flex:1}}><Text style={s.name}>{a.title}</Text><Text style={s.msg}>{a.message}</Text><Text style={s.meta}>{new Date(a.createdAt).toLocaleString("en-IN")}</Text></View></Pressable>)}{!alerts.length&&<View style={s.empty}><Ionicons name="checkmark-circle-outline" size={34} color={colors.primary}/><Text style={s.emptyT}>No alerts</Text><Text style={s.msg}>Everything looks quiet right now.</Text></View>}</ScrollView>}
-const s=StyleSheet.create({screen:{flex:1,backgroundColor:colors.background},content:{padding:20,paddingTop:58,paddingBottom:50},head:{flexDirection:"row",justifyContent:"space-between",alignItems:"center"},title:{fontSize:30,fontWeight:"900",color:colors.text},sub:{fontSize:13,color:colors.secondary,marginTop:4,marginBottom:18},card:{backgroundColor:"#fff",borderRadius:17,padding:15,flexDirection:"row",marginBottom:8},unread:{borderWidth:1,borderColor:colors.lightBlue},icon:{width:42,height:42,borderRadius:13,alignItems:"center",justifyContent:"center",marginRight:12},name:{fontWeight:"900",color:colors.text},msg:{fontSize:12,color:colors.secondary,lineHeight:17,marginTop:4},meta:{fontSize:9,color:colors.muted,marginTop:5},empty:{backgroundColor:"#fff",borderRadius:18,padding:25,alignItems:"center"},emptyT:{fontSize:18,fontWeight:"900",color:colors.text,marginTop:8}});
+      }
+    >
+      <View style={s.head}>
+        <Pressable
+          style={s.backBtn}
+          hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+          onPress={() => {
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace("/(tabs)/home");
+            }
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
+          <Ionicons name="arrow-back" size={20} color={colors.text} />
+        </Pressable>
+
+        <View style={{ flex: 1, marginLeft: 12 }}>
+          <Text style={s.title}>Alerts & Notifications</Text>
+          <Text style={s.sub}>Real-time intelligence and anomaly signals</Text>
+        </View>
+      </View>
+
+      {alerts.map((a) => (
+        <Pressable
+          key={a.id}
+          onPress={() => markAlertRead(a.id)}
+          style={[s.card, !a.read && s.unread]}
+        >
+          <View
+            style={[
+              s.icon,
+              {
+                backgroundColor:
+                  a.severity === "critical"
+                    ? "rgba(244, 63, 94, 0.15)"
+                    : "rgba(56, 189, 248, 0.15)",
+              },
+            ]}
+          >
+            <Ionicons
+              name={
+                a.severity === "critical"
+                  ? "alert-circle-outline"
+                  : "warning-outline"
+              }
+              size={20}
+              color={a.severity === "critical" ? colors.rose : colors.primary}
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.name}>{a.title}</Text>
+            <Text style={s.msg}>{a.message}</Text>
+            <Text style={s.meta}>
+              {new Date(a.createdAt).toLocaleString("en-IN")}
+            </Text>
+          </View>
+        </Pressable>
+      ))}
+
+      {!alerts.length && (
+        <View style={s.empty}>
+          <Ionicons
+            name="checkmark-circle-outline"
+            size={38}
+            color={colors.green}
+          />
+          <Text style={s.emptyT}>All Systems Clean</Text>
+          <Text style={s.msg}>
+            No spending anomalies or threshold breaches detected.
+          </Text>
+        </View>
+      )}
+    </ScrollView>
+  );
+}
+
+const s = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  content: {
+    padding: 20,
+    paddingTop: Platform.OS === "ios" ? 58 : 48,
+    paddingBottom: 50,
+  },
+  head: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 20,
+  },
+  backBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  title: {
+    fontSize: 26,
+    fontWeight: "900",
+    color: colors.text,
+  },
+  sub: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.secondary,
+    marginTop: 2,
+  },
+  card: {
+    backgroundColor: colors.card,
+    borderRadius: 18,
+    padding: 16,
+    flexDirection: "row",
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  unread: {
+    borderColor: colors.primary,
+    backgroundColor: "rgba(56, 189, 248, 0.05)",
+  },
+  icon: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 14,
+  },
+  name: {
+    fontSize: 14,
+    fontWeight: "900",
+    color: colors.text,
+  },
+  msg: {
+    fontSize: 12,
+    color: colors.secondary,
+    lineHeight: 18,
+    marginTop: 4,
+  },
+  meta: {
+    fontSize: 10,
+    color: colors.muted,
+    marginTop: 6,
+  },
+  empty: {
+    backgroundColor: colors.card,
+    borderRadius: 20,
+    padding: 30,
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginTop: 20,
+  },
+  emptyT: {
+    fontSize: 16,
+    fontWeight: "900",
+    color: colors.text,
+    marginTop: 10,
+  },
+});

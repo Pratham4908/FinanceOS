@@ -1,4 +1,5 @@
 import {supabase} from "./supabase";
+import {useFinanceStore} from "./store";
 
 export async function signInWithEmail(email:string,password:string){
  if(!supabase)throw new Error("Supabase is not configured.");
@@ -17,6 +18,7 @@ export async function sendPasswordReset(email:string){
  if(error)throw error;
 }
 export async function signOut(){
+ useFinanceStore.getState().clearUserData();
  if(!supabase)return;
  const {error}=await supabase.auth.signOut();if(error)throw error;
 }

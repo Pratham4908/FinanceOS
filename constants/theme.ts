@@ -1,26 +1,136 @@
-export const colors = {
-  primary: "#2167D5",
-  deepBlue: "#123D7A",
-  lightBlue: "#EAF2FF",
+export const darkColors = {
+  // Ultra-Premium Obsidian & Canvas
+  background: "#07090E",
+  backgroundElevated: "#0B0F19",
+  card: "#111625",
+  cardElevated: "#161D32",
+  cardGlass: "rgba(17, 22, 37, 0.85)",
+  surface: "#1A233A",
+  surfaceLight: "#202C48",
+  surfaceBlue: "rgba(56, 189, 248, 0.12)",
+  surfaceGreen: "rgba(16, 185, 129, 0.12)",
+  surfaceRed: "rgba(244, 63, 94, 0.12)",
+  surfaceGold: "rgba(245, 158, 11, 0.12)",
 
-  green: "#1E9E73",
-  lightGreen: "#E8F8F1",
+  // Luminous FinTech Accents
+  primary: "#38BDF8", // Luminous Cyan / Sky
+  primaryDeep: "#0284C7",
+  deepBlue: "#070B14",
+  navy: "#0E1526",
+  lightBlue: "rgba(56, 189, 248, 0.15)",
 
-  red: "#E45757",
-  lightRed: "#FFF0F0",
+  // Emerald & Wealth Growth
+  green: "#10B981", // Luminous Emerald
+  lightGreen: "rgba(16, 185, 129, 0.15)",
+  emerald: "#10B981",
+  mint: "#34D399",
 
-  background: "#F5F7FB",
-  card: "#FFFFFF",
-  text: "#182033",
-  secondary: "#667085",
-  border: "#E4E7EC",
-  muted: "#98A2B3"
+  // Red & Expense Outflow
+  red: "#F43F5E", // Neon Rose / Coral
+  redDeep: "#E11D48",
+  crimson: "#FB7185",
+  lightRed: "rgba(244, 63, 94, 0.15)",
+  rose: "#F43F5E",
+  borderRed: "rgba(244, 63, 94, 0.25)",
+
+  // Gold & Demat / Investments
+  gold: "#F59E0B",
+  lightGold: "rgba(245, 158, 11, 0.15)",
+  amber: "#FBBF24",
+
+  // Indigo / Violet
+  violet: "#818CF8",
+  lightViolet: "rgba(129, 140, 248, 0.15)",
+
+  // High-Contrast Typography & Glass Hairlines
+  ink: "#F8FAFC",
+  text: "#F8FAFC",
+  secondary: "#94A3B8",
+  muted: "#64748B",
+  border: "rgba(255, 255, 255, 0.09)",
+  borderLight: "rgba(255, 255, 255, 0.14)",
+  borderHighlight: "rgba(56, 189, 248, 0.35)",
+  track: "rgba(255, 255, 255, 0.08)",
+  shadow: "#000000",
 };
+
+export const lightColors = {
+  // Pure Ceramic & Titanium White
+  background: "#F8FAFC",
+  backgroundElevated: "#FFFFFF",
+  card: "#FFFFFF",
+  cardElevated: "#F1F5F9",
+  cardGlass: "rgba(255, 255, 255, 0.92)",
+  surface: "#E2E8F0",
+  surfaceLight: "#CBD5E1",
+  surfaceBlue: "rgba(2, 132, 199, 0.08)",
+  surfaceGreen: "rgba(5, 150, 105, 0.08)",
+  surfaceRed: "rgba(225, 29, 72, 0.08)",
+  surfaceGold: "rgba(217, 119, 6, 0.08)",
+
+  // Rich Royal Accents
+  primary: "#0284C7", // Rich Cerulean
+  primaryDeep: "#0369A1",
+  deepBlue: "#F0F9FF",
+  navy: "#E0F2FE",
+  lightBlue: "rgba(2, 132, 199, 0.12)",
+
+  // Deep Emerald & Growth
+  green: "#059669",
+  lightGreen: "rgba(5, 150, 105, 0.12)",
+  emerald: "#059669",
+  mint: "#10B981",
+
+  // Ruby & Expense Outflow
+  red: "#E11D48",
+  redDeep: "#BE123C",
+  crimson: "#E11D48",
+  lightRed: "rgba(225, 29, 72, 0.12)",
+  rose: "#E11D48",
+  borderRed: "rgba(225, 29, 72, 0.20)",
+
+  // Amber & Demat
+  gold: "#D97706",
+  lightGold: "rgba(217, 119, 6, 0.12)",
+  amber: "#D97706",
+
+  // Indigo / Violet
+  violet: "#6366F1",
+  lightViolet: "rgba(99, 102, 241, 0.12)",
+
+  // Crisp Obsidian Ink & Subtle Borders
+  ink: "#0F172A",
+  text: "#0F172A",
+  secondary: "#475569",
+  muted: "#64748B",
+  border: "rgba(15, 23, 42, 0.08)",
+  borderLight: "rgba(15, 23, 42, 0.14)",
+  borderHighlight: "rgba(2, 132, 199, 0.35)",
+  track: "rgba(15, 23, 42, 0.06)",
+  shadow: "rgba(15, 23, 42, 0.06)",
+};
+
+export type ThemeMode = "dark" | "light" | "system";
+
+export const colors = { ...darkColors };
+
+export function applyTheme(mode: ThemeMode) {
+  const target = mode === "light" ? lightColors : darkColors;
+  Object.assign(colors, target);
+  return colors;
+}
+
+export function getThemeColors(mode: ThemeMode) {
+  return mode === "light" ? lightColors : darkColors;
+}
 
 export const radius = {
-  sm: 8,
-  md: 12,
-  lg: 16,
-  xl: 24,
+  xs: 6,
+  sm: 10,
+  md: 16,
+  lg: 22,
+  xl: 30,
   pill: 999
 };
+
+

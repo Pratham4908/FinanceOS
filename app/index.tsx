@@ -51,5 +51,5 @@ export default function Index() {
     );
   }
 
-  return <Redirect href={signed ? "/home" : "/auth"} />;
+  return <Redirect href={signed ? "/(tabs)/home" : "/auth"} />;
 }

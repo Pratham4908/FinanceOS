@@ -23,7 +23,7 @@ const providers:ProviderDescriptor[]=[
     name:"Finance OS Demo Bank",
     description:
       "Development-only simulated financial provider for testing consent, account import and transaction synchronization.",
-    availability:"available",
+    availability:"not_configured",
     connector:mockFinancialProvider
   },
   {

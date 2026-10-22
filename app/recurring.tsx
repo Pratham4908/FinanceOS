@@ -10,6 +10,7 @@ import {
   View
 } from "react-native";
 import {Ionicons} from "@expo/vector-icons";
+import {router} from "expo-router";
 import {colors} from "@/constants/theme";
 import {formatINR} from "@/lib/finance";
 import {RecurringRule} from "@/lib/store";
@@ -189,7 +190,23 @@ export default function Recurring(){
         showsVerticalScrollIndicator={false}
       >
         <View style={s.head}>
-          <View style={{flex:1}}>
+          <Pressable
+            style={s.backBtn}
+            hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+            onPress={() => {
+              if (router.canGoBack()) {
+                router.back();
+              } else {
+                router.replace("/(tabs)/home");
+              }
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+          >
+            <Ionicons name="arrow-back" size={20} color={colors.text} />
+          </Pressable>
+
+          <View style={{flex:1, marginLeft: 12}}>
             <Text style={s.title}>Recurring</Text>
             <Text style={s.sub}>
               Automate predictable money events.
@@ -622,6 +639,17 @@ const s=StyleSheet.create({
     height:46,
     borderRadius:16,
     backgroundColor:colors.primary,
+    alignItems:"center",
+    justifyContent:"center"
+  },
+
+  backBtn:{
+    width:42,
+    height:42,
+    borderRadius:14,
+    backgroundColor:colors.card,
+    borderWidth:1,
+    borderColor:colors.border,
     alignItems:"center",
     justifyContent:"center"
   },

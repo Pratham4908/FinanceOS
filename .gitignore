@@ -21,3 +21,19 @@ ios/build/
 # Generated release/QA reports
 release-audit.json
 release-gate-result.json
+
+# Binaries, artifacts and local archives
+*.apk
+*.class
+*.png
+*.zip
+*.tgz
+hermes_err.txt
+credentials.json
+credentials/
+eas-artifacts/
+package/
+tools/
+.vscode/
+*.backup*
+*.bak

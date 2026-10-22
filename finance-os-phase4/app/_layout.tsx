@@ -1,1 +1,0 @@
-import{Stack}from'expo-router';import{useEffect}from'react';import{useFinanceStore}from'@/lib/store';export default function Root(){const h=useFinanceStore(s=>s.hydrate);useEffect(()=>{void h()},[h]);return <Stack screenOptions={{headerShown:false,animation:'fade'}}/>}

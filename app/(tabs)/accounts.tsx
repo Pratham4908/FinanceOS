@@ -10,6 +10,7 @@ import {
   TextInput,
   View, RefreshControl} from "react-native";
 import {Ionicons} from "@expo/vector-icons";
+import {router} from "expo-router";
 import {colors} from "@/constants/theme";
 import {formatINR} from "@/lib/finance";
 import {useFinanceStore} from "@/lib/store";
@@ -61,7 +62,9 @@ export default function Accounts(){
     addAccount,
     updateAccount,
     deleteAccount,
-    refreshAccounts
+    refreshAccounts,
+    triggerFullFinancialSync,
+    isAutoSyncing,
   }=useFinanceStore();
 
   const[show,setShow]=useState(false);
@@ -180,7 +183,10 @@ export default function Accounts(){
     setRefreshing(true);
 
     try{
-      await refreshAccounts();
+      await Promise.all([
+        refreshAccounts(),
+        triggerFullFinancialSync().catch(() => {}),
+      ]);
     }catch{
       Alert.alert(
         "Refresh failed",
@@ -206,7 +212,24 @@ export default function Accounts(){
 
         {/* HEADER */}
         <View style={s.head}>
-          <View style={{flex:1}}>
+          {router.canGoBack() && (
+            <TouchableOpacity
+              style={s.backBtn}
+              hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+              onPress={() => {
+                if (router.canGoBack()) {
+                  router.back();
+                } else {
+                  router.replace("/(tabs)/home");
+                }
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+            >
+              <Ionicons name="arrow-back" size={20} color={colors.text} />
+            </TouchableOpacity>
+          )}
+          <View style={{flex:1, marginLeft: router.canGoBack() ? 12 : 0}}>
             <Text style={s.title}>Accounts</Text>
             <Text style={s.sub}>
               Every place your money lives.
@@ -216,6 +239,31 @@ export default function Accounts(){
           <View style={s.headerActions}>
             
 
+
+            <TouchableOpacity
+              style={s.syncHeaderBtn}
+              activeOpacity={0.7}
+              onPress={async () => {
+                try {
+                  const res = await triggerFullFinancialSync();
+                  Alert.alert(
+                    "Accounts Synced",
+                    `Synced ${res.accountsSynced} bank accounts and cards.\n\nTransactions reconciled and live balances updated.`
+                  );
+                } catch (err: any) {
+                  Alert.alert("Sync Error", err?.message || "Failed to sync accounts.");
+                }
+              }}
+              disabled={isAutoSyncing}
+              accessibilityRole="button"
+              accessibilityLabel="Sync All Accounts"
+            >
+              {isAutoSyncing ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <Ionicons name="sync-outline" size={20} color={colors.primary} />
+              )}
+            </TouchableOpacity>
 
             <TouchableOpacity
               style={s.add}
@@ -715,11 +763,23 @@ const s=StyleSheet.create({
     width:46,
     height:46,
     borderRadius:16,
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     borderWidth:1,
     borderColor:colors.border,
     alignItems:"center",
     justifyContent:"center"
+  },
+
+  syncHeaderBtn:{
+    width:46,
+    height:46,
+    borderRadius:16,
+    backgroundColor:colors.card,
+    borderWidth:1,
+    borderColor:colors.border,
+    alignItems:"center",
+    justifyContent:"center",
+    marginRight:8
   },
 
   add:{
@@ -731,8 +791,19 @@ const s=StyleSheet.create({
     justifyContent:"center"
   },
 
+  backBtn:{
+    width:42,
+    height:42,
+    borderRadius:14,
+    backgroundColor:colors.card,
+    borderWidth:1,
+    borderColor:colors.border,
+    alignItems:"center",
+    justifyContent:"center"
+  },
+
   summary:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     borderRadius:20,
     padding:18,
     flexDirection:"row",
@@ -773,7 +844,7 @@ const s=StyleSheet.create({
 
   searchBox:{
     height:52,
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     borderRadius:15,
     borderWidth:1,
     borderColor:colors.border,
@@ -799,7 +870,7 @@ const s=StyleSheet.create({
     height:38,
     paddingHorizontal:14,
     borderRadius:20,
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     borderWidth:1,
     borderColor:colors.border,
     marginRight:8,
@@ -843,7 +914,7 @@ const s=StyleSheet.create({
   },
 
   card:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     borderRadius:18,
     padding:16,
     marginBottom:10,
@@ -946,7 +1017,7 @@ const s=StyleSheet.create({
   },
 
   empty:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     borderRadius:20,
     padding:30,
     alignItems:"center",
@@ -1007,7 +1078,7 @@ const s=StyleSheet.create({
   },
 
   sheet:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     borderTopLeftRadius:26,
     borderTopRightRadius:26,
     padding:20,

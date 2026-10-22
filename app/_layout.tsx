@@ -1,6 +1,12 @@
 import { Stack, router, usePathname } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useEffect, useState } from "react";
+import { useFonts } from "expo-font";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import FontAwesome from "@expo/vector-icons/FontAwesome";
+import Feather from "@expo/vector-icons/Feather";
 
 import { useFinanceStore } from "@/lib/store";
 import { supabase } from "@/lib/supabase";
@@ -19,6 +25,14 @@ export default function RootLayout() {
   console.log(
     "FINANCE ROOT LAYOUT FUNCTION ENTERED"
   );
+
+  const [fontsLoaded] = useFonts({
+    ...Ionicons.font,
+    ...MaterialIcons.font,
+    ...MaterialCommunityIcons.font,
+    ...FontAwesome.font,
+    ...Feather.font,
+  });
 
   const hydrate = useFinanceStore((s) => s.hydrate);
   const pathname = usePathname();
@@ -45,7 +59,7 @@ export default function RootLayout() {
   }, [hydrate]);
 
   /*
-   * Supabase authentication state.
+   * Supabase authentication state and user data isolation.
    */
   useEffect(() => {
     let mounted = true;
@@ -56,19 +70,31 @@ export default function RootLayout() {
           setSignedIn(false);
           setSessionChecked(true);
         }
+        await hydrate();
         return;
       }
 
-      const { data, error } = await supabase.auth.getSession();
+      try {
+        const { data, error } = await supabase.auth.getSession();
+        if (error) {
+          console.warn("AUTH SESSION CHECK FAILED", error);
+        }
 
-      if (error) {
-        console.warn("AUTH SESSION CHECK FAILED", error);
+        if (!mounted) return;
+
+        if (data?.session?.user?.id) {
+          setSignedIn(true);
+          await hydrate(data.session.user.id);
+          void useFinanceStore.getState().refreshTransactions();
+        } else {
+          setSignedIn(false);
+          await hydrate();
+        }
+      } catch (err) {
+        console.warn("AUTH BOOTSTRAP FAILED", err);
+      } finally {
+        if (mounted) setSessionChecked(true);
       }
-
-      if (!mounted) return;
-
-      setSignedIn(!!data.session);
-      setSessionChecked(true);
     };
 
     void checkSession();
@@ -81,21 +107,21 @@ export default function RootLayout() {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    } = supabase.auth.onAuthStateChange(async (event, nextSession) => {
       if (!mounted) return;
 
       const nextSignedIn = !!nextSession;
-
       setSignedIn(nextSignedIn);
 
-      console.log(
-        "FINANCE AUTH STATE",
-        nextSignedIn ? "SIGNED_IN" : "SIGNED_OUT"
-      );
-
-      if (!nextSignedIn && pathname !== "/auth" && !pathname.startsWith("/auth/")) {
+      if (event === "SIGNED_OUT" || !nextSignedIn) {
+        useFinanceStore.getState().clearUserData();
         setFinanceOSUnlocked(false);
-        router.replace("/auth");
+        if (pathname !== "/auth" && !pathname.startsWith("/auth/")) {
+          router.replace("/auth");
+        }
+      } else if (nextSession?.user?.id) {
+        await useFinanceStore.getState().hydrate(nextSession.user.id);
+        void useFinanceStore.getState().refreshTransactions();
       }
     });
 
@@ -294,7 +320,7 @@ export default function RootLayout() {
     };
   }, [pathname, sessionChecked, signedIn]);
 
-  if (checking || !sessionChecked) {
+  if (checking || !sessionChecked || !fontsLoaded) {
     return null;
   }
 

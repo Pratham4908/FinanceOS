@@ -9,6 +9,7 @@ import {
   View
 } from "react-native";
 import {Ionicons} from "@expo/vector-icons";
+import {router} from "expo-router";
 import {colors} from "@/constants/theme";
 import {
   getSecurityPrefs,
@@ -108,12 +109,29 @@ export default function Security(){
       contentContainerStyle={s.c}
     >
 
-      <View style={s.headerIcon}>
-        <Ionicons
-          name="shield-checkmark-outline"
-          size={30}
-          color={colors.primary}
-        />
+      <View style={s.head}>
+        <Pressable
+          style={s.backBtn}
+          hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+          onPress={() => {
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace("/(tabs)/home");
+            }
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
+          <Ionicons name="arrow-back" size={20} color={colors.text} />
+        </Pressable>
+        <View style={s.headerIcon}>
+          <Ionicons
+            name="shield-checkmark-outline"
+            size={24}
+            color={colors.primary}
+          />
+        </View>
       </View>
 
       <Text style={s.t}>
@@ -262,10 +280,28 @@ const s=StyleSheet.create({
     paddingBottom:50
   },
 
+  head:{
+    flexDirection:"row",
+    alignItems:"center",
+    gap:14,
+    marginBottom:8
+  },
+
+  backBtn:{
+    width:42,
+    height:42,
+    borderRadius:14,
+    backgroundColor:colors.card,
+    borderWidth:1,
+    borderColor:colors.border,
+    alignItems:"center",
+    justifyContent:"center"
+  },
+
   headerIcon:{
-    width:60,
-    height:60,
-    borderRadius:20,
+    width:48,
+    height:48,
+    borderRadius:16,
     backgroundColor:colors.lightBlue,
     alignItems:"center",
     justifyContent:"center"

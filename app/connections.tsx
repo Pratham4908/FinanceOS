@@ -9,6 +9,7 @@ import {
   View
 } from "react-native";
 import {Ionicons} from "@expo/vector-icons";
+import {router} from "expo-router";
 import {colors} from "@/constants/theme";
 import {
   canRevoke,
@@ -344,6 +345,28 @@ export default function Connections(){
         </View>
 
       </View>
+
+      {/* Direct PAN Verification Banner */}
+      <Pressable
+        style={s.panBanner}
+        onPress={() => router.push("/pan-verification")}
+      >
+        <View style={s.panBannerIcon}>
+          <Ionicons name="finger-print" size={24} color={colors.primary} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <Text style={s.panBannerTitle}>Direct PAN Verification</Text>
+            <View style={s.panNewBadge}>
+              <Text style={s.panNewBadgeText}>AUTO-SYNC</Text>
+            </View>
+          </View>
+          <Text style={s.panBannerDesc}>
+            Auto-sync all banks, FDs, Demat investments, and loan liabilities via PAN
+          </Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={colors.primary} />
+      </Pressable>
 
       <Text style={s.section}>
         PROVIDERS
@@ -778,6 +801,60 @@ const s=StyleSheet.create({
     fontSize:11,
     lineHeight:16,
     color:colors.deepBlue
+  },
+
+  panBanner:{
+    backgroundColor:"#FFFFFF",
+    borderRadius:18,
+    padding:16,
+    flexDirection:"row",
+    alignItems:"center",
+    marginBottom:20,
+    borderWidth:1.5,
+    borderColor:"rgba(26, 86, 219, 0.3)",
+    shadowColor:colors.primary,
+    shadowOffset:{width:0,height:3},
+    shadowOpacity:0.08,
+    shadowRadius:8,
+    elevation:2
+  },
+
+  panBannerIcon:{
+    width:46,
+    height:46,
+    borderRadius:14,
+    backgroundColor:colors.surfaceBlue,
+    borderWidth:1,
+    borderColor:"rgba(26, 86, 219, 0.2)",
+    alignItems:"center",
+    justifyContent:"center",
+    marginRight:12
+  },
+
+  panBannerTitle:{
+    fontSize:14,
+    fontWeight:"900",
+    color:colors.text
+  },
+
+  panNewBadge:{
+    backgroundColor:colors.primary,
+    paddingHorizontal:6,
+    paddingVertical:2,
+    borderRadius:6
+  },
+
+  panNewBadgeText:{
+    fontSize:9,
+    fontWeight:"900",
+    color:"#FFFFFF"
+  },
+
+  panBannerDesc:{
+    fontSize:11,
+    color:colors.secondary,
+    lineHeight:16,
+    marginTop:3
   }
 
 });

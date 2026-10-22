@@ -1,40 +1,66 @@
-import {useMemo,useState} from "react";
+import React, { useMemo, useState } from "react";
 import {
   Alert,
   Keyboard,
   Modal,
+  Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
-  View, RefreshControl} from "react-native";
-import {Ionicons} from "@expo/vector-icons";
-import {colors} from "@/constants/theme";
-import {formatINR} from "@/lib/finance";
-import {useFinanceStore} from "@/lib/store";
-import {Transaction} from "@/lib/types";
+  View,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { colors } from "@/constants/theme";
+import { formatINR } from "@/lib/finance";
+import { useFinanceStore } from "@/lib/store";
+import { Transaction } from "@/lib/types";
+import { parseBankStatement, importParsedStatement } from "@/lib/statementParser";
+import { parseFinancialSMS, importParsedSMSAlert, SAMPLE_INDIAN_SMS_ALERTS } from "@/lib/smsTracker";
 
-const expenseCategories=[
-  "Food","Shopping","Transport","Bills","Education",
-  "Entertainment","Healthcare","Rent","Subscriptions",
-  "Travel","Other"
+const expenseCategories = [
+  "Food",
+  "Shopping",
+  "Transport",
+  "Bills",
+  "Investments",
+  "Fixed Deposit",
+  "Loans & EMI",
+  "Entertainment",
+  "Healthcare",
+  "Rent",
+  "Subscriptions",
+  "Travel",
+  "Other",
 ];
 
-const incomeCategories=[
-  "Salary","Freelance","Business","Interest",
-  "Dividend","Refund","Gift","Other"
+const incomeCategories = [
+  "Salary",
+  "Freelance",
+  "Business",
+  "Interest",
+  "Dividend",
+  "Refund",
+  "Gift",
+  "Other",
 ];
 
-const paymentMethods=[
-  "UPI","Debit Card","Credit Card","Cash",
-  "Bank Transfer","Net Banking","Other"
+const paymentMethods = [
+  "UPI",
+  "Debit Card",
+  "Credit Card",
+  "Cash",
+  "NEFT / NetBanking",
+  "IMPS",
+  "Auto-Debit / NACH",
+  "Other",
 ];
 
-type FilterType="all"|"income"|"expense"|"transfer";
+type FilterType = "all" | "income" | "expense" | "upi" | "card";
 
-export default function Transactions(){
-
+export default function Transactions() {
   const {
     transactions,
     accounts,
@@ -43,1942 +69,1028 @@ export default function Transactions(){
     addTransfer,
     updateTransaction,
     deleteTransaction,
-    refreshTransactions
-  }=useFinanceStore();
-
-  const [showForm,setShowForm]=useState(false);
-  const [saving,setSaving]=useState(false);
-  const [showFilters,setShowFilters]=useState(false);
-  const [showDetails,setShowDetails]=useState(false);
-  const [refreshing,setRefreshing]=useState(false);
-
-  const [editing,setEditing]=useState<Transaction|null>(null);
-  const [selected,setSelected]=useState<Transaction|null>(null);
-
-  const [search,setSearch]=useState("");
-  const [filterType,setFilterType]=useState<FilterType>("all");
-  const [accountFilter,setAccountFilter]=useState("all");
-  const [categoryFilter,setCategoryFilter]=useState("all");
-  const [sort,setSort]=useState<
-    "newest"|"oldest"|"highest"|"lowest"
-  >("newest");
-
-  const [type,setType]=useState<
-    "expense"|"income"|"transfer"
-  >("expense");
-
-  const [amount,setAmount]=useState("");
-  const [category,setCategory]=useState("Food");
-  const [merchant,setMerchant]=useState("");
-  const [paymentMethod,setPaymentMethod]=useState("UPI");
-  const [note,setNote]=useState("");
-  const [accountId,setAccountId]=useState("");
-  const [destinationAccountId,setDestinationAccountId]=useState("");
-  const [date,setDate]=useState(
-    new Date().toISOString()
-  );
-
-  const categories=type==="income"
-    ? incomeCategories
-    : expenseCategories;
-
-  const allCategories=useMemo(
-    ()=>Array.from(
-      new Set(transactions.map(t=>t.category).filter(Boolean))
-    ),
-    [transactions]
-  );
-
-  const filtered=useMemo(()=>{
-
-    const q=search.trim().toLowerCase();
-
-    let result=transactions.filter(t=>{
-
-      if(filterType!=="all"){
-
-        if(
-          filterType==="income" &&
-          !(t.type==="income" || t.type==="refund")
-        )return false;
-
-        if(
-          filterType==="expense" &&
-          !(t.type==="expense" || t.type==="fee")
-        )return false;
-
-        if(
-          filterType==="transfer" &&
-          t.type!=="transfer"
-        )return false;
-      }
-
-      if(
-        accountFilter!=="all" &&
-        t.accountId!==accountFilter
-      ){
-        return false;
-      }
-
-      if(
-        categoryFilter!=="all" &&
-        t.category!==categoryFilter
-      ){
-        return false;
-      }
-
-      if(q){
-
-        const account=accounts.find(
-          a=>a.id===t.accountId
-        );
-
-        const destination=accounts.find(
-          a=>a.id===t.destinationAccountId
-        );
-
-        const values=[
-          t.category,
-          t.merchant,
-          t.note,
-          t.paymentMethod,
-          t.type,
-          account?.name,
-          destination?.name
-        ];
-
-        if(
-          !values
-            .filter(Boolean)
-            .some(x=>
-              String(x)
-                .toLowerCase()
-                .includes(q)
-            )
-        ){
-          return false;
-        }
-      }
-
-      return true;
-    });
-
-    result=[...result].sort((a,b)=>{
-
-      if(sort==="newest"){
-        return +new Date(b.date)-+new Date(a.date);
-      }
-
-      if(sort==="oldest"){
-        return +new Date(a.date)-+new Date(b.date);
-      }
-
-      if(sort==="highest"){
-        return b.amount-a.amount;
-      }
-
-      return a.amount-b.amount;
-    });
-
-    return result;
-
-  },[
-    transactions,
-    accounts,
-    search,
-    filterType,
-    accountFilter,
-    categoryFilter,
-    sort
-  ]);
-
-  const summary=useMemo(()=>{
-
-    let income=0;
-    let expense=0;
-
-    for(const t of filtered){
-
-      if(t.type==="income" || t.type==="refund"){
-        income+=t.amount;
-      }
-
-      if(t.type==="expense" || t.type==="fee"){
-        expense+=t.amount;
-      }
-    }
-
-    return {
-      income,
-      expense,
-      count:filtered.length
-    };
-
-  },[filtered]);
-
-  const resetForm=()=>{
-
-    setType("expense");
-    setAmount("");
-    setCategory("Food");
-    setMerchant("");
-    setPaymentMethod("UPI");
-    setNote("");
-    setAccountId(accounts[0]?.id||"");
-    setDestinationAccountId(accounts[1]?.id||"");
-    setDate(new Date().toISOString());
-    setEditing(null);
-  };
-
-  const openCreate=()=>{
-
-    resetForm();
-
-    setAccountId(accounts[0]?.id||"");
-    setDestinationAccountId(accounts[1]?.id||"");
-
-    setShowForm(true);
-  };
-
-  const openEdit=(transaction:Transaction)=>{
-
-    setEditing(transaction);
-
-    setType(
-      transaction.type==="income"
-        ? "income"
-        : transaction.type==="transfer"
-        ? "transfer"
-        : "expense"
-    );
-
-    setAmount(String(transaction.amount));
-    setCategory(transaction.category||"Other");
-    setMerchant(transaction.merchant||"");
-    setPaymentMethod(transaction.paymentMethod||"UPI");
-    setNote(transaction.note||"");
-    setAccountId(transaction.accountId);
-    setDestinationAccountId(
-      transaction.destinationAccountId||""
-    );
-    setDate(transaction.date);
-
-    setShowDetails(false);
-    setShowForm(true);
-  };
-
-  const changeType=(
-    next:"expense"|"income"|"transfer"
-  )=>{
-
-    setType(next);
-
-    if(next==="income"){
-      setCategory("Salary");
-    }else if(next==="expense"){
-      setCategory("Food");
-    }else{
-      setCategory("Transfer");
-    }
-  };
-
-  const save=async()=>{
-
-    if(saving){
-      console.log(
-        "FINANCE UI SAVE BLOCKED: ALREADY SAVING"
-      );
-      return;
-    }
-
-    setSaving(true);
-
-    try{
-
-      console.log(
-        "FINANCE UI SAVE ENTERED",
-        {
-          editingId:editing?.id||null,
-          type,
-          amount,
-          accountId,
-          destinationAccountId,
-          category,
-          merchant,
-          paymentMethod
-        }
-      );
-
-      // Always hide the keyboard before validation/save.
-    // This prevents the Android keyboard from covering the
-    // transaction submit control during automated or normal use.
-    Keyboard.dismiss();
-
-    const value=Number(amount);
-
-    console.log(
-      "FINANCE UI SAVE AFTER AMOUNT PARSE",
-      {
-        rawAmount:amount,
-        value,
-        hasAccountId:!!accountId
-      }
-    );
-
-    if(!value || value<=0){
-
-      Alert.alert(
-        "Invalid amount",
-        "Enter an amount greater than ₹0."
-      );
-      return;
-    }
-
-    if(!accountId){
-
-      Alert.alert(
-        "Select account",
-        "Choose the account used for this transaction."
-      );
-      return;
-    }
-
-    if(
-      type==="transfer" &&
-      (
-        !destinationAccountId ||
-        destinationAccountId===accountId
-      )
-    ){
-      Alert.alert(
-        "Invalid transfer",
-        "Choose a different destination account."
-      );
-      return;
-    }
-
-    const payload:Partial<Transaction>={
-      accountId,
-      amount:value,
-      type,
-      category:type==="transfer"
-        ? "Transfer"
-        : category,
-      merchant:merchant.trim()||undefined,
-      paymentMethod:
-        type==="expense"
-          ? paymentMethod
-          : undefined,
-      note:note.trim()||undefined,
-      date
-    };
-
-    console.log(
-      "FINANCE UI SAVE BEFORE STORE ACTION",
-      {
-        editingId:editing?.id||null,
-        payload,
-        action:
-          editing
-            ? "updateTransaction"
-            : type==="transfer"
-            ? "addTransfer"
-            : type==="income"
-            ? "addIncome"
-            : "addExpense"
-      }
-    );
-
-    if(editing){
-
-      await updateTransaction(
-        editing.id,
-        payload
-      );
-
-    }else{
-
-      if(type==="transfer"){
-
-        await addTransfer(
-          accountId,
-          destinationAccountId,
-          value,
-          note.trim()||undefined
-        );
-
-      }else if(type==="income"){
-
-        await addIncome(
-          accountId,
-          value,
-          category,
-          merchant.trim()||undefined
-        );
-
-      }else{
-
-        await addExpense(
-          accountId,
-          value,
-          category,
-          merchant.trim()||undefined,
-          paymentMethod
-        );
-      }
-    }
-
-    console.log(
-      "FINANCE UI SAVE AFTER STORE ACTION"
-    );
-
-      setShowForm(false);
-      resetForm();
-
-    }finally{
-
-      setSaving(false);
-
-      console.log(
-        "FINANCE UI SAVE FINISHED"
-      );
-
-    }
-  };
-
-  const confirmDelete=(transaction:Transaction)=>{
-
-    Alert.alert(
-      "Delete transaction?",
-      `${transaction.category} · ${formatINR(transaction.amount)}`,
-      [
-        {
-          text:"Cancel",
-          style:"cancel"
-        },
-        {
-          text:"Delete",
-          style:"destructive",
-          onPress:()=>{
-
-            deleteTransaction(transaction.id);
-
-            setSelected(null);
-            setShowDetails(false);
-          }
-        }
-      ]
-    );
-  };
-
-  const openDetails=(transaction:Transaction)=>{
-
-    setSelected(transaction);
-    setShowDetails(true);
-  };
-
-  const refresh=async()=>{
-    if(refreshing)return;
-
+    refreshTransactions,
+  } = useFinanceStore();
+
+  const [refreshing, setRefreshing] = useState(false);
+  const [search, setSearch] = useState("");
+  const [filterType, setFilterType] = useState<FilterType>("all");
+
+  // Modals
+  const [showForm, setShowForm] = useState(false);
+  const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
+  const [showStatementModal, setShowStatementModal] = useState(false);
+  const [stmtText, setStmtText] = useState("");
+  const [showSmsModal, setShowSmsModal] = useState(false);
+  const [smsText, setSmsText] = useState("");
+
+  // Form State
+  const [type, setType] = useState<"expense" | "income">("expense");
+  const [amount, setAmount] = useState("");
+  const [merchant, setMerchant] = useState("");
+  const [category, setCategory] = useState("Food");
+  const [paymentMethod, setPaymentMethod] = useState("UPI");
+  const [selectedAccountId, setSelectedAccountId] = useState(accounts[0]?.id || "a1");
+  const [saving, setSaving] = useState(false);
+
+  const refresh = async () => {
     setRefreshing(true);
-
-    try{
+    try {
       await refreshTransactions();
-    }catch{
-      Alert.alert(
-        "Refresh failed",
-        "Finance OS could not refresh your transactions."
-      );
-    }finally{
+    } finally {
       setRefreshing(false);
     }
   };
 
-  const clearFilters=()=>{
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
 
-    setFilterType("all");
-    setAccountFilter("all");
-    setCategoryFilter("all");
-    setSort("newest");
+    return transactions
+      .filter((t) => {
+        if (filterType === "expense" && t.type !== "expense") return false;
+        if (filterType === "income" && t.type !== "income") return false;
+        if (filterType === "upi" && (t.paymentMethod || "").toLowerCase() !== "upi") return false;
+        if (
+          filterType === "card" &&
+          !(t.paymentMethod || "").toLowerCase().includes("card")
+        )
+          return false;
+
+        if (q) {
+          const matchMerchant = (t.merchant || "").toLowerCase().includes(q);
+          const matchCategory = (t.category || "").toLowerCase().includes(q);
+          const matchAmount = String(t.amount).includes(q);
+          if (!matchMerchant && !matchCategory && !matchAmount) return false;
+        }
+
+        return true;
+      })
+      .sort((a, b) => +new Date(b.date) - +new Date(a.date));
+  }, [transactions, search, filterType]);
+
+  const summary = useMemo(() => {
+    const expenses = filtered
+      .filter((t) => t.type === "expense")
+      .reduce((sum, t) => sum + t.amount, 0);
+
+    const income = filtered
+      .filter((t) => t.type === "income")
+      .reduce((sum, t) => sum + t.amount, 0);
+
+    return { expenses, income, count: filtered.length };
+  }, [filtered]);
+
+  const handleSaveTx = async () => {
+    const parsedAmount = parseFloat(amount);
+    if (isNaN(parsedAmount) || parsedAmount <= 0) {
+      Alert.alert("Invalid Amount", "Please enter a valid monetary amount.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      if (type === "income") {
+        await addIncome(
+          selectedAccountId,
+          parsedAmount,
+          category,
+          merchant.trim() || undefined
+        );
+      } else {
+        await addExpense(
+          selectedAccountId,
+          parsedAmount,
+          category,
+          merchant.trim() || undefined,
+          paymentMethod
+        );
+      }
+      setShowForm(false);
+      setAmount("");
+      setMerchant("");
+      Keyboard.dismiss();
+    } catch (e: any) {
+      Alert.alert("Save Error", e?.message || "Failed to record transaction");
+    } finally {
+      setSaving(false);
+    }
   };
 
-  return(
+  const handleDeleteSelected = () => {
+    if (!selectedTx) return;
+    Alert.alert(
+      "Delete Transaction",
+      `Are you sure you want to remove this record (${formatINR(selectedTx.amount)})? Account balance will be restored.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => {
+            deleteTransaction(selectedTx.id);
+            setSelectedTx(null);
+          },
+        },
+      ]
+    );
+  };
+
+  const getMerchantIcon = (merchant?: string, cat?: string) => {
+    const m = (merchant || "").toLowerCase();
+    if (m.includes("swiggy") || m.includes("zomato") || cat === "Food") return "restaurant-outline";
+    if (m.includes("amazon") || m.includes("flipkart") || cat === "Shopping") return "bag-handle-outline";
+    if (m.includes("uber") || m.includes("ola") || cat === "Transport") return "car-outline";
+    if (m.includes("salary") || cat === "Salary") return "cash-outline";
+    if (m.includes("netflix") || m.includes("spotify")) return "play-circle-outline";
+    if (m.includes("electricity") || m.includes("power") || cat === "Bills") return "flash-outline";
+    if (cat === "Investments" || m.includes("sip")) return "trending-up-outline";
+    return "receipt-outline";
+  };
+
+  const formatDateHeader = (iso: string) => {
+    const d = new Date(iso);
+    const today = new Date();
+    const yesterday = new Date();
+    yesterday.setDate(today.getDate() - 1);
+
+    if (d.toDateString() === today.toDateString()) return "Today";
+    if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
+    return d.toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" });
+  };
+
+  return (
     <View style={s.screen}>
-
-      <ScrollView
-        contentContainerStyle={s.content}
-        keyboardShouldPersistTaps="handled"
-      
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={refresh}
-        />
-      }>
-
-        <View style={s.head}>
-
-          <View style={{flex:1}}>
-            <Text style={s.title}>
-              Transactions
-            </Text>
-
-            <Text style={s.sub}>
-              Every movement of your money.
-            </Text>
+      <View style={s.headerContainer}>
+        <View style={s.headerTop}>
+          <View>
+            <Text style={s.pageTitle}>Activity Ledger</Text>
+            <Text style={s.pageSub}>Realtime multi-account transactions</Text>
           </View>
 
-          
-
-
-          <Pressable
-            style={s.add}
-            onPress={openCreate}
-            accessibilityRole="button"
-            accessibilityLabel="Add transaction"
-            testID="transactions-add-header"
-          >
-            <Ionicons
-              name="add"
-              size={28}
-              color="#fff"
-            />
-          </Pressable>
-
+          <View style={s.topActions}>
+            <Pressable
+              style={s.iconActionBtn}
+              onPress={() => setShowStatementModal(true)}
+            >
+              <Ionicons name="document-text-outline" size={18} color={colors.primary} />
+            </Pressable>
+            <Pressable
+              style={s.iconActionBtn}
+              onPress={() => setShowSmsModal(true)}
+            >
+              <Ionicons name="chatbubble-outline" size={18} color={colors.gold} />
+            </Pressable>
+            <Pressable
+              style={s.primaryAddBtn}
+              onPress={() => {
+                setType("expense");
+                setCategory("Food");
+                setShowForm(true);
+              }}
+            >
+              <Ionicons name="add" size={20} color="#000" />
+            </Pressable>
+          </View>
         </View>
 
-        <View style={s.search}>
-
-          <Ionicons
-            name="search"
-            size={20}
-            color={colors.muted}
-          />
-
+        {/* Search Bar */}
+        <View style={s.searchBar}>
+          <Ionicons name="search" size={18} color={colors.secondary} />
           <TextInput
+            style={s.searchInput}
+            placeholder="Search merchants, categories, or amounts..."
+            placeholderTextColor={colors.muted}
             value={search}
             onChangeText={setSearch}
-            placeholder="Search transactions"
-            placeholderTextColor={colors.muted}
-            style={s.searchInput}
           />
-
+          {search ? (
+            <Pressable onPress={() => setSearch("")}>
+              <Ionicons name="close-circle" size={16} color={colors.muted} />
+            </Pressable>
+          ) : null}
         </View>
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={s.chips}
-        >
-
+        {/* Filter Chips */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.chipRow}>
           {[
-            ["all","All"],
-            ["income","Income"],
-            ["expense","Expense"],
-            ["transfer","Transfer"]
-          ].map(([value,label])=>(
-            <Pressable
-              key={value}
-              onPress={()=>
-                setFilterType(value as FilterType)
-              }
-              style={[
-                s.chip,
-                filterType===value &&
-                s.chipActive
-              ]}
-            >
-              <Text
-                style={[
-                  s.chipText,
-                  filterType===value &&
-                  s.chipTextActive
-                ]}
+            { id: "all", label: "All Activity" },
+            { id: "expense", label: "Debits" },
+            { id: "income", label: "Credits" },
+            { id: "upi", label: "UPI" },
+            { id: "card", label: "Cards" },
+          ].map((chip) => {
+            const isSelected = filterType === chip.id;
+            return (
+              <Pressable
+                key={chip.id}
+                style={[s.chip, isSelected && s.chipSelected]}
+                onPress={() => setFilterType(chip.id as FilterType)}
               >
-                {label}
-              </Text>
-            </Pressable>
-          ))}
-
+                <Text style={[s.chipText, isSelected && s.chipTextSelected]}>
+                  {chip.label}
+                </Text>
+              </Pressable>
+            );
+          })}
         </ScrollView>
 
-        <View style={s.toolbar}>
-
-          <Pressable
-            style={s.filterButton}
-            onPress={()=>setShowFilters(true)}
-          >
-            <Ionicons
-              name="options-outline"
-              size={18}
-              color={colors.primary}
-            />
-
-            <Text style={s.filterText}>
-              Filter
-            </Text>
-          </Pressable>
-
-          <Text style={s.count}>
-            {summary.count} transactions
+        {/* Summary Ribbon */}
+        <View style={s.summaryRibbon}>
+          <Text style={s.summaryItem}>
+            Total In: <Text style={{ color: colors.green, fontWeight: "900" }}>+{formatINR(summary.income)}</Text>
           </Text>
-
+          <Text style={s.summaryItem}>
+            Total Out: <Text style={{ color: colors.rose, fontWeight: "900" }}>-{formatINR(summary.expenses)}</Text>
+          </Text>
+          <Text style={s.summaryCountText}>{summary.count} txns</Text>
         </View>
-
-        <View style={s.summary}>
-
-          <View style={s.summaryCard}>
-            <Text style={s.summaryLabel}>
-              INCOME
-            </Text>
-
-            <Text
-              style={[
-                s.summaryValue,
-                {color:colors.green}
-              ]}
-            >
-              {formatINR(summary.income)}
-            </Text>
-          </View>
-
-          <View style={s.summaryCard}>
-            <Text style={s.summaryLabel}>
-              EXPENSE
-            </Text>
-
-            <Text
-              style={[
-                s.summaryValue,
-                {color:colors.red}
-              ]}
-            >
-              {formatINR(summary.expense)}
-            </Text>
-          </View>
-
-        </View>
-
-        {filtered.map(t=>{
-
-          const income=
-            t.type==="income" ||
-            t.type==="refund";
-
-          const transfer=
-            t.type==="transfer";
-
-          const account=
-            accounts.find(
-              a=>a.id===t.accountId
-            );
-
-          const destination=
-            accounts.find(
-              a=>a.id===t.destinationAccountId
-            );
-
-          return(
-            <Pressable
-              key={t.id}
-              style={s.card}
-              onPress={()=>openDetails(t)}
-            >
-
-              <View
-                style={[
-                  s.icon,
-                  {
-                    backgroundColor:
-                      transfer
-                        ? colors.lightBlue
-                        : income
-                        ? colors.lightGreen
-                        : colors.lightRed
-                  }
-                ]}
-              >
-
-                <Ionicons
-                  name={
-                    transfer
-                      ? "swap-horizontal"
-                      : income
-                      ? "arrow-down"
-                      : "arrow-up"
-                  }
-                  size={20}
-                  color={
-                    transfer
-                      ? colors.primary
-                      : income
-                      ? colors.green
-                      : colors.red
-                  }
-                />
-
-              </View>
-
-              <View style={{flex:1}}>
-
-                <Text style={s.name}>
-                  {t.merchant ||
-                    t.category ||
-                    "Transaction"}
-                </Text>
-
-                <Text style={s.meta}>
-                  {t.category || t.type}
-                  {" · "}
-                  {new Date(t.date)
-                    .toLocaleDateString("en-IN")}
-                </Text>
-
-                <Text style={s.account}>
-                  {account?.name||"Account"}
-
-                  {transfer &&
-                  destination
-                    ? ` → ${destination.name}`
-                    : ""}
-                </Text>
-
-              </View>
-
-              <View style={s.amountBox}>
-
-                <Text
-                  style={[
-                    s.amountText,
-                    {
-                      color:
-                        income
-                          ? colors.green
-                          : transfer
-                          ? colors.primary
-                          : colors.secondary
-                    }
-                  ]}
-                >
-                  {income
-                    ? "+"
-                    : transfer
-                    ? ""
-                    : "-"}
-                  {formatINR(t.amount)}
-                </Text>
-
-                <Ionicons
-                  name="chevron-forward"
-                  size={17}
-                  color={colors.muted}
-                />
-
-              </View>
-
-            </Pressable>
-          );
-        })}
-
-        {!filtered.length &&(
-          <View style={s.empty}>
-
-            <Ionicons
-              name="receipt-outline"
-              size={44}
-              color={colors.muted}
-            />
-
-            <Text style={s.emptyTitle}>
-              No transactions found
-            </Text>
-
-            <Text style={s.emptyText}>
-              Try changing your search or filters.
-            </Text>
-
-          </View>
-        )}
-
-      </ScrollView>
-
-      <Pressable
-        style={s.fab}
-        onPress={openCreate}
-        accessibilityRole="button"
-        accessibilityLabel="Add transaction"
-        testID="transactions-add-fab"
-      >
-        <Ionicons
-          name="add"
-          size={30}
-          color="#fff"
-        />
-      </Pressable>
-
-      {/* DETAILS */}
-
-      <Modal
-        visible={showDetails}
-        transparent
-        animationType="slide"
-        onRequestClose={()=>{
-          setShowDetails(false)
-        }}
-      >
-
-        <View style={s.overlay}>
-
-          <View style={s.sheet}>
-
-            {selected&&(
-              <>
-
-                <View style={s.sheetHead}>
-
-                  <View>
-                    <Text style={s.sheetTitle}>
-                      Transaction
-                    </Text>
-
-                    <Text style={s.sheetSub}>
-                      {selected.category}
-                    </Text>
-                  </View>
-
-                  <Pressable
-                    onPress={()=>
-                      setShowDetails(false)
-                    }
-                  >
-                    <Ionicons
-                      name="close"
-                      size={26}
-                      color={colors.secondary}
-                    />
-                  </Pressable>
-
-                </View>
-
-                <Text style={s.detailAmount}>
-                  {selected.type==="income"
-                    ? "+"
-                    : selected.type==="expense"
-                    ? "-"
-                    : ""}
-                  {formatINR(selected.amount)}
-                </Text>
-
-                <View style={s.detailRow}>
-                  <Text style={s.detailLabel}>
-                    Type
-                  </Text>
-
-                  <Text style={s.detailValue}>
-                    {selected.type}
-                  </Text>
-                </View>
-
-                <View style={s.detailRow}>
-                  <Text style={s.detailLabel}>
-                    Category
-                  </Text>
-
-                  <Text style={s.detailValue}>
-                    {selected.category}
-                  </Text>
-                </View>
-
-                <View style={s.detailRow}>
-                  <Text style={s.detailLabel}>
-                    Account
-                  </Text>
-
-                  <Text style={s.detailValue}>
-                    {
-                      accounts.find(
-                        a=>a.id===selected.accountId
-                      )?.name||"—"
-                    }
-                  </Text>
-                </View>
-
-                {selected.destinationAccountId&&(
-                  <View style={s.detailRow}>
-                    <Text style={s.detailLabel}>
-                      Destination
-                    </Text>
-
-                    <Text style={s.detailValue}>
-                      {
-                        accounts.find(
-                          a=>
-                            a.id===
-                            selected.destinationAccountId
-                        )?.name||"—"
-                      }
-                    </Text>
-                  </View>
-                )}
-
-                {selected.merchant&&(
-                  <View style={s.detailRow}>
-                    <Text style={s.detailLabel}>
-                      Merchant
-                    </Text>
-
-                    <Text style={s.detailValue}>
-                      {selected.merchant}
-                    </Text>
-                  </View>
-                )}
-
-                {selected.paymentMethod&&(
-                  <View style={s.detailRow}>
-                    <Text style={s.detailLabel}>
-                      Payment
-                    </Text>
-
-                    <Text style={s.detailValue}>
-                      {selected.paymentMethod}
-                    </Text>
-                  </View>
-                )}
-
-                {selected.note&&(
-                  <View style={s.detailRow}>
-                    <Text style={s.detailLabel}>
-                      Note
-                    </Text>
-
-                    <Text style={s.detailValue}>
-                      {selected.note}
-                    </Text>
-                  </View>
-                )}
-
-                <View style={s.actions}>
-
-                  <Pressable
-                    style={s.editButton}
-                    onPress={()=>
-                      openEdit(selected)
-                    }
-                  >
-                    <Ionicons
-                      name="create-outline"
-                      size={19}
-                      color="#fff"
-                    />
-
-                    <Text style={s.buttonText}>
-                      Edit
-                    </Text>
-                  </Pressable>
-
-                  <Pressable
-                    style={s.deleteButton}
-                    onPress={()=>
-                      confirmDelete(selected)
-                    }
-                  >
-                    <Ionicons
-                      name="trash-outline"
-                      size={19}
-                      color="#fff"
-                    />
-
-                    <Text style={s.buttonText}>
-                      Delete
-                    </Text>
-                  </Pressable>
-
-                </View>
-
-              </>
-            )}
-
-          </View>
-
-        </View>
-
-      </Modal>
-
-      {/* FILTERS */}
-
-      <Modal
-        visible={showFilters}
-        transparent
-        animationType="slide"
-        onRequestClose={()=>
-          setShowFilters(false)
+      </View>
+
+      {/* Transaction List */}
+      <ScrollView
+        contentContainerStyle={s.listContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={refresh}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
         }
       >
-
-        <View style={s.overlay}>
-
-          <View style={s.sheet}>
-
-            <View style={s.sheetHead}>
-
-              <View>
-                <Text style={s.sheetTitle}>
-                  Filter & Sort
-                </Text>
-
-                <Text style={s.sheetSub}>
-                  Refine your transactions.
-                </Text>
-              </View>
-
-              <Pressable
-                onPress={()=>
-                  setShowFilters(false)
-                }
-              >
-                <Ionicons
-                  name="close"
-                  size={26}
-                  color={colors.secondary}
-                />
-              </Pressable>
-
-            </View>
-
-            <ScrollView>
-
-              <Text style={s.label}>
-                ACCOUNT
-              </Text>
-
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-              >
-
-                <Pressable
-                  style={[
-                    s.option,
-                    accountFilter==="all" &&
-                    s.optionActive
-                  ]}
-                  onPress={()=>
-                    setAccountFilter("all")
-                  }
-                >
-                  <Text>All accounts</Text>
-                </Pressable>
-
-                {accounts.map(a=>(
-                  <Pressable
-                    key={a.id}
-                    style={[
-                      s.option,
-                      accountFilter===a.id &&
-                      s.optionActive
-                    ]}
-                    onPress={()=>
-                      setAccountFilter(a.id)
-                    }
-                  >
-                    <Text>{a.name}</Text>
-                  </Pressable>
-                ))}
-
-              </ScrollView>
-
-              <Text style={s.label}>
-                CATEGORY
-              </Text>
-
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-              >
-
-                <Pressable
-                  style={[
-                    s.option,
-                    categoryFilter==="all" &&
-                    s.optionActive
-                  ]}
-                  onPress={()=>
-                    setCategoryFilter("all")
-                  }
-                >
-                  <Text>All</Text>
-                </Pressable>
-
-                {allCategories.map(c=>(
-                  <Pressable
-                    key={c}
-                    style={[
-                      s.option,
-                      categoryFilter===c &&
-                      s.optionActive
-                    ]}
-                    onPress={()=>
-                      setCategoryFilter(c)
-                    }
-                  >
-                    <Text>{c}</Text>
-                  </Pressable>
-                ))}
-
-              </ScrollView>
-
-              <Text style={s.label}>
-                SORT
-              </Text>
-
-              {[
-                ["newest","Newest first"],
-                ["oldest","Oldest first"],
-                ["highest","Highest amount"],
-                ["lowest","Lowest amount"]
-              ].map(([value,label])=>(
-                <Pressable
-                  key={value}
-                  style={s.sortRow}
-                  onPress={()=>
-                    setSort(
-                      value as
-                      "newest"|
-                      "oldest"|
-                      "highest"|
-                      "lowest"
-                    )
-                  }
-                >
-
-                  <Ionicons
-                    name={
-                      sort===value
-                        ? "radio-button-on"
-                        : "radio-button-off"
-                    }
-                    size={20}
-                    color={
-                      sort===value
-                        ? colors.primary
-                        : colors.muted
-                    }
-                  />
-
-                  <Text style={s.sortText}>
-                    {label}
-                  </Text>
-
-                </Pressable>
-              ))}
-
-              <View style={s.filterActions}>
-
-                <Pressable
-                  style={s.resetButton}
-                  onPress={clearFilters}
-                >
-                  <Text style={s.resetText}>
-                    Reset
-                  </Text>
-                </Pressable>
-
-                <Pressable
-                  style={s.applyButton}
-                  onPress={()=>
-                    setShowFilters(false)
-                  }
-                >
-                  <Text style={s.applyText}>
-                    Apply
-                  </Text>
-                </Pressable>
-
-              </View>
-
-            </ScrollView>
-
+        {filtered.length === 0 ? (
+          <View style={s.emptyBox}>
+            <Ionicons name="receipt-outline" size={44} color={colors.muted} />
+            <Text style={s.emptyTitle}>No matching transactions</Text>
+            <Text style={s.emptySub}>
+              {search ? "Try searching for a different term" : "Import a statement or add transactions"}
+            </Text>
           </View>
+        ) : (
+          filtered.map((t, idx) => {
+            const isIncome = t.type === "income";
+            const prevT = filtered[idx - 1];
+            const showDateHeader =
+              !prevT ||
+              new Date(t.date).toDateString() !== new Date(prevT.date).toDateString();
 
-        </View>
+            return (
+              <View key={t.id}>
+                {showDateHeader && (
+                  <Text style={s.dateDivider}>{formatDateHeader(t.date)}</Text>
+                )}
 
-      </Modal>
+                <Pressable
+                  style={({ pressed }) => [s.txCard, pressed && s.cardPressed]}
+                  onPress={() => setSelectedTx(t)}
+                >
+                  <View
+                    style={[
+                      s.txIconBox,
+                      {
+                        backgroundColor: isIncome
+                          ? "rgba(16, 185, 129, 0.12)"
+                          : "rgba(255, 255, 255, 0.05)",
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name={getMerchantIcon(t.merchant, t.category) as any}
+                      size={20}
+                      color={isIncome ? colors.green : colors.text}
+                    />
+                  </View>
 
-      {/* ADD / EDIT */}
+                  <View style={{ flex: 1, marginLeft: 12 }}>
+                    <Text style={s.txMerchant} numberOfLines={1}>
+                      {t.merchant || t.category || "Transaction"}
+                    </Text>
+                    <View style={s.txMeta}>
+                      <Text style={s.txCatBadge}>{t.category}</Text>
+                      <Text style={s.txMethodBadge}>{t.paymentMethod || "UPI"}</Text>
+                    </View>
+                  </View>
 
+                  <Text
+                    style={[
+                      s.txAmount,
+                      { color: isIncome ? colors.green : colors.text },
+                    ]}
+                  >
+                    {isIncome ? "+" : "-"}
+                    {formatINR(t.amount)}
+                  </Text>
+                </Pressable>
+              </View>
+            );
+          })
+        )}
+      </ScrollView>
+
+      {/* RECORD TRANSACTION MODAL */}
       <Modal
         visible={showForm}
-        transparent
         animationType="slide"
-        onRequestClose={()=>{
-          setShowForm(false);
-          resetForm();
-        }}
+        transparent
+        onRequestClose={() => setShowForm(false)}
       >
-
-        <View style={s.overlay}>
-
-          <View style={s.sheet}>
-
-            <View style={s.sheetHead}>
-
-              <View>
-                <Text style={s.sheetTitle}>
-                  {editing
-                    ? "Edit transaction"
-                    : "New transaction"}
-                </Text>
-
-                <Text style={s.sheetSub}>
-                  Record money moving in or out.
-                </Text>
-              </View>
-
+        <View style={s.modalOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowForm(false)} />
+          <View style={s.modalSheet}>
+            <View style={s.modalHandle} />
+            <View style={s.modalHeader}>
+              <Text style={s.modalTitle}>Record Transaction</Text>
               <Pressable
-                onPress={()=>{
-                  console.log(
-                    "FINANCE UI FORM CLOSE PRESSED"
-                  );
-                  setShowForm(false);
-                  resetForm();
+                onPress={() => setShowForm(false)}
+                style={s.modalCloseBtn}
+              >
+                <Ionicons name="close" size={20} color={colors.secondary} />
+              </Pressable>
+            </View>
+
+            {/* Type Toggle */}
+            <View style={s.typeToggleRow}>
+              <Pressable
+                style={[s.typeTab, type === "expense" && s.typeTabActiveExpense]}
+                onPress={() => {
+                  setType("expense");
+                  setCategory("Food");
                 }}
               >
                 <Ionicons
-                  name="close"
-                  size={26}
-                  color={colors.secondary}
+                  name="arrow-down-circle"
+                  size={16}
+                  color={type === "expense" ? "#fff" : colors.muted}
                 />
+                <Text
+                  style={[
+                    s.typeTabText,
+                    type === "expense" && { color: "#fff", fontWeight: "900" },
+                  ]}
+                >
+                  Expense / Debit
+                </Text>
               </Pressable>
 
-            </View>
-
-            <ScrollView
-              style={{flex:1}}
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-              keyboardDismissMode="on-drag"
-            >
-
-              <Text style={s.label}>
-                TYPE
-              </Text>
-
-              <View style={s.segment}>
-
-                {(
-                  ["expense","income","transfer"]
-                ).map(x=>(
-                  <Pressable
-                    key={x}
-                    onPress={()=>
-                      changeType(
-                        x as
-                        "expense"|
-                        "income"|
-                        "transfer"
-                      )
-                    }
-                    style={[
-                      s.segmentButton,
-                      type===x &&
-                      s.segmentActive
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        s.segmentText,
-                        type===x &&
-                        s.segmentActiveText
-                      ]}
-                    >
-                      {x==="expense"
-                        ? "Expense"
-                        : x==="income"
-                        ? "Income"
-                        : "Transfer"}
-                    </Text>
-                  </Pressable>
-                ))}
-
-              </View>
-
-              <Text style={s.label}>
-                AMOUNT
-              </Text>
-
-              <TextInput
-                value={amount}
-                onChangeText={setAmount}
-                keyboardType="decimal-pad"
-                placeholder="Amount ₹"
-                placeholderTextColor={colors.muted}
-                style={s.input}
-              
-                testID="transaction-amount"
-              />
-
-              <Text style={s.label}>
-                ACCOUNT
-              </Text>
-
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-              >
-
-                {accounts.map(a=>(
-                  <Pressable
-                    key={a.id}
-                    style={[
-                      s.option,
-                      accountId===a.id &&
-                      s.optionActive
-                    ]}
-                    onPress={()=>
-                      setAccountId(a.id)
-                    }
-                  >
-                    <Text>{a.name}</Text>
-                  </Pressable>
-                ))}
-
-              </ScrollView>
-
-              {type==="transfer"&&(
-                <>
-                  <Text style={s.label}>
-                    DESTINATION
-                  </Text>
-
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                  >
-
-                    {accounts
-                      .filter(
-                        a=>a.id!==accountId
-                      )
-                      .map(a=>(
-                        <Pressable
-                          key={a.id}
-                          style={[
-                            s.option,
-                            destinationAccountId===
-                              a.id &&
-                            s.optionActive
-                          ]}
-                          onPress={()=>
-                            setDestinationAccountId(
-                              a.id
-                            )
-                          }
-                        >
-                          <Text>
-                            {a.name}
-                          </Text>
-                        </Pressable>
-                      ))}
-
-                  </ScrollView>
-                </>
-              )}
-
-              {type!=="transfer"&&(
-                <>
-                  <Text style={s.label}>
-                    CATEGORY
-                  </Text>
-
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                  >
-
-                    {categories.map(c=>(
-                      <Pressable
-                        key={c}
-                        style={[
-                          s.option,
-                          category===c &&
-                          s.optionActive
-                        ]}
-                        onPress={()=>
-                          setCategory(c)
-                        }
-                      >
-                        <Text>{c}</Text>
-                      </Pressable>
-                    ))}
-
-                  </ScrollView>
-                </>
-              )}
-
-              {type!=="transfer"&&(
-                <>
-
-                  <Text style={s.label}>
-                    MERCHANT
-                  </Text>
-
-                  <TextInput
-                    value={merchant}
-                    onChangeText={setMerchant}
-                    placeholder="Merchant / source"
-                    placeholderTextColor={colors.muted}
-                    style={s.input}
-                  />
-
-                </>
-              )}
-
-              {type==="expense"&&(
-                <>
-                  <Text style={s.label}>
-                    PAYMENT METHOD
-                  </Text>
-
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                  >
-
-                    {paymentMethods.map(p=>(
-                      <Pressable
-                        key={p}
-                        style={[
-                          s.option,
-                          paymentMethod===p &&
-                          s.optionActive
-                        ]}
-                        onPress={()=>
-                          setPaymentMethod(p)
-                        }
-                      >
-                        <Text>{p}</Text>
-                      </Pressable>
-                    ))}
-
-                  </ScrollView>
-                </>
-              )}
-
-              <Text style={s.label}>
-                NOTE
-              </Text>
-
-              <TextInput
-                value={note}
-                onChangeText={setNote}
-                placeholder="Optional note"
-                placeholderTextColor={colors.muted}
-                style={[
-                  s.input,
-                  {height:90,textAlignVertical:"top"}
-                ]}
-                multiline
-              />
-
-            </ScrollView>
-
-            <View style={s.saveFooter}>
               <Pressable
-                style={s.save}
-                onPress={save}
-                disabled={saving}
-                accessibilityRole="button"
-                accessibilityLabel={
-                  editing
-                    ? "Save changes"
-                    : "Add transaction"
-                }
-                testID="transaction-save"
+                style={[s.typeTab, type === "income" && s.typeTabActiveIncome]}
+                onPress={() => {
+                  setType("income");
+                  setCategory("Salary");
+                }}
               >
-                <Text style={s.saveText}>
-                  {saving
-                    ? "Saving..."
-                    : editing
-                    ? "Save changes"
-                    : "Add transaction"}
+                <Ionicons
+                  name="arrow-up-circle"
+                  size={16}
+                  color={type === "income" ? "#fff" : colors.muted}
+                />
+                <Text
+                  style={[
+                    s.typeTabText,
+                    type === "income" && { color: "#fff", fontWeight: "900" },
+                  ]}
+                >
+                  Income / Credit
                 </Text>
               </Pressable>
             </View>
 
+            <ScrollView style={{ maxHeight: 380 }}>
+              <Text style={s.inputLabel}>Amount (₹)</Text>
+              <TextInput
+                style={[s.inputBox, { fontSize: 24, fontWeight: "900", color: colors.text }]}
+                keyboardType="numeric"
+                placeholder="0.00"
+                placeholderTextColor={colors.muted}
+                value={amount}
+                onChangeText={setAmount}
+                autoFocus
+              />
+
+              <Text style={s.inputLabel}>Merchant / Description</Text>
+              <TextInput
+                style={s.inputBox}
+                placeholder="e.g. Swiggy, Amazon, Monthly Salary..."
+                placeholderTextColor={colors.muted}
+                value={merchant}
+                onChangeText={setMerchant}
+              />
+
+              <Text style={s.inputLabel}>Category</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 14 }}>
+                {(type === "expense" ? expenseCategories : incomeCategories).map((c) => (
+                  <Pressable
+                    key={c}
+                    style={[s.catChip, category === c && s.catChipSelected]}
+                    onPress={() => setCategory(c)}
+                  >
+                    <Text
+                      style={[
+                        s.catChipText,
+                        category === c && { color: colors.text, fontWeight: "900" },
+                      ]}
+                    >
+                      {c}
+                    </Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+
+              <Text style={s.inputLabel}>Payment Method</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 14 }}>
+                {paymentMethods.map((m) => (
+                  <Pressable
+                    key={m}
+                    style={[s.catChip, paymentMethod === m && s.catChipSelected]}
+                    onPress={() => setPaymentMethod(m)}
+                  >
+                    <Text
+                      style={[
+                        s.catChipText,
+                        paymentMethod === m && { color: colors.text, fontWeight: "900" },
+                      ]}
+                    >
+                      {m}
+                    </Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+
+              <Pressable
+                style={[s.primaryModalBtn, saving && { opacity: 0.6 }]}
+                onPress={handleSaveTx}
+                disabled={saving}
+              >
+                <Text style={s.primaryModalBtnText}>
+                  {saving ? "Saving to Cloud..." : "Record Transaction"}
+                </Text>
+              </Pressable>
+            </ScrollView>
           </View>
-
         </View>
-
       </Modal>
 
+      {/* TRANSACTION DETAILS MODAL */}
+      <Modal
+        visible={!!selectedTx}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setSelectedTx(null)}
+      >
+        <View style={s.modalOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setSelectedTx(null)} />
+          <View style={[s.modalSheet, { paddingBottom: 32 }]}>
+            <View style={s.modalHandle} />
+            {selectedTx && (
+              <View>
+                <View style={s.detailHeader}>
+                  <Text style={s.detailMerchant}>{selectedTx.merchant || selectedTx.category}</Text>
+                  <Text
+                    style={[
+                      s.detailAmount,
+                      { color: selectedTx.type === "income" ? colors.green : colors.text },
+                    ]}
+                  >
+                    {selectedTx.type === "income" ? "+" : "-"}
+                    {formatINR(selectedTx.amount)}
+                  </Text>
+                </View>
+
+                <View style={s.detailRows}>
+                  <View style={s.detailRow}>
+                    <Text style={s.detailLabel}>Category</Text>
+                    <Text style={s.detailVal}>{selectedTx.category}</Text>
+                  </View>
+                  <View style={s.detailRow}>
+                    <Text style={s.detailLabel}>Method</Text>
+                    <Text style={s.detailVal}>{selectedTx.paymentMethod || "UPI"}</Text>
+                  </View>
+                  <View style={s.detailRow}>
+                    <Text style={s.detailLabel}>Date</Text>
+                    <Text style={s.detailVal}>
+                      {new Date(selectedTx.date).toLocaleString("en-IN", {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      })}
+                    </Text>
+                  </View>
+                  <View style={s.detailRow}>
+                    <Text style={s.detailLabel}>Reference</Text>
+                    <Text style={s.detailVal} numberOfLines={1}>
+                      {selectedTx.externalId || selectedTx.id}
+                    </Text>
+                  </View>
+                </View>
+
+                <Pressable style={s.deleteBtn} onPress={handleDeleteSelected}>
+                  <Ionicons name="trash-outline" size={17} color={colors.rose} />
+                  <Text style={s.deleteBtnText}>Delete Transaction</Text>
+                </Pressable>
+
+                <Pressable
+                  style={s.closeSecondaryBtn}
+                  onPress={() => setSelectedTx(null)}
+                >
+                  <Text style={s.closeSecondaryText}>Done</Text>
+                </Pressable>
+              </View>
+            )}
+          </View>
+        </View>
+      </Modal>
+
+      {/* STATEMENT PARSER QUICK MODAL */}
+      <Modal
+        visible={showStatementModal}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setShowStatementModal(false)}
+      >
+        <View style={s.modalOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowStatementModal(false)} />
+          <View style={s.modalSheet}>
+            <View style={s.modalHandle} />
+            <View style={s.modalHeader}>
+              <Text style={s.modalTitle}>Import Bank Statement</Text>
+              <Pressable
+                onPress={() => setShowStatementModal(false)}
+                style={s.modalCloseBtn}
+              >
+                <Ionicons name="close" size={20} color={colors.secondary} />
+              </Pressable>
+            </View>
+
+            <Text style={s.inputLabel}>Paste CSV rows or statement extract</Text>
+            <TextInput
+              style={[s.inputBox, { height: 110, textAlignVertical: "top" }]}
+              multiline
+              value={stmtText}
+              onChangeText={setStmtText}
+              placeholder="15/10/2026, Swiggy Food, 450.00, 0.00&#10;16/10/2026, Salary Credit, 0.00, 145000.00"
+              placeholderTextColor={colors.muted}
+            />
+
+            <Pressable
+              style={s.primaryModalBtn}
+              onPress={async () => {
+                if (!stmtText.trim()) return;
+                const result = parseBankStatement(stmtText);
+                const { importedCount } = await importParsedStatement(
+                  accounts[0]?.id || "a1",
+                  result.transactions
+                );
+                Alert.alert(
+                  "Import Success",
+                  `Parsed & synced ${importedCount} transactions from ${result.detectedBank}.`
+                );
+                setShowStatementModal(false);
+                setStmtText("");
+                await refresh();
+              }}
+            >
+              <Text style={s.primaryModalBtnText}>Parse & Import to Cloud</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      {/* SMS AUTO-TRACKER QUICK MODAL */}
+      <Modal
+        visible={showSmsModal}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setShowSmsModal(false)}
+      >
+        <View style={s.modalOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowSmsModal(false)} />
+          <View style={s.modalSheet}>
+            <View style={s.modalHandle} />
+            <View style={s.modalHeader}>
+              <Text style={s.modalTitle}>Parse Bank SMS Alert</Text>
+              <Pressable onPress={() => setShowSmsModal(false)} style={s.modalCloseBtn}>
+                <Ionicons name="close" size={20} color={colors.secondary} />
+              </Pressable>
+            </View>
+
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+              {SAMPLE_INDIAN_SMS_ALERTS.map((sample, idx) => (
+                <Pressable
+                  key={idx}
+                  style={s.chip}
+                  onPress={() => setSmsText(sample)}
+                >
+                  <Text style={s.chipText}>{sample.substring(0, 26)}...</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+
+            <TextInput
+              style={[s.inputBox, { height: 90, textAlignVertical: "top" }]}
+              multiline
+              value={smsText}
+              onChangeText={setSmsText}
+              placeholder="Paste SMS: e.g. Rs 650 debited from A/C **4821 to SWIGGY on 21-Oct..."
+              placeholderTextColor={colors.muted}
+            />
+
+            <Pressable
+              style={s.primaryModalBtn}
+              onPress={async () => {
+                const alertData = parseFinancialSMS(smsText);
+                if (!alertData) {
+                  Alert.alert("Parsing Error", "Could not detect a transactional bank SMS.");
+                  return;
+                }
+                await importParsedSMSAlert(alertData);
+                Alert.alert("Imported", `Recorded ${alertData.merchant} of ${formatINR(alertData.amount)}.`);
+                setShowSmsModal(false);
+                setSmsText("");
+                await refresh();
+              }}
+            >
+              <Text style={s.primaryModalBtnText}>Extract & Record</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
 
-const s=StyleSheet.create({
-
-  screen:{
-    flex:1,
-    backgroundColor:colors.background
-  },
-
-  content:{
-    padding:20,
-    paddingTop:58,
-    paddingBottom:110
-  },
-
-  head:{
-    flexDirection:"row",
-    alignItems:"center",
-    gap:8,
-    marginBottom:18
-  },
-
-  title:{
-    fontSize:30,
-    fontWeight:"900",
-    color:colors.text
-  },
-
-  sub:{
-    fontSize:13,
-    color:colors.secondary,
-    marginTop:4
-  },
-
-  add:{
-    width:48,
-    height:48,
-    borderRadius:16,
-    backgroundColor:colors.primary,
-    alignItems:"center",
-    justifyContent:"center"
-  },
-
-  iconButton:{
-    width:46,
-    height:46,
-    borderRadius:15,
-    backgroundColor:"#fff",
-    borderWidth:1,
-    borderColor:colors.border,
-    alignItems:"center",
-    justifyContent:"center"
-  },
-
-  search:{
-    height:50,
-    backgroundColor:"#fff",
-    borderRadius:15,
-    paddingHorizontal:14,
-    flexDirection:"row",
-    alignItems:"center",
-    borderWidth:1,
-    borderColor:colors.border
-  },
-
-  searchInput:{
-    flex:1,
-    marginLeft:9,
-    color:colors.text,
-    fontSize:14
-  },
-
-  chips:{
-    gap:8,
-    paddingVertical:14
-  },
-
-  chip:{
-    paddingHorizontal:15,
-    paddingVertical:9,
-    borderRadius:20,
-    backgroundColor:"#fff",
-    borderWidth:1,
-    borderColor:colors.border
-  },
-
-  chipActive:{
-    backgroundColor:colors.primary,
-    borderColor:colors.primary
-  },
-
-  chipText:{
-    color:colors.secondary,
-    fontWeight:"700"
-  },
-
-  chipTextActive:{
-    color:"#fff"
-  },
-
-  toolbar:{
-    flexDirection:"row",
-    alignItems:"center",
-    justifyContent:"space-between",
-    marginBottom:12
-  },
-
-  filterButton:{
-    flexDirection:"row",
-    alignItems:"center",
-    gap:7,
-    backgroundColor:colors.lightBlue,
-    paddingHorizontal:13,
-    paddingVertical:9,
-    borderRadius:12
-  },
-
-  filterText:{
-    color:colors.primary,
-    fontWeight:"800"
-  },
-
-  count:{
-    color:colors.secondary,
-    fontSize:12,
-    fontWeight:"700"
-  },
-
-  summary:{
-    flexDirection:"row",
-    gap:10,
-    marginBottom:12
-  },
-
-  summaryCard:{
-    flex:1,
-    backgroundColor:"#fff",
-    borderRadius:15,
-    padding:14,
-    borderWidth:1,
-    borderColor:colors.border
-  },
-
-  summaryLabel:{
-    fontSize:10,
-    fontWeight:"900",
-    color:colors.muted
-  },
-
-  summaryValue:{
-    marginTop:5,
-    fontSize:16,
-    fontWeight:"900"
-  },
-
-  card:{
-    backgroundColor:"#fff",
-    borderRadius:17,
-    padding:14,
-    flexDirection:"row",
-    alignItems:"center",
-    marginBottom:9,
-    borderWidth:1,
-    borderColor:colors.border
-  },
-
-  icon:{
-    width:42,
-    height:42,
-    borderRadius:13,
-    alignItems:"center",
-    justifyContent:"center",
-    marginRight:12
-  },
-
-  name:{
-    fontSize:14,
-    fontWeight:"800",
-    color:colors.text
-  },
-
-  meta:{
-    fontSize:11,
-    color:colors.secondary,
-    marginTop:3
-  },
-
-  account:{
-    fontSize:11,
-    color:colors.muted,
-    marginTop:3
-  },
-
-  amountBox:{
-    alignItems:"flex-end",
-    gap:5
-  },
-
-  amountText:{
-    fontSize:14,
-    fontWeight:"900"
-  },
-
-  empty:{
-    alignItems:"center",
-    justifyContent:"center",
-    paddingVertical:70
-  },
-
-  emptyTitle:{
-    fontSize:16,
-    fontWeight:"900",
-    color:colors.text,
-    marginTop:12
-  },
-
-  emptyText:{
-    color:colors.secondary,
-    marginTop:5,
-    fontSize:12
-  },
-
-  fab:{
-    position:"absolute",
-    right:22,
-    bottom:92,
-    width:60,
-    height:60,
-    borderRadius:20,
-    backgroundColor:colors.primary,
-    alignItems:"center",
-    justifyContent:"center",
-    elevation:8
-  },
-
-  overlay:{
-    flex:1,
-    backgroundColor:"rgba(0,0,0,.42)",
-    justifyContent:"flex-end"
-  },
-
-  sheet:{
-    backgroundColor:colors.background,
-    borderTopLeftRadius:26,
-    borderTopRightRadius:26,
-    padding:20,
-    height:"88%",
-    maxHeight:"88%",
-    flexDirection:"column"
-  },
-
-  sheetHead:{
-    flexDirection:"row",
-    justifyContent:"space-between",
-    alignItems:"center",
-    marginBottom:20
-  },
-
-  sheetTitle:{
-    fontSize:21,
-    fontWeight:"900",
-    color:colors.text
-  },
-
-  sheetSub:{
-    fontSize:12,
-    color:colors.secondary,
-    marginTop:3
-  },
-
-  label:{
-    fontSize:10,
-    fontWeight:"900",
-    color:colors.muted,
-    marginTop:16,
-    marginBottom:8
-  },
-
-  segment:{
-    flexDirection:"row",
-    backgroundColor:"#fff",
-    borderRadius:13,
-    padding:4,
-    borderWidth:1,
-    borderColor:colors.border
-  },
-
-  segmentButton:{
-    flex:1,
-    paddingVertical:10,
-    alignItems:"center",
-    borderRadius:10
-  },
-
-  segmentActive:{
-    backgroundColor:colors.primary
-  },
-
-  segmentText:{
-    color:colors.secondary,
-    fontWeight:"800"
-  },
-
-  segmentActiveText:{
-    color:"#fff"
-  },
-
-  input:{
-    backgroundColor:"#fff",
-    borderRadius:13,
-    borderWidth:1,
-    borderColor:colors.border,
-    paddingHorizontal:14,
-    paddingVertical:13,
-    color:colors.text,
-    fontSize:14
-  },
-
-  option:{
-    backgroundColor:"#fff",
-    paddingHorizontal:13,
-    paddingVertical:10,
-    borderRadius:12,
-    borderWidth:1,
-    borderColor:colors.border,
-    marginRight:8
-  },
-
-  optionActive:{
-    backgroundColor:colors.lightBlue,
-    borderColor:colors.primary
-  },
-
-  saveFooter:{
-    paddingTop:8,
-    paddingBottom:18,
-    paddingHorizontal:0,
-    backgroundColor:"#fff"
-  },
-
-  save:{
-    height:52,
-    borderRadius:15,
-    backgroundColor:colors.primary,
-    alignItems:"center",
-    justifyContent:"center",
-    marginTop:4,
-    marginBottom:4
-  },
-
-  saveText:{
-    color:"#fff",
-    fontWeight:"900",
-    fontSize:15
-  },
-
-  detailAmount:{
-    fontSize:34,
-    fontWeight:"900",
-    color:colors.text,
-    textAlign:"center",
-    marginBottom:20
-  },
-
-  detailRow:{
-    flexDirection:"row",
-    justifyContent:"space-between",
-    paddingVertical:12,
-    borderBottomWidth:1,
-    borderBottomColor:colors.border
-  },
-
-  detailLabel:{
-    color:colors.secondary,
-    fontSize:13
-  },
-
-  detailValue:{
-    color:colors.text,
-    fontSize:13,
-    fontWeight:"800",
-    maxWidth:"60%",
-    textAlign:"right"
-  },
-
-  actions:{
-    flexDirection:"row",
-    gap:10,
-    marginTop:22,
-    marginBottom:10
-  },
-
-  editButton:{
-    flex:1,
-    height:50,
-    borderRadius:14,
-    backgroundColor:colors.primary,
-    flexDirection:"row",
-    alignItems:"center",
-    justifyContent:"center",
-    gap:7
-  },
-
-  deleteButton:{
-    flex:1,
-    height:50,
-    borderRadius:14,
-    backgroundColor:colors.red,
-    flexDirection:"row",
-    alignItems:"center",
-    justifyContent:"center",
-    gap:7
-  },
-
-  buttonText:{
-    color:"#fff",
-    fontWeight:"900"
-  },
-
-  sortRow:{
-    flexDirection:"row",
-    alignItems:"center",
-    paddingVertical:12,
-    gap:10
-  },
-
-  sortText:{
-    color:colors.text,
-    fontSize:14,
-    fontWeight:"700"
-  },
-
-  filterActions:{
-    flexDirection:"row",
-    gap:10,
-    marginTop:20,
-    marginBottom:10
-  },
-
-  resetButton:{
-    flex:1,
-    height:50,
-    borderRadius:14,
-    backgroundColor:"#fff",
-    borderWidth:1,
-    borderColor:colors.border,
-    alignItems:"center",
-    justifyContent:"center"
-  },
-
-  resetText:{
-    color:colors.secondary,
-    fontWeight:"900"
-  },
-
-  applyButton:{
-    flex:1,
-    height:50,
-    borderRadius:14,
-    backgroundColor:colors.primary,
-    alignItems:"center",
-    justifyContent:"center"
+const s = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  headerContainer: {
+    paddingHorizontal: 18,
+    paddingTop: Platform.OS === "ios" ? 52 : 42,
+    backgroundColor: colors.background,
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(255, 255, 255, 0.08)",
+  },
+  headerTop: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 16,
+  },
+  pageTitle: {
+    fontSize: 22,
+    fontWeight: "900",
+    color: colors.text,
+    letterSpacing: -0.3,
+  },
+  pageSub: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: colors.secondary,
+    marginTop: 2,
+  },
+  topActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  iconActionBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  primaryAddBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  searchBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: colors.card,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    height: 44,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: 12,
+  },
+  searchInput: {
+    flex: 1,
+    marginLeft: 8,
+    color: colors.text,
+    fontSize: 13,
+  },
+  chipRow: {
+    marginBottom: 12,
+  },
+  chip: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 12,
+    backgroundColor: colors.card,
+    marginRight: 8,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  chipSelected: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  chipText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.secondary,
+  },
+  chipTextSelected: {
+    color: "#000",
+    fontWeight: "900",
+  },
+  summaryRibbon: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 10,
+    borderTopWidth: 1,
+    borderTopColor: "rgba(255, 255, 255, 0.05)",
+  },
+  summaryItem: {
+    fontSize: 11,
+    color: colors.secondary,
+    fontWeight: "700",
+  },
+  summaryCountText: {
+    fontSize: 11,
+    color: colors.muted,
+    fontWeight: "800",
+  },
+  listContent: {
+    padding: 18,
+    paddingBottom: 40,
+  },
+  dateDivider: {
+    fontSize: 12,
+    fontWeight: "900",
+    color: colors.secondary,
+    letterSpacing: 0.8,
+    marginTop: 14,
+    marginBottom: 8,
+    textTransform: "uppercase",
+  },
+  txCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: colors.card,
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  cardPressed: {
+    opacity: 0.8,
+    transform: [{ scale: 0.99 }],
+  },
+  txIconBox: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  txMerchant: {
+    fontSize: 14,
+    fontWeight: "800",
+    color: colors.text,
+  },
+  txMeta: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 3,
+  },
+  txCatBadge: {
+    fontSize: 11,
+    color: colors.secondary,
+    fontWeight: "600",
+  },
+  txMethodBadge: {
+    fontSize: 10,
+    color: colors.muted,
+    backgroundColor: "rgba(255, 255, 255, 0.06)",
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 4,
+  },
+  txAmount: {
+    fontSize: 15,
+    fontWeight: "900",
+  },
+  emptyBox: {
+    alignItems: "center",
+    paddingVertical: 60,
+  },
+  emptyTitle: {
+    fontSize: 16,
+    fontWeight: "800",
+    color: colors.text,
+    marginTop: 12,
+  },
+  emptySub: {
+    fontSize: 12,
+    color: colors.secondary,
+    marginTop: 4,
+  },
+
+  // Modal Sheet
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.75)",
+    justifyContent: "flex-end",
+  },
+  modalSheet: {
+    backgroundColor: colors.cardElevated,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    padding: 22,
+    paddingBottom: Platform.OS === "ios" ? 40 : 24,
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.12)",
+  },
+  modalHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.muted,
+    alignSelf: "center",
+    marginBottom: 16,
+  },
+  modalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 18,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: "900",
+    color: colors.text,
+  },
+  modalCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: "rgba(255, 255, 255, 0.08)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  typeToggleRow: {
+    flexDirection: "row",
+    backgroundColor: colors.background,
+    borderRadius: 14,
+    padding: 4,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  typeTab: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 10,
+    borderRadius: 10,
+    gap: 6,
+  },
+  typeTabActiveExpense: {
+    backgroundColor: colors.rose,
+  },
+  typeTabActiveIncome: {
+    backgroundColor: colors.green,
+  },
+  typeTabText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.secondary,
+  },
+  inputLabel: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: colors.secondary,
+    marginBottom: 6,
+  },
+  inputBox: {
+    backgroundColor: colors.background,
+    borderRadius: 14,
+    padding: 14,
+    color: colors.text,
+    fontSize: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: 14,
+  },
+  catChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginRight: 8,
+  },
+  catChipSelected: {
+    backgroundColor: "rgba(56, 189, 248, 0.15)",
+    borderColor: colors.primary,
+  },
+  catChipText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.secondary,
+  },
+  primaryModalBtn: {
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 8,
+  },
+  primaryModalBtnText: {
+    fontSize: 14,
+    fontWeight: "900",
+    color: "#000",
+  },
+
+  // Detail Modal
+  detailHeader: {
+    alignItems: "center",
+    paddingVertical: 12,
+  },
+  detailMerchant: {
+    fontSize: 18,
+    fontWeight: "900",
+    color: colors.text,
+  },
+  detailAmount: {
+    fontSize: 28,
+    fontWeight: "900",
+    marginTop: 4,
+  },
+  detailRows: {
+    backgroundColor: colors.background,
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginVertical: 16,
+    gap: 12,
+  },
+  detailRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  detailLabel: {
+    fontSize: 12,
+    color: colors.secondary,
+    fontWeight: "700",
+  },
+  detailVal: {
+    fontSize: 13,
+    fontWeight: "800",
+    color: colors.text,
+  },
+  deleteBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(244, 63, 94, 0.12)",
+    height: 48,
+    borderRadius: 14,
+    gap: 8,
+    borderWidth: 1,
+    borderColor: "rgba(244, 63, 94, 0.25)",
+    marginBottom: 8,
+  },
+  deleteBtnText: {
+    fontSize: 13,
+    fontWeight: "900",
+    color: colors.rose,
+  },
+  closeSecondaryBtn: {
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  closeSecondaryText: {
+    fontSize: 13,
+    fontWeight: "800",
+    color: colors.secondary,
   },
-
-  applyText:{
-    color:"#fff",
-    fontWeight:"900"
-  }
 });

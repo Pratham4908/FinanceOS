@@ -12,6 +12,9 @@ describe("runAutomations recurring idempotency",()=>{
       throw new Error("No account available");
     }
 
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date("2026-08-23T12:00:00.000Z"));
+
     const before=useFinanceStore.getState();
 
     const accountBefore=
@@ -166,6 +169,8 @@ describe("runAutomations recurring idempotency",()=>{
 
     expect(secondRule.nextRun)
       .toBe("2026-09-01T00:00:00.000Z");
+
+    jest.useRealTimers();
   });
 
 });

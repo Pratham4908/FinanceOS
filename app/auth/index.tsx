@@ -1,8 +1,155 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { colors } from "@/constants/theme";
+import { BrandLogo } from "@/components/BrandLogo";
 
-export default function Auth(){
- return <View style={s.screen}><View style={s.logo}><Text style={s.logoText}>F</Text></View><Text style={s.brand}>FINANCE OS</Text><Text style={s.title}>Know your money.</Text><Text style={s.subtitle}>A private command center for everything you own, owe, earn and spend.</Text><Pressable style={s.primary} onPress={()=>router.push("/auth/login")}><Text style={s.primaryText}>Sign in</Text></Pressable><Pressable style={s.secondary} onPress={()=>router.push("/auth/signup")}><Text style={s.secondaryText}>Create account</Text></Pressable></View>
+export default function Auth() {
+  return (
+    <View style={s.screen}>
+      {/* Top Ambient Glow Pill */}
+      <View style={s.glowPill}>
+        <View style={s.pulseDot} />
+        <Text style={s.glowPillText}>Next-Gen Multi-Account Engine</Text>
+      </View>
+
+      <View style={s.heroSection}>
+        <BrandLogo size="xl" showText={true} />
+        <Text style={s.title}>Know Your Wealth.</Text>
+        <Text style={s.subtitle}>
+          The ultra-private financial command center for everything you own, owe, invest, and grow.
+        </Text>
+      </View>
+
+      {/* Action Buttons */}
+      <View style={s.actionSection}>
+        <Pressable
+          style={({ pressed }) => [s.primary, pressed && s.primaryPressed]}
+          onPress={() => router.push("/auth/login")}
+        >
+          <Text style={s.primaryText}>Sign In to Workspace</Text>
+        </Pressable>
+
+        <Pressable
+          style={({ pressed }) => [s.secondary, pressed && s.secondaryPressed]}
+          onPress={() => router.push("/auth/signup")}
+        >
+          <Text style={s.secondaryText}>Create Secure Account</Text>
+        </Pressable>
+      </View>
+
+      {/* Security Footer Badge */}
+      <View style={s.footerBadge}>
+        <Text style={s.footerText}>Hardware-Encrypted • Multi-Tenant Isolated</Text>
+      </View>
+    </View>
+  );
 }
-const s=StyleSheet.create({screen:{flex:1,backgroundColor:colors.background,padding:24,justifyContent:"center",alignItems:"stretch"},logo:{width:72,height:72,borderRadius:22,backgroundColor:colors.deepBlue,alignItems:"center",justifyContent:"center",alignSelf:"center"},logoText:{color:"#fff",fontSize:34,fontWeight:"900"},brand:{textAlign:"center",color:colors.primary,fontSize:12,fontWeight:"900",letterSpacing:2,marginTop:15},title:{textAlign:"center",fontSize:34,fontWeight:"900",color:colors.text,marginTop:8},subtitle:{textAlign:"center",fontSize:14,color:colors.secondary,lineHeight:21,marginTop:8,marginBottom:30},primary:{height:54,borderRadius:16,backgroundColor:colors.primary,alignItems:"center",justifyContent:"center"},primaryText:{color:"#fff",fontWeight:"900",fontSize:15},secondary:{height:54,borderRadius:16,borderWidth:1,borderColor:colors.border,backgroundColor:"#fff",alignItems:"center",justifyContent:"center",marginTop:12},secondaryText:{color:colors.primary,fontWeight:"900",fontSize:15}});
+
+const s = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: colors.background,
+    paddingHorizontal: 28,
+    paddingVertical: 50,
+    justifyContent: "space-between",
+    alignItems: "stretch"
+  },
+  glowPill: {
+    alignSelf: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: colors.surfaceBlue,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(26, 86, 219, 0.2)",
+    marginTop: 10
+  },
+  pulseDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.red
+  },
+  glowPillText: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: colors.primary,
+    letterSpacing: 0.5
+  },
+  heroSection: {
+    alignItems: "center",
+    marginVertical: "auto"
+  },
+  title: {
+    textAlign: "center",
+    fontSize: 34,
+    fontWeight: "900",
+    color: colors.text,
+    letterSpacing: -0.5,
+    marginTop: 20
+  },
+  subtitle: {
+    textAlign: "center",
+    fontSize: 14,
+    color: colors.secondary,
+    lineHeight: 22,
+    marginTop: 10,
+    paddingHorizontal: 10
+  },
+  actionSection: {
+    gap: 12,
+    marginBottom: 20
+  },
+  primary: {
+    height: 56,
+    borderRadius: 16,
+    backgroundColor: colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    elevation: 6
+  },
+  primaryPressed: {
+    backgroundColor: colors.primaryDeep,
+    transform: [{ scale: 0.98 }]
+  },
+  primaryText: {
+    color: "#FFFFFF",
+    fontWeight: "900",
+    fontSize: 16,
+    letterSpacing: 0.5
+  },
+  secondary: {
+    height: 56,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center"
+  },
+  secondaryPressed: {
+    backgroundColor: colors.surfaceBlue,
+    transform: [{ scale: 0.98 }]
+  },
+  secondaryText: {
+    color: colors.primary,
+    fontWeight: "900",
+    fontSize: 16
+  },
+  footerBadge: {
+    alignItems: "center"
+  },
+  footerText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: colors.muted,
+    letterSpacing: 0.4
+  }
+});

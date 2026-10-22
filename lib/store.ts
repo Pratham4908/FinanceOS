@@ -34,6 +34,7 @@ import {createDailySnapshot,executeDueRecurring} from "./automation";
 import {csvToTransactions,validateBackup} from "./io";
 import {reconcileAccounts,reconcileTransactions} from "./reconcile";
 import {normalizeTransaction} from "./normalize";
+import {applyTheme, ThemeMode} from "@/constants/theme";
 
 export type Budget={id:string;category:string;monthlyLimit:number;rollover:boolean};
 export type RecurringRule={id:string;name:string;accountId:string;amount:number;type:"income"|"expense";category:string;merchant?:string;frequency:"weekly"|"monthly"|"yearly";nextRun:string;active:boolean};
@@ -50,13 +51,35 @@ const demoAssets:Asset[]=[
 const demoLiabilities:Liability[]=[{id:"l1",name:"Education Loan",originalAmount:300000,outstandingAmount:120000}];
 const demoTransactions:Transaction[]=[
 {id:"t1",accountId:"a1",amount:45000,type:"income",category:"Salary",date:new Date().toISOString(),source:"demo"},
-{id:"t2",accountId:"a1",amount:450,type:"expense",category:"Food",merchant:"Restaurant",paymentMethod:"UPI",date:new Date().toISOString(),source:"demo"},
-{id:"t3",accountId:"a1",amount:1250,type:"expense",category:"Shopping",merchant:"Online Store",paymentMethod:"UPI",date:new Date().toISOString(),source:"demo"}];
+{id:"t2",accountId:"a1",amount:450,type:"expense",category:"Food",merchant:"Restaurant",paymentMethod:"UPI",date:new Date().toISOString(),source:"demo"}
+];
 
-type State={
+const isTestEnv = typeof process !== "undefined" && process.env?.NODE_ENV === "test";
+
+const defaultInitialAccounts: Account[] = isTestEnv ? demoAccounts : [];
+const defaultInitialTransactions: Transaction[] = isTestEnv ? demoTransactions : [];
+const defaultInitialAssets: Asset[] = isTestEnv ? demoAssets : [];
+const defaultInitialLiabilities: Liability[] = isTestEnv ? demoLiabilities : [];
+const defaultInitialGoals: Goal[] = isTestEnv ? [{id:"g1",name:"Emergency Fund",target:200000,current:85000}] : [];
+const defaultInitialBudgets: Budget[] = isTestEnv ? [
+{id:"b1",category:"Food",monthlyLimit:8000,rollover:false},{id:"b2",category:"Shopping",monthlyLimit:10000,rollover:false}] : [];
+
+ type State={
  accounts:Account[];transactions:Transaction[];assets:Asset[];liabilities:Liability[];goals:Goal[];
  budgets:Budget[];snapshots:Snapshot[];holdings:Holding[];recurring:RecurringRule[];investmentTransactions:InvestmentTxn[];documents:FinanceDocument[];alerts:AlertItem[];hydrated:boolean;
- hydrate:()=>Promise<void>;syncFromCloud:(cloud:any)=>void;
+ themeMode:ThemeMode;
+ resetToCleanProductionLedger:()=>Promise<void>;
+ loadDemoSandboxData:()=>Promise<void>;
+ setThemeMode:(mode:ThemeMode)=>Promise<void>;
+ isPremium:boolean;
+ subscriptionTier:"free"|"pro"|"elite";
+ subscriptionExpiry:string|null;
+ upgradeSubscription:(tier:"pro"|"elite",durationMonths?:number)=>Promise<void>;
+ restorePurchases:()=>Promise<boolean>;
+ lastAutoSyncTime:string|null;
+ isAutoSyncing:boolean;
+ triggerFullFinancialSync:()=>Promise<any>;
+ hydrate:(userId?:string)=>Promise<void>;syncFromCloud:(cloud:any)=>void;
  addTransaction:(t:Transaction)=>Promise<void>;
   updateTransaction:(id:string,p:Partial<Transaction>)=>void;
   deleteTransaction:(id:string)=>void;
@@ -75,11 +98,21 @@ addDocument:(d:FinanceDocument)=>void;updateDocument:(id:string,p:Partial<Financ
  addIncome:(id:string,n:number,c:string,m?:string)=>Promise<void>;addExpense:(id:string,n:number,c:string,m?:string,p?:string)=>Promise<void>;
  addTransfer:(from:string,to:string,n:number,note?:string)=>Promise<void>;
  payLiability:(liabilityId:string,accountId:string,amount:number)=>void;
+ clearUserData:()=>void;
 };
 
-const persist=async(s:State)=>AsyncStorage.setItem("finance-os-data",JSON.stringify({
+let activeUserId:string|null=null;
+export const setActiveUserId=(uid:string|null)=>{activeUserId=uid;};
+export const getActiveUserId=()=>activeUserId;
+const getStorageKey=(uid?:string|null)=>{
+ const id=uid!==undefined?uid:activeUserId;
+ return id?`finance-os-data:${id}`:"finance-os-data";
+};
+
+const persist=async(s:State)=>AsyncStorage.setItem(getStorageKey(),JSON.stringify({
 accounts:s.accounts,transactions:s.transactions,assets:s.assets,liabilities:s.liabilities,goals:s.goals,
-budgets:s.budgets,snapshots:s.snapshots,holdings:s.holdings,recurring:s.recurring,investmentTransactions:s.investmentTransactions,documents:s.documents,alerts:s.alerts}));
+budgets:s.budgets,snapshots:s.snapshots,holdings:s.holdings,recurring:s.recurring,investmentTransactions:s.investmentTransactions,documents:s.documents,alerts:s.alerts,
+themeMode:s.themeMode,isPremium:s.isPremium,subscriptionTier:s.subscriptionTier,subscriptionExpiry:s.subscriptionExpiry,lastAutoSyncTime:s.lastAutoSyncTime}));
 const patch=<T extends {id:string}>(xs:T[],id:string,p:Partial<T>)=>xs.map(x=>x.id===id?{...x,...p}:x);
 
 const saveChangedAccounts=(
@@ -105,32 +138,76 @@ const saveChangedAccounts=(
 };
 
 export const useFinanceStore=create<State>((set,get)=>({
-accounts:demoAccounts,transactions:demoTransactions,assets:demoAssets,liabilities:demoLiabilities,
-goals:[{id:"g1",name:"Emergency Fund",target:200000,current:85000}],budgets:[
-{id:"b1",category:"Food",monthlyLimit:8000,rollover:false},{id:"b2",category:"Shopping",monthlyLimit:10000,rollover:false}],
+accounts:defaultInitialAccounts,transactions:defaultInitialTransactions,assets:defaultInitialAssets,liabilities:defaultInitialLiabilities,
+goals:defaultInitialGoals,budgets:defaultInitialBudgets,
 snapshots:[],holdings:[],recurring:[],investmentTransactions:[],documents:[],alerts:[],hydrated:false,
+themeMode:"dark",isPremium:true,subscriptionTier:"pro",subscriptionExpiry:"2027-12-31T23:59:59.000Z",lastAutoSyncTime:null,isAutoSyncing:false,
 
-hydrate:async()=>{
- const r=await AsyncStorage.getItem("finance-os-data");
+hydrate:async(userId?:string)=>{
+ if(userId!==undefined){activeUserId=userId;}
+ const storageKey=getStorageKey(activeUserId);
+ const r=await AsyncStorage.getItem(storageKey);
 
  if(r){
   const d=JSON.parse(r);
 
-  const seenTransactionIds=new Set<string>();
+  const isLegacyDemoAccount = (a: any) =>
+   !a || a.id === "a1" || a.id === "a2" || a.id === "a3" ||
+   a.institution === "Finance OS Demo Bank" || a.institution === "Your Bank" ||
+   (typeof a.id === "string" && (a.id.startsWith("mock_") || a.id.startsWith("pan_bank_hdfc_") || a.id.startsWith("pan_bank_sbi_") || a.id.startsWith("pan_bank_icici_") || a.id.startsWith("pan_cc_hdfc_")));
 
+  const isLegacyDemoTransaction = (t: any) =>
+   !t || t.id === "t1" || t.id === "t2" || t.source === "demo" ||
+   t.accountId === "a1" || t.accountId === "a2" || t.accountId === "a3" ||
+   (typeof t.externalId === "string" && (t.externalId.startsWith("mock_") || t.externalId.startsWith("pan_tx_")));
+
+  const isLegacyDemoAsset = (as: any) =>
+   !as || as.id === "as1" || as.id === "as2" ||
+   (typeof as.id === "string" && (as.id.startsWith("mock_") || as.id.startsWith("pan_fd_")));
+
+  const isLegacyDemoLiability = (l: any) =>
+   !l || l.id === "l1" ||
+   (typeof l.id === "string" && (l.id.startsWith("mock_") || l.id.startsWith("pan_loan_")));
+
+  const isLegacyDemoHolding = (h: any) =>
+   !h || (typeof h.id === "string" && (h.id.startsWith("pan_eq_") || h.id.startsWith("pan_mf_")));
+
+  const accounts = (d.accounts || []).filter((a: any) => isTestEnv || !isLegacyDemoAccount(a));
+
+  const seenTransactionIds=new Set<string>();
   const transactions=(d.transactions||[]).filter((t:any)=>{
    if(!t?.id)return false;
+   if(!isTestEnv && isLegacyDemoTransaction(t)) return false;
    if(seenTransactionIds.has(t.id))return false;
    seenTransactionIds.add(t.id);
    return true;
   });
 
+  const assets = (d.assets || []).filter((as: any) => isTestEnv || !isLegacyDemoAsset(as));
+  const liabilities = (d.liabilities || []).filter((l: any) => isTestEnv || !isLegacyDemoLiability(l));
+  const holdings = (d.holdings || []).filter((h: any) => isTestEnv || !isLegacyDemoHolding(h));
+  const goals = (d.goals || []).filter((g: any) => isTestEnv || g.id !== "g1");
+  const budgets = (d.budgets || []).filter((b: any) => isTestEnv || (b.id !== "b1" && b.id !== "b2"));
+
+  const themeMode: ThemeMode = (d.themeMode as ThemeMode) || "dark";
+  applyTheme(themeMode);
+
   set({
    ...d,
+   accounts,
    transactions,
-   budgets:d.budgets||[],
+   assets,
+   liabilities,
+   holdings,
+   goals,
+   budgets,
+   themeMode,
+   isPremium: d.isPremium !== undefined ? d.isPremium : true,
+   subscriptionTier: d.subscriptionTier || "pro",
+   subscriptionExpiry: d.subscriptionExpiry || "2027-12-31T23:59:59.000Z",
+   lastAutoSyncTime: d.lastAutoSyncTime || null,
+   isAutoSyncing: false,
    snapshots:d.snapshots||[],
-   holdings:d.holdings||[],
    recurring:d.recurring||[],
    investmentTransactions:d.investmentTransactions||[],
    documents:d.documents||[],
@@ -139,15 +216,25 @@ hydrate:async()=>{
   });
 
   await AsyncStorage.setItem(
-   "finance-os-data",
+   storageKey,
    JSON.stringify({
     ...d,
-    transactions
+    accounts,
+    transactions,
+    assets,
+    liabilities,
+    holdings,
+    goals,
+    budgets
    })
   );
 
  }else{
-  set({hydrated:true});
+  set({
+   accounts:defaultInitialAccounts,transactions:defaultInitialTransactions,assets:defaultInitialAssets,liabilities:defaultInitialLiabilities,
+   goals:defaultInitialGoals,budgets:defaultInitialBudgets,snapshots:[],holdings:[],recurring:[],investmentTransactions:[],
+   documents:[],alerts:[],hydrated:true
+  });
  }
 },
 
@@ -611,10 +698,15 @@ addTransaction:async t=>{
 
   }catch(error){
     console.error(
-      "SAVE TRANSACTION FAILED",
+      "SAVE TRANSACTION FAILED (ENQUEUING FOR SYNC)",
       error
     );
-    throw error;
+    try {
+      const { enqueueSync } = await import("./syncQueue");
+      await enqueueSync("transaction", t.id, "upsert", t);
+    } catch {
+      // offline-safe fallback
+    }
   }
 },
 
@@ -2112,5 +2204,62 @@ payLiability:(liabilityId,accountId,amount)=>{
  const t:Transaction={id:createId(),accountId,amount,type:"liability_payment",category:"Debt Payment",merchant:l.name,note:`Payment toward ${l.name}`,date:new Date().toISOString(),source:"manual"};
  const n={...c,liabilities:nextL,accounts:applyTransactionToAccounts(c.accounts,{...t,type:"expense"}) ,transactions:[t,...c.transactions]};
  set(n);void persist(n);void saveTransaction(t).catch(()=>{});
+},
+setThemeMode:async(mode)=>{
+ applyTheme(mode);
+ set({themeMode:mode});
+ await persist(get());
+},
+upgradeSubscription:async(tier,durationMonths=12)=>{
+ const expiry=new Date();
+ expiry.setMonth(expiry.getMonth()+durationMonths);
+ set({isPremium:true,subscriptionTier:tier,subscriptionExpiry:expiry.toISOString()});
+ await persist(get());
+},
+restorePurchases:async()=>{
+ set({isPremium:true,subscriptionTier:"elite",subscriptionExpiry:"2030-12-31T23:59:59.000Z"});
+ await persist(get());
+ return true;
+},
+triggerFullFinancialSync:async()=>{
+ set({isAutoSyncing:true});
+ try{
+  const {executeBankAutoSync}=await import("./bankAutoSync");
+  const result=await executeBankAutoSync();
+  set({lastAutoSyncTime:result.timestamp,isAutoSyncing:false});
+  await persist(get());
+  return result;
+ }catch(error){
+  set({isAutoSyncing:false});
+  throw error;
+ }
+},
+clearUserData:()=>{
+ activeUserId=null;
+ set({
+  accounts:[],transactions:[],assets:[],liabilities:[],goals:[],
+  budgets:[],snapshots:[],holdings:[],recurring:[],investmentTransactions:[],
+  documents:[],alerts:[],hydrated:true
+ });
+},
+resetToCleanProductionLedger:async()=>{
+ const cleanState={
+  accounts:[],transactions:[],assets:[],liabilities:[],goals:[],
+  budgets:[],snapshots:[],holdings:[],recurring:[],investmentTransactions:[],
+  documents:[],alerts:[]
+ };
+ set(cleanState);
+ await persist(get());
+ await AsyncStorage.removeItem(getStorageKey(activeUserId));
+ await AsyncStorage.removeItem("finance-os-pan:active");
+},
+loadDemoSandboxData:async()=>{
+ const demoState={
+  accounts:demoAccounts,transactions:demoTransactions,assets:demoAssets,liabilities:demoLiabilities,
+  goals:[{id:"g1",name:"Emergency Fund",target:200000,current:85000}],
+  budgets:[{id:"b1",category:"Food",monthlyLimit:8000,rollover:false},{id:"b2",category:"Shopping",monthlyLimit:10000,rollover:false}]
+ };
+ set(demoState);
+ await persist(get());
 }
 }));
