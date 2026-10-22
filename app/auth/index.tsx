@@ -130,16 +130,16 @@ const s = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1.5,
     borderColor: colors.border,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.card,
     alignItems: "center",
     justifyContent: "center"
   },
   secondaryPressed: {
-    backgroundColor: colors.surfaceBlue,
+    backgroundColor: colors.backgroundElevated,
     transform: [{ scale: 0.98 }]
   },
   secondaryText: {
-    color: colors.primary,
+    color: colors.text,
     fontWeight: "900",
     fontSize: 16
   },

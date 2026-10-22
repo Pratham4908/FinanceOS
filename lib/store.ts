@@ -68,6 +68,9 @@ const defaultInitialBudgets: Budget[] = isTestEnv ? [
  accounts:Account[];transactions:Transaction[];assets:Asset[];liabilities:Liability[];goals:Goal[];
  budgets:Budget[];snapshots:Snapshot[];holdings:Holding[];recurring:RecurringRule[];investmentTransactions:InvestmentTxn[];documents:FinanceDocument[];alerts:AlertItem[];hydrated:boolean;
  themeMode:ThemeMode;
+ hasCompletedOnboarding:boolean;
+ completeOnboarding:()=>Promise<void>;
+ resetOnboarding:()=>Promise<void>;
  resetToCleanProductionLedger:()=>Promise<void>;
  loadDemoSandboxData:()=>Promise<void>;
  setThemeMode:(mode:ThemeMode)=>Promise<void>;
@@ -112,7 +115,7 @@ const getStorageKey=(uid?:string|null)=>{
 const persist=async(s:State)=>AsyncStorage.setItem(getStorageKey(),JSON.stringify({
 accounts:s.accounts,transactions:s.transactions,assets:s.assets,liabilities:s.liabilities,goals:s.goals,
 budgets:s.budgets,snapshots:s.snapshots,holdings:s.holdings,recurring:s.recurring,investmentTransactions:s.investmentTransactions,documents:s.documents,alerts:s.alerts,
-themeMode:s.themeMode,isPremium:s.isPremium,subscriptionTier:s.subscriptionTier,subscriptionExpiry:s.subscriptionExpiry,lastAutoSyncTime:s.lastAutoSyncTime}));
+themeMode:s.themeMode,isPremium:s.isPremium,subscriptionTier:s.subscriptionTier,subscriptionExpiry:s.subscriptionExpiry,lastAutoSyncTime:s.lastAutoSyncTime,hasCompletedOnboarding:s.hasCompletedOnboarding}));
 const patch=<T extends {id:string}>(xs:T[],id:string,p:Partial<T>)=>xs.map(x=>x.id===id?{...x,...p}:x);
 
 const saveChangedAccounts=(
@@ -141,7 +144,7 @@ export const useFinanceStore=create<State>((set,get)=>({
 accounts:defaultInitialAccounts,transactions:defaultInitialTransactions,assets:defaultInitialAssets,liabilities:defaultInitialLiabilities,
 goals:defaultInitialGoals,budgets:defaultInitialBudgets,
 snapshots:[],holdings:[],recurring:[],investmentTransactions:[],documents:[],alerts:[],hydrated:false,
-themeMode:"dark",isPremium:true,subscriptionTier:"pro",subscriptionExpiry:"2027-12-31T23:59:59.000Z",lastAutoSyncTime:null,isAutoSyncing:false,
+themeMode:"dark",hasCompletedOnboarding:false,isPremium:true,subscriptionTier:"pro",subscriptionExpiry:"2027-12-31T23:59:59.000Z",lastAutoSyncTime:null,isAutoSyncing:false,
 
 hydrate:async(userId?:string)=>{
  if(userId!==undefined){activeUserId=userId;}
@@ -212,6 +215,7 @@ hydrate:async(userId?:string)=>{
    investmentTransactions:d.investmentTransactions||[],
    documents:d.documents||[],
    alerts:d.alerts||[],
+   hasCompletedOnboarding: d.hasCompletedOnboarding !== undefined ? !!d.hasCompletedOnboarding : false,
    hydrated:true
   });
 
@@ -2208,6 +2212,14 @@ payLiability:(liabilityId,accountId,amount)=>{
 setThemeMode:async(mode)=>{
  applyTheme(mode);
  set({themeMode:mode});
+ await persist(get());
+},
+completeOnboarding:async()=>{
+ set({hasCompletedOnboarding:true});
+ await persist(get());
+},
+resetOnboarding:async()=>{
+ set({hasCompletedOnboarding:false});
  await persist(get());
 },
 upgradeSubscription:async(tier,durationMonths=12)=>{

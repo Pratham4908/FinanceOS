@@ -26,6 +26,7 @@ release-gate-result.json
 *.apk
 *.class
 *.png
+!assets/*.png
 *.zip
 *.tgz
 hermes_err.txt

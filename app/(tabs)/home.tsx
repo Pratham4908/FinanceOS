@@ -28,6 +28,7 @@ import { budgetStatus } from "@/lib/budget";
 import { generateInsights } from "@/lib/insights";
 import { useFinanceStore } from "@/lib/store";
 import { BrandLogo } from "@/components/BrandLogo";
+import { OnboardingModal } from "@/components/OnboardingModal";
 import { getLinkedPANData, PANVerificationData } from "@/lib/panSync";
 import {
   SUPPORTED_FIPS,
@@ -64,6 +65,8 @@ export default function Home() {
     subscriptionTier,
     isAutoSyncing,
     triggerFullFinancialSync,
+    hasCompletedOnboarding,
+    completeOnboarding,
   } = useFinanceStore();
 
   const insets = useSafeAreaInsets();
@@ -948,6 +951,11 @@ export default function Home() {
           </View>
         </View>
       </Modal>
+
+      <OnboardingModal
+        visible={!hasCompletedOnboarding}
+        onClose={() => void completeOnboarding()}
+      />
     </View>
   );
 }

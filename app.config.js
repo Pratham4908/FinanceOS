@@ -4,18 +4,31 @@ module.exports = {
   version: "0.1.0",
   newArchEnabled: true,
   scheme: "financeos",
+  icon: "./assets/financeos-icon.png",
+
+  splash: {
+    image: "./assets/financeos-splash.png",
+    resizeMode: "contain",
+    backgroundColor: "#0A0E17"
+  },
 
   android: {
-    package: "com.personal.financeos"
+    package: "com.personal.financeos",
+    adaptiveIcon: {
+      foregroundImage: "./assets/financeos-adaptive.png",
+      backgroundColor: "#0A0E17"
+    }
   },
 
   ios: {
-    bundleIdentifier: "com.personal.financeos"
+    bundleIdentifier: "com.personal.financeos",
+    icon: "./assets/financeos-icon.png"
   },
 
   web: {
     bundler: "metro",
-    output: "single"
+    output: "single",
+    favicon: "./assets/financeos-icon.png"
   },
 
   plugins: [
