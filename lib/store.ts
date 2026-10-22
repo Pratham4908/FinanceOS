@@ -64,7 +64,7 @@ const defaultInitialGoals: Goal[] = isTestEnv ? [{id:"g1",name:"Emergency Fund",
 const defaultInitialBudgets: Budget[] = isTestEnv ? [
 {id:"b1",category:"Food",monthlyLimit:8000,rollover:false},{id:"b2",category:"Shopping",monthlyLimit:10000,rollover:false}] : [];
 
- type State={
+export type State = {
  accounts:Account[];transactions:Transaction[];assets:Asset[];liabilities:Liability[];goals:Goal[];
  budgets:Budget[];snapshots:Snapshot[];holdings:Holding[];recurring:RecurringRule[];investmentTransactions:InvestmentTxn[];documents:FinanceDocument[];alerts:AlertItem[];hydrated:boolean;
  themeMode:ThemeMode;
@@ -103,6 +103,8 @@ addDocument:(d:FinanceDocument)=>void;updateDocument:(id:string,p:Partial<Financ
  payLiability:(liabilityId:string,accountId:string,amount:number)=>void;
  clearUserData:()=>void;
 };
+
+export type FinanceState = State;
 
 let activeUserId:string|null=null;
 export const setActiveUserId=(uid:string|null)=>{activeUserId=uid;};

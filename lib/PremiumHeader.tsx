@@ -1,3 +1,1 @@
-import{useEffect,useRef}from"react";import{Animated,StyleSheet,Text,View}from"react-native";import{colors}from"@/constants/theme";import{fadeIn}from"./ui";
-export function PremiumHeader({title,subtitle}:{title:string;subtitle?:string}){const opacity=useRef(new Animated.Value(0)).current;useEffect(()=>{fadeIn(opacity)},[]);return <Animated.View style={[s.v,{opacity}]}><Text style={s.t}>{title}</Text>{subtitle?<Text style={s.sub}>{subtitle}</Text>:null}</Animated.View>}
-const s=StyleSheet.create({v:{marginBottom:18},t:{fontSize:30,fontWeight:"900",color:colors.text},sub:{fontSize:13,color:colors.secondary,marginTop:4}});
+export { PremiumHeader } from "@/components/PremiumHeader";
