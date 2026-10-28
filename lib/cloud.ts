@@ -1699,3 +1699,32 @@ export async function replaceCloudSnapshot(payload:any){
     if(error)throw error;
   }
 }
+
+export async function purgeCloudUserData(uid?: string) {
+  if (!supabase) return;
+  const resolvedUid = uid || (await userId());
+  if (!resolvedUid) return;
+
+  const tables = [
+    "investment_transactions",
+    "transactions",
+    "recurring_rules",
+    "holdings",
+    "accounts",
+    "assets",
+    "liabilities",
+    "goals",
+    "budgets",
+    "net_worth_snapshots",
+    "financial_connections",
+  ];
+
+  for (const table of tables) {
+    try {
+      await supabase.from(table).delete().eq("user_id", resolvedUid);
+    } catch (e) {
+      console.warn(`[Cloud Purge] Non-fatal table deletion warning for ${table}:`, e);
+    }
+  }
+}
+

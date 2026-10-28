@@ -110,18 +110,77 @@ export const lightColors = {
   shadow: "rgba(15, 23, 42, 0.06)",
 };
 
-export type ThemeMode = "dark" | "light" | "system";
+import { Appearance } from "react-native";
 
-export const colors = { ...darkColors };
+export type ThemeMode = "dark" | "light" | "system";
+export const THEME_STORAGE_KEY = "finance-os-theme";
+
+export function resolveEffectiveTheme(mode: ThemeMode): "dark" | "light" {
+  if (mode === "system") {
+    if (typeof window !== "undefined" && window.matchMedia) {
+      return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+    }
+    const scheme = Appearance.getColorScheme();
+    return scheme === "light" ? "light" : "dark";
+  }
+  return mode === "light" ? "light" : "dark";
+}
+
+export function getInitialTheme(): ThemeMode {
+  if (typeof window !== "undefined" && typeof localStorage !== "undefined") {
+    try {
+      const saved = localStorage.getItem(THEME_STORAGE_KEY) as ThemeMode | null;
+      if (saved && (saved === "dark" || saved === "light" || saved === "system")) {
+        return saved;
+      }
+    } catch {}
+  }
+  return "dark";
+}
+
+const initialMode = getInitialTheme();
+const initialEffective = resolveEffectiveTheme(initialMode);
+export const colors = { ...(initialEffective === "light" ? lightColors : darkColors) };
+export const isLight = initialEffective === "light";
+
+if (typeof document !== "undefined") {
+  try {
+    document.documentElement.style.backgroundColor = colors.background;
+    document.body.style.backgroundColor = colors.background;
+    document.documentElement.setAttribute("data-theme", initialEffective);
+    document.body.setAttribute("data-theme", initialEffective);
+  } catch {}
+}
 
 export function applyTheme(mode: ThemeMode) {
-  const target = mode === "light" ? lightColors : darkColors;
+  const effective = resolveEffectiveTheme(mode);
+  const target = effective === "light" ? lightColors : darkColors;
   Object.assign(colors, target);
+  (colors as any).isLight = effective === "light";
+
+  if (typeof window !== "undefined" && typeof localStorage !== "undefined") {
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, mode);
+    } catch {}
+  }
+
+  if (typeof document !== "undefined") {
+    try {
+      document.documentElement.style.backgroundColor = target.background;
+      document.body.style.backgroundColor = target.background;
+      document.documentElement.setAttribute("data-theme", effective);
+      document.body.setAttribute("data-theme", effective);
+      const root = document.getElementById("root");
+      if (root) root.style.backgroundColor = target.background;
+    } catch {}
+  }
+
   return colors;
 }
 
 export function getThemeColors(mode: ThemeMode) {
-  return mode === "light" ? lightColors : darkColors;
+  const effective = resolveEffectiveTheme(mode);
+  return effective === "light" ? lightColors : darkColors;
 }
 
 export const radius = {

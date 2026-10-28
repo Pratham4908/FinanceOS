@@ -11,7 +11,7 @@ import Feather from "@expo/vector-icons/Feather";
 
 import { useFinanceStore } from "@/lib/store";
 import { supabase } from "@/lib/supabase";
-import { colors } from "@/constants/theme";
+import { colors, lightColors, darkColors, resolveEffectiveTheme } from "@/constants/theme";
 
 import {
   getSecurityPrefs,
@@ -322,18 +322,26 @@ export default function RootLayout() {
     };
   }, [pathname, sessionChecked, signedIn]);
 
+  const themeMode = useFinanceStore((s) => s.themeMode);
+  const effectiveTheme = resolveEffectiveTheme(themeMode);
+  const isLight = effectiveTheme === "light";
+  const outerBg = isLight ? "#E2E8F0" : "#05070B";
+  const innerBg = isLight ? lightColors.background : darkColors.background;
+  const innerBorder = isLight ? "rgba(15, 23, 42, 0.12)" : "rgba(255, 255, 255, 0.08)";
+
   if (checking || !sessionChecked || !fontsLoaded) {
     return null;
   }
 
   return (
-    <SafeAreaProvider>
-      <View style={layoutStyles.rootOuter}>
-        <View style={layoutStyles.rootInner}>
+    <SafeAreaProvider key={effectiveTheme}>
+      <View style={[layoutStyles.rootOuter, { backgroundColor: outerBg }]}>
+        <View style={[layoutStyles.rootInner, { backgroundColor: innerBg, borderColor: innerBorder }]}>
           <Stack
             screenOptions={{
               headerShown: false,
               animation: "fade",
+              contentStyle: { backgroundColor: innerBg },
             }}
           />
         </View>

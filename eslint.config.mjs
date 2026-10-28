@@ -6,7 +6,9 @@ export default [
       "node_modules/**",
       ".expo/**",
       "dist/**",
-      "build/**"
+      "dist-web/**",
+      "build/**",
+      "android/**"
     ]
   },
 

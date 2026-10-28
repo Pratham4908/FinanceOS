@@ -23,7 +23,8 @@ import {
   deleteRecurring as deleteCloudRecurring,
   pullAll,
   rememberCloudAccountId,
-  resolveCloudAccountId
+  resolveCloudAccountId,
+  purgeCloudUserData
 } from "./cloud";
 import {createId} from "./id";
 import {Snapshot} from "./networth";
@@ -34,7 +35,7 @@ import {createDailySnapshot,executeDueRecurring} from "./automation";
 import {csvToTransactions,validateBackup} from "./io";
 import {reconcileAccounts,reconcileTransactions} from "./reconcile";
 import {normalizeTransaction} from "./normalize";
-import {applyTheme, ThemeMode} from "@/constants/theme";
+import {applyTheme, ThemeMode, THEME_STORAGE_KEY, getInitialTheme} from "@/constants/theme";
 
 export type Budget={id:string;category:string;monthlyLimit:number;rollover:boolean};
 export type RecurringRule={id:string;name:string;accountId:string;amount:number;type:"income"|"expense";category:string;merchant?:string;frequency:"weekly"|"monthly"|"yearly";nextRun:string;active:boolean};
@@ -146,12 +147,13 @@ export const useFinanceStore=create<State>((set,get)=>({
 accounts:defaultInitialAccounts,transactions:defaultInitialTransactions,assets:defaultInitialAssets,liabilities:defaultInitialLiabilities,
 goals:defaultInitialGoals,budgets:defaultInitialBudgets,
 snapshots:[],holdings:[],recurring:[],investmentTransactions:[],documents:[],alerts:[],hydrated:false,
-themeMode:"dark",hasCompletedOnboarding:false,isPremium:true,subscriptionTier:"pro",subscriptionExpiry:"2027-12-31T23:59:59.000Z",lastAutoSyncTime:null,isAutoSyncing:false,
+themeMode:getInitialTheme(),hasCompletedOnboarding:false,isPremium:true,subscriptionTier:"pro",subscriptionExpiry:"2027-12-31T23:59:59.000Z",lastAutoSyncTime:null,isAutoSyncing:false,
 
 hydrate:async(userId?:string)=>{
  if(userId!==undefined){activeUserId=userId;}
  const storageKey=getStorageKey(activeUserId);
  const r=await AsyncStorage.getItem(storageKey);
+ const savedThemeKey=await AsyncStorage.getItem(THEME_STORAGE_KEY);
 
  if(r){
   const d=JSON.parse(r);
@@ -194,7 +196,7 @@ hydrate:async(userId?:string)=>{
   const goals = (d.goals || []).filter((g: any) => isTestEnv || g.id !== "g1");
   const budgets = (d.budgets || []).filter((b: any) => isTestEnv || (b.id !== "b1" && b.id !== "b2"));
 
-  const themeMode: ThemeMode = (d.themeMode as ThemeMode) || "dark";
+  const themeMode: ThemeMode = (savedThemeKey as ThemeMode) || (d.themeMode as ThemeMode) || getInitialTheme();
   applyTheme(themeMode);
 
   set({
@@ -231,15 +233,23 @@ hydrate:async(userId?:string)=>{
     liabilities,
     holdings,
     goals,
-    budgets
+    budgets,
+    themeMode
    })
   );
 
  }else{
+  const themeMode: ThemeMode = (savedThemeKey as ThemeMode) || getInitialTheme();
+  applyTheme(themeMode);
   set({
-   accounts:defaultInitialAccounts,transactions:defaultInitialTransactions,assets:defaultInitialAssets,liabilities:defaultInitialLiabilities,
-   goals:defaultInitialGoals,budgets:defaultInitialBudgets,snapshots:[],holdings:[],recurring:[],investmentTransactions:[],
-   documents:[],alerts:[],hydrated:true
+   accounts:isTestEnv ? defaultInitialAccounts : [],
+   transactions:isTestEnv ? defaultInitialTransactions : [],
+   assets:isTestEnv ? defaultInitialAssets : [],
+   liabilities:isTestEnv ? defaultInitialLiabilities : [],
+   goals:isTestEnv ? defaultInitialGoals : [],
+   budgets:isTestEnv ? defaultInitialBudgets : [],
+   snapshots:[],holdings:[],recurring:[],investmentTransactions:[],
+   documents:[],alerts:[],hydrated:true,themeMode
   });
  }
 },
@@ -2214,6 +2224,12 @@ payLiability:(liabilityId,accountId,amount)=>{
 setThemeMode:async(mode)=>{
  applyTheme(mode);
  set({themeMode:mode});
+ try{
+  await AsyncStorage.setItem(THEME_STORAGE_KEY,mode);
+  if(typeof window!=="undefined"&&typeof localStorage!=="undefined"){
+   localStorage.setItem(THEME_STORAGE_KEY,mode);
+  }
+ }catch{}
  await persist(get());
 },
 completeOnboarding:async()=>{
@@ -2257,21 +2273,69 @@ clearUserData:()=>{
  });
 },
 resetToCleanProductionLedger:async()=>{
+ const currentTheme=get().themeMode;
+ const currentPremium=get().isPremium;
+ const currentTier=get().subscriptionTier;
+ const currentExpiry=get().subscriptionExpiry;
+
  const cleanState={
   accounts:[],transactions:[],assets:[],liabilities:[],goals:[],
   budgets:[],snapshots:[],holdings:[],recurring:[],investmentTransactions:[],
-  documents:[],alerts:[]
+  documents:[],alerts:[],
+  themeMode:currentTheme,
+  isPremium:currentPremium,
+  subscriptionTier:currentTier,
+  subscriptionExpiry:currentExpiry,
+  hasCompletedOnboarding:true,
+  lastAutoSyncTime:null,
+  isAutoSyncing:false,
+  hydrated:true
  };
  set(cleanState);
- await persist(get());
- await AsyncStorage.removeItem(getStorageKey(activeUserId));
- await AsyncStorage.removeItem("finance-os-pan:active");
+
+ const storageKey=getStorageKey(activeUserId);
+ const cleanJson=JSON.stringify(cleanState);
+ await AsyncStorage.setItem(storageKey,cleanJson);
+ await AsyncStorage.setItem("finance-os-data",cleanJson);
+
+ try{
+  await AsyncStorage.removeItem("finance-os-sync-queue-v1");
+  await AsyncStorage.removeItem("finance-os-idempotency-v1");
+  await AsyncStorage.removeItem("finance-os-pan:active");
+  if(activeUserId){
+   await AsyncStorage.removeItem(`finance-os-pan:${activeUserId}`);
+   await AsyncStorage.removeItem(`finance-os-connections-v1:${activeUserId}`);
+   await AsyncStorage.removeItem(`finance-os-cloud-entity-ids:${activeUserId}`);
+  }
+  if(typeof window!=="undefined"&&typeof localStorage!=="undefined"){
+   try{
+    localStorage.setItem(storageKey,cleanJson);
+    localStorage.setItem("finance-os-data",cleanJson);
+    localStorage.removeItem("finance-os-pan:active");
+    if(activeUserId){
+     localStorage.removeItem(`finance-os-pan:${activeUserId}`);
+     localStorage.removeItem(`finance-os-connections-v1:${activeUserId}`);
+     localStorage.removeItem(`finance-os-cloud-entity-ids:${activeUserId}`);
+    }
+   }catch{}
+  }
+ }catch(e){
+  console.warn("Auxiliary storage cleanup warning during reset",e);
+ }
+
+ try{
+  await purgeCloudUserData(activeUserId||undefined);
+ }catch(err){
+  console.warn("Cloud ledger purge warning",err);
+ }
 },
 loadDemoSandboxData:async()=>{
+ const currentTheme=get().themeMode;
  const demoState={
   accounts:demoAccounts,transactions:demoTransactions,assets:demoAssets,liabilities:demoLiabilities,
   goals:[{id:"g1",name:"Emergency Fund",target:200000,current:85000}],
-  budgets:[{id:"b1",category:"Food",monthlyLimit:8000,rollover:false},{id:"b2",category:"Shopping",monthlyLimit:10000,rollover:false}]
+  budgets:[{id:"b1",category:"Food",monthlyLimit:8000,rollover:false},{id:"b2",category:"Shopping",monthlyLimit:10000,rollover:false}],
+  themeMode:currentTheme
  };
  set(demoState);
  await persist(get());

@@ -84,6 +84,36 @@ export default function Settings() {
   };
 
   const handleResetToClean = () => {
+    const doReset = async () => {
+      try {
+        await unlinkPAN();
+        await resetToCleanProductionLedger();
+        if (Platform.OS === "web") {
+          window.alert(
+            "Ledger Reset Complete: All test/demo data has been permanently cleared. Your ledger is 100% clean."
+          );
+        } else {
+          Alert.alert(
+            "Ledger Reset Complete",
+            "All test data has been cleared. The app is in 100% clean production mode with 0 fake accounts or transactions."
+          );
+        }
+      } catch (err: any) {
+        console.error("Clean ledger reset error", err);
+        Alert.alert("Reset Error", err?.message || "Failed to purge ledger.");
+      }
+    };
+
+    if (Platform.OS === "web" && typeof window !== "undefined") {
+      const confirmed = window.confirm(
+        "Reset to Pure Clean Ledger?\n\nThis will permanently purge all test/demo accounts, transactions, and sample assets from your device and cloud storage.\n\nYour ledger will be 100% clean and ready for real data. Continue?"
+      );
+      if (confirmed) {
+        void doReset();
+      }
+      return;
+    }
+
     Alert.alert(
       "Reset to Pure Clean Ledger",
       "This will permanently purge all test/demo accounts, transactions, and sample assets from your device.\n\nYour ledger will be 100% clean and ready for your real bank and PAN data.",
@@ -92,20 +122,32 @@ export default function Settings() {
         {
           text: "Purge & Reset",
           style: "destructive",
-          onPress: async () => {
-            await unlinkPAN();
-            await resetToCleanProductionLedger();
-            Alert.alert(
-              "Ledger Reset Complete",
-              "All test data has been cleared. The app is in 100% clean production mode with 0 fake accounts or transactions."
-            );
-          },
+          onPress: () => void doReset(),
         },
       ]
     );
   };
 
   const handleLoadDemo = () => {
+    const doLoad = async () => {
+      await loadDemoSandboxData();
+      if (Platform.OS === "web" && typeof window !== "undefined") {
+        window.alert("Preview Loaded: Sample sandbox data loaded for UI testing.");
+      } else {
+        Alert.alert("Preview Loaded", "Sample sandbox data loaded for UI testing.");
+      }
+    };
+
+    if (Platform.OS === "web" && typeof window !== "undefined") {
+      const confirmed = window.confirm(
+        "Load Preview Sandbox Data?\n\nThis will load sample demo accounts to preview features. You can wipe them anytime with 'Reset to Pure Clean Ledger'."
+      );
+      if (confirmed) {
+        void doLoad();
+      }
+      return;
+    }
+
     Alert.alert(
       "Load Preview Sandbox Data",
       "This will load sample demo accounts to preview features. You can wipe them anytime with 'Reset to Pure Clean Ledger'.",
@@ -113,10 +155,7 @@ export default function Settings() {
         { text: "Cancel", style: "cancel" },
         {
           text: "Load Preview",
-          onPress: async () => {
-            await loadDemoSandboxData();
-            Alert.alert("Preview Loaded", "Sample sandbox data loaded for UI testing.");
-          },
+          onPress: () => void doLoad(),
         },
       ]
     );

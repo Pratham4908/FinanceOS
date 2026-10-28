@@ -93,7 +93,21 @@ export async function saveLinkedPANData(data: PANVerificationData, userId?: stri
 }
 
 export async function unlinkPAN(userId?: string | null): Promise<void> {
-  await AsyncStorage.removeItem(getPanStorageKey(userId));
+  const activeKey = getPanStorageKey(userId);
+  await AsyncStorage.removeItem(activeKey);
+  await AsyncStorage.removeItem("finance-os-pan:active");
+  if (userId) {
+    await AsyncStorage.removeItem(`finance-os-pan:${userId}`);
+  }
+  if (typeof window !== "undefined" && typeof localStorage !== "undefined") {
+    try {
+      localStorage.removeItem(activeKey);
+      localStorage.removeItem("finance-os-pan:active");
+      if (userId) {
+        localStorage.removeItem(`finance-os-pan:${userId}`);
+      }
+    } catch {}
+  }
 }
 
 /**
