@@ -10,6 +10,7 @@ node_modules/
 
 # Build outputs
 dist/
+dist-web/
 build/
 
 # Native build outputs
@@ -38,3 +39,8 @@ tools/
 .vscode/
 *.backup*
 *.bak
+*.exe
+*.obj
+*.pdb
+*.ilk
+*.C

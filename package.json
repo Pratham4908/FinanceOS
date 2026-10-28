@@ -100,7 +100,8 @@
         "expo-router",
         "expo-sharing",
         "expo-task-manager",
-        "jest-expo"
+        "jest-expo",
+        "react-native-web"
       ]
     },
     "doctor": {
