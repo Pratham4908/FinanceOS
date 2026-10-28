@@ -179,9 +179,9 @@ export default function More() {
               <Ionicons name={item.icon as any} size={20} color={colors.primary} />
             </View>
 
-            <View style={{ flex: 1, marginLeft: 12 }}>
+            <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
               <View style={s.titleRow}>
-                <Text style={s.itemName}>{item.title}</Text>
+                <Text style={s.itemName} numberOfLines={1}>{item.title}</Text>
                 {item.badge && (
                   <View style={[s.badgeBox, { borderColor: item.badgeColor || colors.primary }]}>
                     <Text style={[s.badgeText, { color: item.badgeColor || colors.primary }]}>
@@ -209,7 +209,7 @@ export default function More() {
         s.content,
         {
           paddingTop: Math.max(insets.top, Platform.OS === "web" ? 24 : 16) + 10,
-          paddingBottom: Math.max(insets.bottom, 20) + 60,
+          paddingBottom: Math.max(insets.bottom, 20) + 80,
         },
       ]}
     >
@@ -233,16 +233,16 @@ export default function More() {
           <View style={s.proIconCircle}>
             <Ionicons name="sparkles" size={20} color="#FBBF24" />
           </View>
-          <View style={{ flex: 1, marginLeft: 12 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              <Text style={s.proBannerTitle}>FinanceOS {isPremium ? "Pro Edition" : "Standard"}</Text>
+          <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+              <Text style={s.proBannerTitle} numberOfLines={1}>FinanceOS {isPremium ? "Pro Edition" : "Standard"}</Text>
               <View style={s.proPill}>
                 <Text style={s.proPillText}>
                   {subscriptionTier === "elite" ? "ELITE" : isPremium ? "PRO" : "UPGRADE"}
                 </Text>
               </View>
             </View>
-            <Text style={s.proBannerSub}>
+            <Text style={s.proBannerSub} numberOfLines={1}>
               Bank Auto-Sync • Real-Time PAN Vault • All Themes
             </Text>
           </View>

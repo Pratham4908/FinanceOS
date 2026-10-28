@@ -200,20 +200,20 @@ export default function Assets(){
           s.content,
           {
             paddingTop: Math.max(insets.top, Platform.OS === "web" ? 24 : 16) + 12,
-            paddingBottom: Math.max(insets.bottom, 20) + 70,
+            paddingBottom: Math.max(insets.bottom, 20) + 80,
           },
         ]}
       >
 
         <View style={s.head}>
 
-          <View style={{flex:1}}>
+          <View style={{flex:1, marginRight: 8}}>
 
-            <Text style={s.title}>
+            <Text style={s.title} numberOfLines={1}>
               Assets
             </Text>
 
-            <Text style={s.subtitle}>
+            <Text style={s.subtitle} numberOfLines={1}>
               Everything you own and track.
             </Text>
 
@@ -225,8 +225,8 @@ export default function Assets(){
           >
             <Ionicons
               name="add"
-              size={24}
-              color="#fff"
+              size={22}
+              color="#000"
             />
           </Pressable>
 
@@ -311,13 +311,13 @@ export default function Assets(){
 
               </View>
 
-              <View style={{flex:1}}>
+              <View style={{flex:1, marginRight: 8}}>
 
-                <Text style={s.name}>
+                <Text style={s.name} numberOfLines={1}>
                   {asset.name}
                 </Text>
 
-                <Text style={s.meta}>
+                <Text style={s.meta} numberOfLines={1}>
                   {asset.type.replace(
                     "_",
                     " "
@@ -334,6 +334,7 @@ export default function Assets(){
                           : colors.red
                     }
                   ]}
+                  numberOfLines={1}
                 >
                   {gain>=0
                     ? "+"
@@ -345,13 +346,13 @@ export default function Assets(){
 
               <View style={s.amountBox}>
 
-                <Text style={s.amount}>
+                <Text style={s.amount} numberOfLines={1}>
                   {formatINR(
                     asset.currentValue
                   )}
                 </Text>
 
-                <Text style={s.purchase}>
+                <Text style={s.purchase} numberOfLines={1}>
                   Bought{" "}
                   {formatINR(
                     asset.purchaseValue
@@ -404,17 +405,6 @@ export default function Assets(){
         )}
 
       </ScrollView>
-
-      <Pressable
-        style={s.fab}
-        onPress={openCreate}
-      >
-        <Ionicons
-          name="add"
-          size={30}
-          color="#fff"
-        />
-      </Pressable>
 
       {show&&(
 
@@ -621,32 +611,34 @@ const s=StyleSheet.create({
   },
 
   add:{
-    width:46,
-    height:46,
-    borderRadius:16,
+    width:40,
+    height:40,
+    borderRadius:12,
     backgroundColor:colors.primary,
     alignItems:"center",
     justifyContent:"center"
   },
 
   hero:{
-    backgroundColor:colors.deepBlue,
+    backgroundColor:colors.card,
     borderRadius:22,
     padding:22,
-    marginBottom:14
+    marginBottom:14,
+    borderWidth:1,
+    borderColor:colors.border
   },
 
   label:{
     fontSize:10,
     fontWeight:"800",
     letterSpacing:1,
-    color:"#DCE9FF"
+    color:colors.secondary
   },
 
   value:{
     fontSize:30,
     fontWeight:"900",
-    color:"#fff",
+    color:colors.text,
     marginTop:6
   },
 
@@ -659,7 +651,7 @@ const s=StyleSheet.create({
 
   heroMeta:{
     fontSize:11,
-    color:"#DCE9FF"
+    color:colors.secondary
   },
 
   gain:{
@@ -673,7 +665,9 @@ const s=StyleSheet.create({
     padding:15,
     flexDirection:"row",
     alignItems:"center",
-    marginBottom:8
+    marginBottom:8,
+    borderWidth:1,
+    borderColor:colors.border
   },
 
   icon:{
@@ -706,18 +700,22 @@ const s=StyleSheet.create({
 
   amountBox:{
     alignItems:"flex-end",
-    marginRight:8
+    marginRight:8,
+    flexShrink:0
   },
 
   amount:{
     fontWeight:"800",
-    color:colors.text
+    color:colors.text,
+    textAlign:"right",
+    flexShrink:0
   },
 
   purchase:{
     fontSize:10,
     color:colors.secondary,
-    marginTop:3
+    marginTop:3,
+    textAlign:"right"
   },
 
   empty:{

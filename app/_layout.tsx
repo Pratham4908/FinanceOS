@@ -362,7 +362,7 @@ const layoutStyles = StyleSheet.create({
   rootInner: {
     flex: 1,
     width: "100%",
-    maxWidth: Platform.OS === "web" ? 540 : "100%",
+    maxWidth: Platform.OS === "web" ? 640 : "100%",
     backgroundColor: colors.background,
     overflow: "hidden",
     ...(Platform.OS === "web"

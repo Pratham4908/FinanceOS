@@ -231,9 +231,9 @@ export default function Transactions() {
         ]}
       >
         <View style={s.headerTop}>
-          <View>
-            <Text style={s.pageTitle}>Activity Ledger</Text>
-            <Text style={s.pageSub}>Realtime multi-account transactions</Text>
+          <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
+            <Text style={s.pageTitle} numberOfLines={1}>Activity Ledger</Text>
+            <Text style={s.pageSub} numberOfLines={1}>Realtime multi-account transactions</Text>
           </View>
 
           <View style={s.topActions}>
@@ -317,7 +317,10 @@ export default function Transactions() {
 
       {/* Transaction List */}
       <ScrollView
-        contentContainerStyle={s.listContent}
+        contentContainerStyle={[
+          s.listContent,
+          { paddingBottom: Math.max(insets.bottom, 20) + 80 },
+        ]}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -370,7 +373,7 @@ export default function Transactions() {
                     />
                   </View>
 
-                  <View style={{ flex: 1, marginLeft: 12 }}>
+                  <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
                     <Text style={s.txMerchant} numberOfLines={1}>
                       {t.merchant || t.category || "Transaction"}
                     </Text>
@@ -385,6 +388,7 @@ export default function Transactions() {
                       s.txAmount,
                       { color: isIncome ? colors.green : colors.text },
                     ]}
+                    numberOfLines={1}
                   >
                     {isIncome ? "+" : "-"}
                     {formatINR(t.amount)}
@@ -764,8 +768,8 @@ const s = StyleSheet.create({
     gap: 8,
   },
   iconActionBtn: {
-    width: 38,
-    height: 38,
+    width: 40,
+    height: 40,
     borderRadius: 12,
     backgroundColor: colors.card,
     borderWidth: 1,
@@ -774,8 +778,8 @@ const s = StyleSheet.create({
     justifyContent: "center",
   },
   primaryAddBtn: {
-    width: 38,
-    height: 38,
+    width: 40,
+    height: 40,
     borderRadius: 12,
     backgroundColor: colors.primary,
     alignItems: "center",
@@ -905,6 +909,8 @@ const s = StyleSheet.create({
   txAmount: {
     fontSize: 15,
     fontWeight: "900",
+    textAlign: "right",
+    flexShrink: 0,
   },
   emptyBox: {
     alignItems: "center",

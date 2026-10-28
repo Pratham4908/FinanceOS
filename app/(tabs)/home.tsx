@@ -276,7 +276,7 @@ export default function Home() {
           s.content,
           {
             paddingTop: Math.max(insets.top, Platform.OS === "web" ? 24 : 16) + 10,
-            paddingBottom: Math.max(insets.bottom, 20) + 40,
+            paddingBottom: Math.max(insets.bottom, 20) + 80,
           },
         ]}
         refreshControl={
@@ -292,17 +292,17 @@ export default function Home() {
         <View style={s.topBar}>
           <View style={s.brandRow}>
             <BrandLogo size="sm" />
-            <View style={{ marginLeft: 10 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <Text style={s.brandTitle}>FinanceOS</Text>
+            <View style={{ marginLeft: 10, flexShrink: 1 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                <Text style={s.brandTitle} numberOfLines={1}>FinanceOS</Text>
                 {linkedPan?.isVerified && (
                   <View style={s.panBadgeHeader}>
                     <Ionicons name="checkmark-circle" size={10} color={colors.green} />
-                    <Text style={s.panBadgeHeaderText}>PAN LINKED</Text>
+                    <Text style={s.panBadgeHeaderText}>PAN</Text>
                   </View>
                 )}
               </View>
-              <Text style={s.brandSub}>INTELLIGENT WEALTH LEDGER</Text>
+              <Text style={s.brandSub} numberOfLines={1}>INTELLIGENT WEALTH LEDGER</Text>
             </View>
           </View>
 
@@ -315,7 +315,7 @@ export default function Home() {
             >
               <Ionicons name="sparkles" size={11} color="#FBBF24" />
               <Text style={s.proBadgeHeaderText}>
-                {subscriptionTier === "elite" ? "ELITE" : isPremium ? "PRO" : "GO PRO"}
+                {subscriptionTier === "elite" ? "ELITE" : isPremium ? "PRO" : "PRO"}
               </Text>
             </Pressable>
 
@@ -339,20 +339,20 @@ export default function Home() {
               {isAutoSyncing ? (
                 <ActivityIndicator
                   size="small"
-                  color={colors.primary}
+                  color={colors.green}
                   style={{ marginRight: 4, transform: [{ scale: 0.6 }] }}
                 />
               ) : (
                 <View style={s.liveDot} />
               )}
-              <Text style={s.liveSyncText}>{isAutoSyncing ? "SYNCING..." : "LIVE SYNC"}</Text>
+              <Text style={s.liveSyncText}>{isAutoSyncing ? "SYNC..." : "SYNC"}</Text>
             </Pressable>
 
             <Pressable
               style={s.notifBtn}
               onPress={() => router.push("/alerts" as any)}
             >
-              <Ionicons name="notifications-outline" size={19} color={colors.text} />
+              <Ionicons name="notifications-outline" size={18} color={colors.text} />
               {alerts.filter((a) => !a.read).length > 0 && <View style={s.notifBadge} />}
             </Pressable>
           </View>
@@ -376,11 +376,15 @@ export default function Home() {
           <View style={s.heroBreakdownRow}>
             <View style={s.heroTagAssets}>
               <Ionicons name="arrow-up-circle" size={14} color={colors.green} />
-              <Text style={s.heroTagAssetsText}>Assets {formatINR(metrics.assetsTotal)}</Text>
+              <Text style={s.heroTagAssetsText} numberOfLines={1}>
+                Assets {formatINR(metrics.assetsTotal)}
+              </Text>
             </View>
             <View style={s.heroTagDebt}>
               <Ionicons name="arrow-down-circle" size={14} color={colors.rose} />
-              <Text style={s.heroTagDebtText}>Liabilities {formatINR(metrics.liabilitiesTotal)}</Text>
+              <Text style={s.heroTagDebtText} numberOfLines={1}>
+                Liabilities {formatINR(metrics.liabilitiesTotal)}
+              </Text>
             </View>
           </View>
 
@@ -510,11 +514,11 @@ export default function Home() {
             <View style={[s.assetIconBox, { backgroundColor: "rgba(56, 189, 248, 0.12)" }]}>
               <Ionicons name="wallet-outline" size={20} color={colors.primary} />
             </View>
-            <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text style={s.assetName}>Liquid Accounts</Text>
-              <Text style={s.assetSub}>{accounts.filter((a) => a.type !== "credit_card").length} linked bank accounts</Text>
+            <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
+              <Text style={s.assetName} numberOfLines={1}>Liquid Accounts</Text>
+              <Text style={s.assetSub} numberOfLines={1}>{accounts.filter((a) => a.type !== "credit_card").length} linked bank accounts</Text>
             </View>
-            <Text style={s.assetValue}>{formatINR(metrics.cash)}</Text>
+            <Text style={s.assetValue} numberOfLines={1}>{formatINR(metrics.cash)}</Text>
             <Ionicons name="chevron-forward" size={15} color={colors.secondary} style={{ marginLeft: 6 }} />
           </Pressable>
 
@@ -528,11 +532,11 @@ export default function Home() {
             <View style={[s.assetIconBox, { backgroundColor: "rgba(16, 185, 129, 0.12)" }]}>
               <Ionicons name="trending-up-outline" size={20} color={colors.green} />
             </View>
-            <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text style={s.assetName}>Demat & Mutual Funds</Text>
-              <Text style={s.assetSub}>{holdings.length} stocks & direct folios</Text>
+            <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
+              <Text style={s.assetName} numberOfLines={1}>Demat & Mutual Funds</Text>
+              <Text style={s.assetSub} numberOfLines={1}>{holdings.length} stocks & direct folios</Text>
             </View>
-            <Text style={s.assetValue}>{formatINR(metrics.investmentValue)}</Text>
+            <Text style={s.assetValue} numberOfLines={1}>{formatINR(metrics.investmentValue)}</Text>
             <Ionicons name="chevron-forward" size={15} color={colors.secondary} style={{ marginLeft: 6 }} />
           </Pressable>
 
@@ -546,11 +550,11 @@ export default function Home() {
             <View style={[s.assetIconBox, { backgroundColor: "rgba(245, 158, 11, 0.12)" }]}>
               <Ionicons name="lock-closed-outline" size={20} color={colors.gold} />
             </View>
-            <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text style={s.assetName}>Fixed Deposits (FDs)</Text>
-              <Text style={s.assetSub}>Term deposit guarantees</Text>
+            <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
+              <Text style={s.assetName} numberOfLines={1}>Fixed Deposits (FDs)</Text>
+              <Text style={s.assetSub} numberOfLines={1}>Term deposit guarantees</Text>
             </View>
-            <Text style={s.assetValue}>{formatINR(metrics.fdValue)}</Text>
+            <Text style={s.assetValue} numberOfLines={1}>{formatINR(metrics.fdValue)}</Text>
             <Ionicons name="chevron-forward" size={15} color={colors.secondary} style={{ marginLeft: 6 }} />
           </Pressable>
 
@@ -564,11 +568,11 @@ export default function Home() {
             <View style={[s.assetIconBox, { backgroundColor: "rgba(244, 63, 94, 0.12)" }]}>
               <Ionicons name="card-outline" size={20} color={colors.rose} />
             </View>
-            <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text style={s.assetName}>Credit & Loans</Text>
-              <Text style={s.assetSub}>Outstanding balance & EMIs</Text>
+            <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
+              <Text style={s.assetName} numberOfLines={1}>Credit & Loans</Text>
+              <Text style={s.assetSub} numberOfLines={1}>Outstanding balance & EMIs</Text>
             </View>
-            <Text style={[s.assetValue, { color: colors.rose }]}>-{formatINR(metrics.liabilitiesTotal)}</Text>
+            <Text style={[s.assetValue, { color: colors.rose }]} numberOfLines={1}>-{formatINR(metrics.liabilitiesTotal)}</Text>
             <Ionicons name="chevron-forward" size={15} color={colors.secondary} style={{ marginLeft: 6 }} />
           </Pressable>
         </View>
@@ -993,10 +997,13 @@ const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     marginBottom: 20,
+    gap: 8,
   },
   brandRow: {
     flexDirection: "row",
     alignItems: "center",
+    flex: 1,
+    minWidth: 0,
   },
   brandTitle: {
     fontSize: 18,
@@ -1014,16 +1021,17 @@ const s = StyleSheet.create({
   topRightActions: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 6,
+    flexShrink: 0,
   },
   proBadgeHeader: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
     backgroundColor: "rgba(245, 158, 11, 0.15)",
-    paddingHorizontal: 8,
+    paddingHorizontal: 7,
     paddingVertical: 5,
-    borderRadius: 14,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: "rgba(245, 158, 11, 0.35)",
   },
@@ -1037,9 +1045,9 @@ const s = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "rgba(16, 185, 129, 0.12)",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 20,
+    paddingHorizontal: 7,
+    paddingVertical: 5,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: "rgba(16, 185, 129, 0.25)",
   },
@@ -1048,7 +1056,7 @@ const s = StyleSheet.create({
     height: 6,
     borderRadius: 3,
     backgroundColor: colors.green,
-    marginRight: 5,
+    marginRight: 4,
   },
   liveSyncText: {
     fontSize: 9,
@@ -1057,8 +1065,8 @@ const s = StyleSheet.create({
     letterSpacing: 0.5,
   },
   notifBtn: {
-    width: 38,
-    height: 38,
+    width: 36,
+    height: 36,
     borderRadius: 12,
     backgroundColor: colors.card,
     alignItems: "center",
@@ -1073,8 +1081,8 @@ const s = StyleSheet.create({
     borderRadius: 4,
     backgroundColor: colors.rose,
     position: "absolute",
-    top: 8,
-    right: 8,
+    top: 7,
+    right: 7,
   },
 
   // Obsidian Net Worth Hero Card
@@ -1139,20 +1147,20 @@ const s = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    flexWrap: "wrap",
     marginBottom: 18,
   },
   heroTagAssets: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
     backgroundColor: "rgba(16, 185, 129, 0.08)",
     paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 10,
+    paddingVertical: 7,
+    borderRadius: 12,
     gap: 5,
     borderWidth: 1,
     borderColor: "rgba(16, 185, 129, 0.2)",
-    flexShrink: 1,
   },
   heroTagAssetsText: {
     fontSize: 11,
@@ -1160,16 +1168,17 @@ const s = StyleSheet.create({
     color: colors.green,
   },
   heroTagDebt: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
     backgroundColor: "rgba(244, 63, 94, 0.08)",
     paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 10,
+    paddingVertical: 7,
+    borderRadius: 12,
     gap: 5,
     borderWidth: 1,
     borderColor: "rgba(244, 63, 94, 0.2)",
-    flexShrink: 1,
   },
   heroTagDebtText: {
     fontSize: 11,
@@ -1249,6 +1258,8 @@ const s = StyleSheet.create({
     padding: 14,
     borderWidth: 1,
     borderColor: colors.border,
+    minHeight: 146,
+    justifyContent: "space-between",
   },
   cardPressed: {
     opacity: 0.8,
@@ -1266,24 +1277,27 @@ const s = StyleSheet.create({
     fontSize: 13,
     fontWeight: "900",
     color: colors.text,
+    minHeight: 34,
   },
   fintechCardDesc: {
     fontSize: 10,
     fontWeight: "600",
     color: colors.secondary,
     marginTop: 2,
-    marginBottom: 10,
+    marginBottom: 8,
+    minHeight: 26,
   },
   fintechActionPill: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingVertical: 5,
     borderRadius: 8,
     backgroundColor: "rgba(255, 255, 255, 0.04)",
     borderWidth: 1,
     borderColor: "rgba(56, 189, 248, 0.25)",
+    marginTop: "auto",
   },
   fintechActionText: {
     fontSize: 10,
@@ -1304,6 +1318,7 @@ const s = StyleSheet.create({
   assetRow: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
   },
   assetIconBox: {
     width: 40,
@@ -1326,6 +1341,8 @@ const s = StyleSheet.create({
     fontSize: 14,
     fontWeight: "900",
     color: colors.text,
+    textAlign: "right",
+    flexShrink: 0,
   },
 
   // Activity Stack
@@ -1340,7 +1357,8 @@ const s = StyleSheet.create({
   txItem: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 4,
+    justifyContent: "space-between",
+    paddingVertical: 6,
   },
   txIconBox: {
     width: 40,
@@ -1377,6 +1395,8 @@ const s = StyleSheet.create({
   txAmount: {
     fontSize: 14,
     fontWeight: "900",
+    textAlign: "right",
+    flexShrink: 0,
   },
   emptyBox: {
     alignItems: "center",

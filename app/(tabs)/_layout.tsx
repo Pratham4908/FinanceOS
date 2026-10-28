@@ -29,6 +29,10 @@ export default function TabsLayout() {
           shadowOpacity: 0.15,
           shadowRadius: 12,
         },
+        tabBarItemStyle: {
+          justifyContent: "center",
+          alignItems: "center",
+        },
         tabBarLabelStyle: {
           fontSize: 10,
           fontWeight: "800",

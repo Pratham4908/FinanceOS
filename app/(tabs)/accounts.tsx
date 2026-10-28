@@ -221,24 +221,7 @@ export default function Accounts(){
 
         {/* HEADER */}
         <View style={s.head}>
-          {router.canGoBack() && (
-            <TouchableOpacity
-              style={s.backBtn}
-              hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
-              onPress={() => {
-                if (router.canGoBack()) {
-                  router.back();
-                } else {
-                  router.replace("/(tabs)/home");
-                }
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Go back"
-            >
-              <Ionicons name="arrow-back" size={20} color={colors.text} />
-            </TouchableOpacity>
-          )}
-          <View style={{flex:1, marginLeft: router.canGoBack() ? 12 : 0}}>
+          <View style={{flex:1}}>
             <Text style={s.title}>Accounts</Text>
             <Text style={s.sub}>
               Every place your money lives.
@@ -465,12 +448,12 @@ export default function Accounts(){
                 />
               </View>
 
-              <View style={{flex:1}}>
-                <Text style={s.name}>
+              <View style={{flex:1, marginRight: 8}}>
+                <Text style={s.name} numberOfLines={1}>
                   {account.name}
                 </Text>
 
-                <Text style={s.meta}>
+                <Text style={s.meta} numberOfLines={1}>
                   {account.institution}
                 </Text>
 
@@ -501,6 +484,7 @@ export default function Accounts(){
                         : colors.text
                   }
                 ]}
+                numberOfLines={1}
               >
                 {formatINR(account.balance)}
               </Text>
@@ -793,13 +777,14 @@ const s=StyleSheet.create({
 
   headerActions:{
     flexDirection:"row",
-    gap:10
+    alignItems:"center",
+    gap:8
   },
 
   iconButton:{
-    width:46,
-    height:46,
-    borderRadius:16,
+    width:40,
+    height:40,
+    borderRadius:12,
     backgroundColor:colors.card,
     borderWidth:1,
     borderColor:colors.border,
@@ -808,21 +793,20 @@ const s=StyleSheet.create({
   },
 
   syncHeaderBtn:{
-    width:46,
-    height:46,
-    borderRadius:16,
+    width:40,
+    height:40,
+    borderRadius:12,
     backgroundColor:colors.card,
     borderWidth:1,
     borderColor:colors.border,
     alignItems:"center",
-    justifyContent:"center",
-    marginRight:8
+    justifyContent:"center"
   },
 
   add:{
-    width:46,
-    height:46,
-    borderRadius:16,
+    width:40,
+    height:40,
+    borderRadius:12,
     backgroundColor:colors.primary,
     alignItems:"center",
     justifyContent:"center"
@@ -1007,7 +991,9 @@ const s=StyleSheet.create({
   amount:{
     fontSize:15,
     fontWeight:"900",
-    marginLeft:10
+    marginLeft:8,
+    textAlign:"right",
+    flexShrink:0
   },
 
   actions:{
