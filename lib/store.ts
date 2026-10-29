@@ -71,6 +71,9 @@ export type State = {
  budgets:Budget[];snapshots:Snapshot[];holdings:Holding[];recurring:RecurringRule[];investmentTransactions:InvestmentTxn[];documents:FinanceDocument[];alerts:AlertItem[];hydrated:boolean;
  fixedDeposits:FixedDeposit[];savingsSweeps:MonthlySavingsSweep[];
  themeMode:ThemeMode;
+ hideBalances:boolean;
+ toggleHideBalances:()=>void;
+ setHideBalances:(hide:boolean)=>void;
  hasCompletedOnboarding:boolean;
  completeOnboarding:()=>Promise<void>;
  resetOnboarding:()=>Promise<void>;
@@ -122,7 +125,7 @@ const getStorageKey=(uid?:string|null)=>{
 const persist=async(s:State)=>AsyncStorage.setItem(getStorageKey(),JSON.stringify({
 accounts:s.accounts,transactions:s.transactions,assets:s.assets,liabilities:s.liabilities,goals:s.goals,
 budgets:s.budgets,snapshots:s.snapshots,holdings:s.holdings,recurring:s.recurring,investmentTransactions:s.investmentTransactions,documents:s.documents,alerts:s.alerts,fixedDeposits:s.fixedDeposits||[],savingsSweeps:s.savingsSweeps||[],
-themeMode:s.themeMode,isPremium:s.isPremium,subscriptionTier:s.subscriptionTier,subscriptionExpiry:s.subscriptionExpiry,lastAutoSyncTime:s.lastAutoSyncTime,hasCompletedOnboarding:s.hasCompletedOnboarding}));
+themeMode:s.themeMode,hideBalances:s.hideBalances,isPremium:s.isPremium,subscriptionTier:s.subscriptionTier,subscriptionExpiry:s.subscriptionExpiry,lastAutoSyncTime:s.lastAutoSyncTime,hasCompletedOnboarding:s.hasCompletedOnboarding}));
 const patch=<T extends {id:string}>(xs:T[],id:string,p:Partial<T>)=>xs.map(x=>x.id===id?{...x,...p}:x);
 
 const saveChangedAccounts=(
@@ -151,7 +154,7 @@ export const useFinanceStore=create<State>((set,get)=>({
 accounts:defaultInitialAccounts,transactions:defaultInitialTransactions,assets:defaultInitialAssets,liabilities:defaultInitialLiabilities,
 goals:defaultInitialGoals,budgets:defaultInitialBudgets,
 snapshots:[],holdings:[],recurring:[],investmentTransactions:[],documents:[],alerts:[],fixedDeposits:[],savingsSweeps:[],hydrated:false,
-themeMode:getInitialTheme(),hasCompletedOnboarding:false,isPremium:true,subscriptionTier:"pro",subscriptionExpiry:"2027-12-31T23:59:59.000Z",lastAutoSyncTime:null,isAutoSyncing:false,
+themeMode:getInitialTheme(),hideBalances:false,hasCompletedOnboarding:false,isPremium:true,subscriptionTier:"pro",subscriptionExpiry:"2027-12-31T23:59:59.000Z",lastAutoSyncTime:null,isAutoSyncing:false,
 
 hydrate:async(userId?:string)=>{
  if(userId!==undefined){activeUserId=userId;}
@@ -202,8 +205,11 @@ hydrate:async(userId?:string)=>{
 
   const themeMode: ThemeMode = (savedThemeKey as ThemeMode) || (d.themeMode as ThemeMode) || getInitialTheme();
   applyTheme(themeMode);
+  const savedHide = await AsyncStorage.getItem("financeos_hide_balances");
+  const hideBalances = savedHide !== null ? savedHide === "true" : (d.hideBalances ?? false);
 
   set({
+   hideBalances,
    ...d,
    accounts,
    transactions,
@@ -259,7 +265,7 @@ hydrate:async(userId?:string)=>{
    fixedDeposits:[],
    savingsSweeps:[],
    snapshots:[],holdings:[],recurring:[],investmentTransactions:[],
-   documents:[],alerts:[],hydrated:true,themeMode
+   documents:[],alerts:[],hydrated:true,themeMode,hideBalances:false
   });
  }
 },
@@ -2378,6 +2384,23 @@ setThemeMode:async(mode)=>{
   }
  }catch{}
  await persist(get());
+},
+
+toggleHideBalances: () => {
+  const next = !get().hideBalances;
+  set({ hideBalances: next });
+  try {
+    void AsyncStorage.setItem("financeos_hide_balances", next ? "true" : "false");
+  } catch {}
+  void persist(get());
+},
+
+setHideBalances: (hide: boolean) => {
+  set({ hideBalances: hide });
+  try {
+    void AsyncStorage.setItem("financeos_hide_balances", hide ? "true" : "false");
+  } catch {}
+  void persist(get());
 },
 completeOnboarding:async()=>{
  set({hasCompletedOnboarding:true});

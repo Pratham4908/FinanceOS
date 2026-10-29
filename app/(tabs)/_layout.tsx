@@ -47,21 +47,8 @@ export default function TabsLayout() {
           title: "Home",
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
-              name={focused ? "flash" : "flash-outline"}
-              size={22}
-              color={color}
-            />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="accounts"
-        options={{
-          title: "Accounts",
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons
-              name={focused ? "wallet" : "wallet-outline"}
-              size={22}
+              name={focused ? "home" : "home-outline"}
+              size={21}
               color={color}
             />
           ),
@@ -74,7 +61,20 @@ export default function TabsLayout() {
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? "receipt" : "receipt-outline"}
-              size={22}
+              size={21}
+              color={color}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="analytics"
+        options={{
+          title: "Insights",
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? "stats-chart" : "stats-chart-outline"}
+              size={21}
               color={color}
             />
           ),
@@ -83,31 +83,31 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="assets"
         options={{
-          title: "Wealth",
+          title: "Invest",
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
-              name={focused ? "pie-chart" : "pie-chart-outline"}
-              size={22}
+              name={focused ? "trending-up" : "trending-up-outline"}
+              size={21}
               color={color}
             />
           ),
         }}
       />
       <Tabs.Screen
-        name="more"
+        name="ai"
         options={{
-          title: "Hub",
+          title: "AI",
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
-              name={focused ? "apps" : "apps-outline"}
-              size={22}
+              name={focused ? "sparkles" : "sparkles-outline"}
+              size={21}
               color={color}
             />
           ),
         }}
       />
-      <Tabs.Screen name="analytics" options={{ href: null }} />
+      <Tabs.Screen name="accounts" options={{ href: null }} />
+      <Tabs.Screen name="more" options={{ href: null }} />
     </Tabs>
   );
 }
-

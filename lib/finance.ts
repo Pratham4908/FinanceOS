@@ -81,6 +81,26 @@ export const formatCompactINR = (value: number) => {
 
 export const compact = formatCompactINR;
 
+export const formatLakhCrore = (value: number, hide = false): string => {
+  if (hide) return "₹ ••••••";
+  return formatCompactINR(value);
+};
+
+export const formatCurrency = (value: number, hide = false): string => {
+  if (hide) return "₹ ••••••";
+  return formatINR(value);
+};
+
+export const formatDateIndian = (date: Date | string): string => {
+  const d = typeof date === "string" ? new Date(date) : date;
+  if (isNaN(d.getTime())) return "N/A";
+  return d.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+};
+
 /**
  * Applies the financial effect of a transaction to account balances.
  *
