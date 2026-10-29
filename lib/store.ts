@@ -1,7 +1,8 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {create} from "zustand";
-import {Account,Asset,Goal,Liability,Transaction} from "./types";
+import {Account,Asset,Goal,Liability,Transaction,FixedDeposit,MonthlySavingsSweep} from "./types";
 import {applyTransactionToAccounts} from "./finance";
+import {spendingByCategory} from "./budget";
 import {
   saveAccount,
   saveTransaction,
@@ -68,6 +69,7 @@ const defaultInitialBudgets: Budget[] = isTestEnv ? [
 export type State = {
  accounts:Account[];transactions:Transaction[];assets:Asset[];liabilities:Liability[];goals:Goal[];
  budgets:Budget[];snapshots:Snapshot[];holdings:Holding[];recurring:RecurringRule[];investmentTransactions:InvestmentTxn[];documents:FinanceDocument[];alerts:AlertItem[];hydrated:boolean;
+ fixedDeposits:FixedDeposit[];savingsSweeps:MonthlySavingsSweep[];
  themeMode:ThemeMode;
  hasCompletedOnboarding:boolean;
  completeOnboarding:()=>Promise<void>;
@@ -95,6 +97,8 @@ export type State = {
  addGoal:(a:Goal)=>void;updateGoal:(id:string,p:Partial<Goal>)=>void;deleteGoal:(id:string)=>void;refreshGoals:()=>Promise<void>;
  addBudget:(b:Budget)=>void;updateBudget:(id:string,p:Partial<Budget>)=>void;deleteBudget:(id:string)=>void;
  addHolding:(h:Holding)=>void;updateHolding:(id:string,p:Partial<Holding>)=>void;deleteHolding:(id:string)=>void;
+ addFixedDeposit:(fd:FixedDeposit)=>void;updateFixedDeposit:(id:string,p:Partial<FixedDeposit>)=>void;deleteFixedDeposit:(id:string)=>void;
+ sweepBudgetToSavings:(monthDate?:Date,targetAccountId?:string)=>Promise<{success:boolean;totalSwept:number;count:number;message:string}>;
  addSnapshot:(s:Snapshot)=>void;
 exportJSON:()=>string;exportCSV:()=>string;
 addDocument:(d:FinanceDocument)=>void;updateDocument:(id:string,p:Partial<FinanceDocument>)=>void;deleteDocument:(id:string)=>void;addRecurring:(r:RecurringRule)=>void;updateRecurring:(id:string,p:Partial<RecurringRule>)=>void;deleteRecurring:(id:string)=>void;addInvestmentTransaction:(t:InvestmentTxn)=>void;updateInvestmentTransaction:(id:string,p:Partial<InvestmentTxn>)=>void;deleteInvestmentTransaction:(id:string)=>void;markAlertRead:(id:string)=>void;refreshAlerts:()=>Promise<void>;runAutomations:()=>Promise<void>;importTransactions:(rows:Partial<Transaction>[])=>number;importBackup:(data:any)=>boolean;
@@ -117,7 +121,7 @@ const getStorageKey=(uid?:string|null)=>{
 
 const persist=async(s:State)=>AsyncStorage.setItem(getStorageKey(),JSON.stringify({
 accounts:s.accounts,transactions:s.transactions,assets:s.assets,liabilities:s.liabilities,goals:s.goals,
-budgets:s.budgets,snapshots:s.snapshots,holdings:s.holdings,recurring:s.recurring,investmentTransactions:s.investmentTransactions,documents:s.documents,alerts:s.alerts,
+budgets:s.budgets,snapshots:s.snapshots,holdings:s.holdings,recurring:s.recurring,investmentTransactions:s.investmentTransactions,documents:s.documents,alerts:s.alerts,fixedDeposits:s.fixedDeposits||[],savingsSweeps:s.savingsSweeps||[],
 themeMode:s.themeMode,isPremium:s.isPremium,subscriptionTier:s.subscriptionTier,subscriptionExpiry:s.subscriptionExpiry,lastAutoSyncTime:s.lastAutoSyncTime,hasCompletedOnboarding:s.hasCompletedOnboarding}));
 const patch=<T extends {id:string}>(xs:T[],id:string,p:Partial<T>)=>xs.map(x=>x.id===id?{...x,...p}:x);
 
@@ -146,7 +150,7 @@ const saveChangedAccounts=(
 export const useFinanceStore=create<State>((set,get)=>({
 accounts:defaultInitialAccounts,transactions:defaultInitialTransactions,assets:defaultInitialAssets,liabilities:defaultInitialLiabilities,
 goals:defaultInitialGoals,budgets:defaultInitialBudgets,
-snapshots:[],holdings:[],recurring:[],investmentTransactions:[],documents:[],alerts:[],hydrated:false,
+snapshots:[],holdings:[],recurring:[],investmentTransactions:[],documents:[],alerts:[],fixedDeposits:[],savingsSweeps:[],hydrated:false,
 themeMode:getInitialTheme(),hasCompletedOnboarding:false,isPremium:true,subscriptionTier:"pro",subscriptionExpiry:"2027-12-31T23:59:59.000Z",lastAutoSyncTime:null,isAutoSyncing:false,
 
 hydrate:async(userId?:string)=>{
@@ -219,6 +223,8 @@ hydrate:async(userId?:string)=>{
    investmentTransactions:d.investmentTransactions||[],
    documents:d.documents||[],
    alerts:d.alerts||[],
+   fixedDeposits:(d.fixedDeposits||[]).filter((fd:any)=>isTestEnv||(typeof fd?.id==="string"&&!fd.id.startsWith("mock_"))),
+   savingsSweeps:d.savingsSweeps||[],
    hasCompletedOnboarding: d.hasCompletedOnboarding !== undefined ? !!d.hasCompletedOnboarding : false,
    hydrated:true
   });
@@ -234,6 +240,8 @@ hydrate:async(userId?:string)=>{
     holdings,
     goals,
     budgets,
+    fixedDeposits: (d.fixedDeposits || []).filter((fd: any) => isTestEnv || (typeof fd?.id === "string" && !fd.id.startsWith("mock_"))),
+    savingsSweeps: d.savingsSweeps || [],
     themeMode
    })
   );
@@ -248,6 +256,8 @@ hydrate:async(userId?:string)=>{
    liabilities:isTestEnv ? defaultInitialLiabilities : [],
    goals:isTestEnv ? defaultInitialGoals : [],
    budgets:isTestEnv ? defaultInitialBudgets : [],
+   fixedDeposits:[],
+   savingsSweeps:[],
    snapshots:[],holdings:[],recurring:[],investmentTransactions:[],
    documents:[],alerts:[],hydrated:true,themeMode
   });
@@ -1772,6 +1782,129 @@ deleteHolding:id=>{
   });
 },
 addSnapshot:s=>{const c=get(),n={...c,snapshots:[...c.snapshots,s]};set(n);void persist(n);},
+addFixedDeposit:fd=>{
+  const c=get();
+  const n={...c,fixedDeposits:[...(c.fixedDeposits||[]),fd]};
+  set(n);
+  void persist(n);
+},
+updateFixedDeposit:(id,p)=>{
+  const c=get();
+  const n={...c,fixedDeposits:patch(c.fixedDeposits||[],id,p)};
+  set(n);
+  void persist(n);
+},
+deleteFixedDeposit:id=>{
+  const c=get();
+  const n={...c,fixedDeposits:(c.fixedDeposits||[]).filter(x=>x.id!==id)};
+  set(n);
+  void persist(n);
+},
+sweepBudgetToSavings:async(monthDate=new Date(),targetAccountId?:string)=>{
+  const c=get();
+  const d=monthDate instanceof Date?monthDate:new Date(monthDate);
+  const monthKey=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`;
+
+  const alreadySwept=(c.savingsSweeps||[]).some(s=>s.month===monthKey);
+  if(alreadySwept){
+    return {
+      success:false,
+      totalSwept:0,
+      count:0,
+      message:`Month-end budget has already been swept to Savings for ${monthKey}.`
+    };
+  }
+
+  const spending=spendingByCategory(c.transactions,d);
+  const breakdown:{category:string;unspentAmount:number}[]=[];
+  let totalSwept=0;
+
+  for(const b of (c.budgets||[])){
+    const spent=spending[b.category]||0;
+    const unspent=Math.max(0,b.monthlyLimit-spent);
+    if(unspent>0){
+      breakdown.push({category:b.category,unspentAmount:unspent});
+      totalSwept+=unspent;
+    }
+  }
+
+  if(totalSwept<=0||breakdown.length===0){
+    return {
+      success:false,
+      totalSwept:0,
+      count:0,
+      message:`No unspent budget remaining for ${monthKey} to sweep.`
+    };
+  }
+
+  let destAccount=c.accounts.find(a=>targetAccountId&&a.id===targetAccountId);
+  let updatedAccounts=[...c.accounts];
+
+  if(!destAccount){
+    destAccount=updatedAccounts.find(a=>a.name.toLowerCase().includes("savings vault")||a.name.toLowerCase()==="savings");
+  }
+  if(!destAccount){
+    destAccount=updatedAccounts.find(a=>a.type==="bank"||a.type==="cash");
+  }
+
+  if(!destAccount){
+    const newVaultAccount:Account={
+      id:createId(),
+      name:"Savings Vault",
+      institution:"FinanceOS Automated Reserve",
+      type:"bank",
+      balance:0,
+      connected:false
+    };
+    updatedAccounts.push(newVaultAccount);
+    destAccount=newVaultAccount;
+  }
+
+  const sweepTx:Transaction={
+    id:createId(),
+    accountId:destAccount.id,
+    amount:totalSwept,
+    type:"income",
+    category:"Savings Sweep",
+    merchant:"Month-End Budget Rollover",
+    note:`Automated month-end sweep of unspent budgets for ${monthKey} (${breakdown.length} categories rolled over)`,
+    date:new Date().toISOString(),
+    source:"manual"
+  };
+
+  const sweepRecord:MonthlySavingsSweep={
+    id:createId(),
+    month:monthKey,
+    sweptAt:new Date().toISOString(),
+    totalSwept,
+    breakdown,
+    destinationAccountId:destAccount.id
+  };
+
+  const nextAccounts=applyTransactionToAccounts(updatedAccounts,sweepTx);
+  const nextTransactions=[sweepTx,...c.transactions];
+  const nextSweeps=[sweepRecord,...(c.savingsSweeps||[])];
+
+  const n={
+    ...c,
+    accounts:nextAccounts,
+    transactions:nextTransactions,
+    savingsSweeps:nextSweeps
+  };
+
+  set(n);
+  await persist(n);
+
+  void saveAccount(nextAccounts.find(a=>a.id===destAccount!.id)||destAccount).catch(()=>{});
+  void saveTransaction(sweepTx).catch(()=>{});
+
+  return {
+    success:true,
+    totalSwept,
+    count:breakdown.length,
+    message:`Successfully swept ₹${totalSwept.toLocaleString("en-IN")} from ${breakdown.length} budget categories into ${destAccount.name}.`
+  };
+},
 exportJSON:()=>JSON.stringify({schemaVersion:2,exportedAt:new Date().toISOString(),accounts:get().accounts,transactions:get().transactions,assets:get().assets,liabilities:get().liabilities,goals:get().goals,budgets:get().budgets,holdings:get().holdings,recurring:get().recurring,snapshots:get().snapshots,investmentTransactions:get().investmentTransactions,documents:get().documents,alerts:get().alerts}),
 exportCSV:()=>{const t=get().transactions;const esc=(v:any)=>`"${String(v??"").replace(/"/g,'""')}"`;return ["id,date,type,amount,category,merchant,accountId,paymentMethod,note,externalId",...t.map(x=>[x.id,x.date,x.type,x.amount,x.category,x.merchant,x.accountId,x.paymentMethod,x.note,x.externalId].map(esc).join(","))].join("\n");},
 addDocument:d=>{
@@ -2190,6 +2323,20 @@ runAutomations:async()=>{
 
  set(n);
  await persist(n);
+
+ const sweepDate = new Date();
+ const isLastDay = new Date(sweepDate.getFullYear(), sweepDate.getMonth() + 1, 0).getDate() === sweepDate.getDate();
+ if (isLastDay) {
+   const currentMonthKey = `${sweepDate.getFullYear()}-${String(sweepDate.getMonth() + 1).padStart(2, "0")}`;
+   const currentSweeps = get().savingsSweeps || [];
+   if (!currentSweeps.some(s => s.month === currentMonthKey) && (get().budgets || []).length > 0) {
+     try {
+       await get().sweepBudgetToSavings(sweepDate);
+     } catch (sweepErr) {
+       console.warn("Month-end automated savings sweep error", sweepErr);
+     }
+   }
+ }
 },
 importTransactions:rows=>{
  const c=get();let count=0,accountsNext=c.accounts,txNext=c.transactions;
@@ -2269,7 +2416,7 @@ clearUserData:()=>{
  set({
   accounts:[],transactions:[],assets:[],liabilities:[],goals:[],
   budgets:[],snapshots:[],holdings:[],recurring:[],investmentTransactions:[],
-  documents:[],alerts:[],hydrated:true
+  documents:[],alerts:[],fixedDeposits:[],savingsSweeps:[],hydrated:true
  });
 },
 resetToCleanProductionLedger:async()=>{
@@ -2281,7 +2428,7 @@ resetToCleanProductionLedger:async()=>{
  const cleanState={
   accounts:[],transactions:[],assets:[],liabilities:[],goals:[],
   budgets:[],snapshots:[],holdings:[],recurring:[],investmentTransactions:[],
-  documents:[],alerts:[],
+  documents:[],alerts:[],fixedDeposits:[],savingsSweeps:[],
   themeMode:currentTheme,
   isPremium:currentPremium,
   subscriptionTier:currentTier,
@@ -2335,6 +2482,25 @@ loadDemoSandboxData:async()=>{
   accounts:demoAccounts,transactions:demoTransactions,assets:demoAssets,liabilities:demoLiabilities,
   goals:[{id:"g1",name:"Emergency Fund",target:200000,current:85000}],
   budgets:[{id:"b1",category:"Food",monthlyLimit:8000,rollover:false},{id:"b2",category:"Shopping",monthlyLimit:10000,rollover:false}],
+  fixedDeposits:[
+    {
+      id:"fd_demo_1",
+      bankName:"HDFC Bank",
+      accountNumber:"FD-902188412",
+      depositAmount:100000,
+      interestRate:7.25,
+      compoundingFrequency:"quarterly" as const,
+      startDate:"2026-01-15",
+      tenureMonths:12,
+      maturityDate:"2027-01-15",
+      maturityAmount:107450,
+      autoRenewal:true,
+      payoutOption:"cumulative" as const,
+      taxSaver80C:false,
+      notes:"Emergency reserve term deposit"
+    }
+  ],
+  savingsSweeps:[],
   themeMode:currentTheme
  };
  set(demoState);

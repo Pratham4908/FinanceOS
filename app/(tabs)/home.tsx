@@ -16,7 +16,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { colors } from "@/constants/theme";
+import { colors, useTheme, ThemeColors } from "@/constants/theme";
 import {
   formatINR,
   monthlyCashFlow,
@@ -49,6 +49,8 @@ import {
 } from "@/lib/smsTracker";
 
 export default function Home() {
+  const { colors, isLight } = useTheme();
+  const s = useMemo(() => createStyles(colors), [colors, isLight]);
   const {
     accounts,
     transactions,
@@ -59,6 +61,8 @@ export default function Home() {
     holdings,
     recurring,
     alerts,
+    fixedDeposits,
+    savingsSweeps,
     refreshTransactions,
     refreshAccounts,
     isPremium,
@@ -126,9 +130,16 @@ export default function Home() {
       0
     );
 
-    const fdValue = assets
-      .filter((a) => a.type === "financial" || a.name.toLowerCase().includes("deposit") || a.name.toLowerCase().includes("fd"))
-      .reduce((sum, a) => sum + a.currentValue, 0);
+    const fdValue = (fixedDeposits && fixedDeposits.length > 0)
+      ? fixedDeposits.reduce((sum, fd) => sum + fd.depositAmount, 0)
+      : assets
+          .filter((a) => a.type === "financial" || a.name.toLowerCase().includes("deposit") || a.name.toLowerCase().includes("fd"))
+          .reduce((sum, a) => sum + a.currentValue, 0);
+
+    const savingsAccounts = accounts.filter(
+      (a) => a.name.toLowerCase().includes("savings") || a.name.toLowerCase().includes("vault")
+    );
+    const savingsPool = savingsAccounts.reduce((sum, a) => sum + Math.max(0, a.balance), 0);
 
     const cash = accounts
       .filter((a) => a.type !== "credit_card")
@@ -148,10 +159,11 @@ export default function Home() {
       savingsRate,
       investmentValue,
       fdValue,
+      savingsPool,
       cash,
       creditDebt,
     };
-  }, [accounts, assets, liabilities, transactions, holdings]);
+  }, [accounts, assets, liabilities, transactions, holdings, fixedDeposits]);
 
   const recent = useMemo(() => {
     return transactions
@@ -540,10 +552,28 @@ export default function Home() {
             <Ionicons name="chevron-forward" size={15} color={colors.secondary} style={{ marginLeft: 6 }} />
           </Pressable>
 
+          {/* Savings Vault & Sweep */}
+          <Pressable
+            style={({ pressed }) => [s.assetRow, pressed && s.cardPressed]}
+            onPress={() => router.push("/savings" as any)}
+            accessibilityRole="button"
+            accessibilityLabel="Savings Vault"
+          >
+            <View style={[s.assetIconBox, { backgroundColor: "rgba(16, 185, 129, 0.12)" }]}>
+              <Ionicons name="shield-checkmark-outline" size={20} color={colors.green} />
+            </View>
+            <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
+              <Text style={s.assetName} numberOfLines={1}>Savings & Surplus Vault</Text>
+              <Text style={s.assetSub} numberOfLines={1}>Month-end automated rollover</Text>
+            </View>
+            <Text style={[s.assetValue, { color: colors.green }]} numberOfLines={1}>{formatINR(metrics.savingsPool)}</Text>
+            <Ionicons name="chevron-forward" size={15} color={colors.secondary} style={{ marginLeft: 6 }} />
+          </Pressable>
+
           {/* Fixed Deposits */}
           <Pressable
             style={({ pressed }) => [s.assetRow, pressed && s.cardPressed]}
-            onPress={() => router.push("/(tabs)/assets")}
+            onPress={() => router.push("/fixed-deposits" as any)}
             accessibilityRole="button"
             accessibilityLabel="Fixed Deposits"
           >
@@ -964,7 +994,7 @@ export default function Home() {
   );
 }
 
-const s = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.background,

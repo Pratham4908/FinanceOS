@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors } from "@/constants/theme";
+import { colors, useTheme, ThemeColors } from "@/constants/theme";
 import { router } from "expo-router";
 import { signOut } from "@/lib/auth";
 import { BrandLogo } from "@/components/BrandLogo";
@@ -62,6 +62,22 @@ const FINTECH_INTEGRATIONS: HubItem[] = [
 ];
 
 const WEALTH_MODULES: HubItem[] = [
+  {
+    icon: "lock-closed-outline",
+    title: "Fixed Deposits (FDs)",
+    sub: "Term deposits, quarterly compounding & 80C",
+    path: "/fixed-deposits",
+    badge: "GUARANTEED",
+    badgeColor: colors.gold,
+  },
+  {
+    icon: "shield-checkmark-outline",
+    title: "Savings & Budget Sweep",
+    sub: "Month-end automated budget surplus vault",
+    path: "/savings",
+    badge: "AUTOMATED",
+    badgeColor: colors.green,
+  },
   {
     icon: "trending-up-outline",
     title: "Investments & Demat",
@@ -151,6 +167,8 @@ const DEV_DIAGNOSTICS: HubItem[] = [
 ];
 
 export default function More() {
+  const { colors, isLight } = useTheme();
+  const s = React.useMemo(() => createStyles(colors), [colors, isLight]);
   const insets = useSafeAreaInsets();
   const [showDevTools, setShowDevTools] = useState(false);
   const { isPremium, subscriptionTier } = useFinanceStore();
@@ -333,7 +351,7 @@ export default function More() {
   );
 }
 
-const s = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.background,

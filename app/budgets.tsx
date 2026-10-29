@@ -13,7 +13,7 @@ import {Ionicons} from "@expo/vector-icons";
 import {router} from "expo-router";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
 import * as Crypto from "expo-crypto";
-import {colors} from "@/constants/theme";
+import {colors, useTheme, ThemeColors} from "@/constants/theme";
 import {formatINR} from "@/lib/finance";
 import {budgetStatus} from "@/lib/budget";
 import {useFinanceStore,Budget} from "@/lib/store";
@@ -33,6 +33,8 @@ const categories=[
 ];
 
 export default function Budgets(){
+  const { colors, isLight } = useTheme();
+  const s = useMemo(() => createStyles(colors), [colors, isLight]);
 
   const {
     budgets,
@@ -320,13 +322,39 @@ export default function Budgets(){
 
             {totalRemaining<0&&(
               <Text style={s.overText}>
-                Over budget
+                                Over budget
               </Text>
             )}
 
           </View>
 
         </View>
+
+        {/* Month-End Savings Sweep Banner */}
+        <Pressable
+          style={s.savingsBanner}
+          onPress={() => router.push("/savings" as any)}
+          accessibilityRole="button"
+          accessibilityLabel="Open Savings Vault"
+        >
+          <View style={s.savingsBannerIcon}>
+            <Ionicons name="shield-checkmark" size={22} color={colors.green} />
+          </View>
+          <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <Text style={s.savingsBannerTitle}>Automated Savings Sweep</Text>
+              <View style={s.savingsLiveBadge}>
+                <Text style={s.savingsLiveBadgeText}>MONTH-END</Text>
+              </View>
+            </View>
+            <Text style={s.savingsBannerSub}>
+              {totalRemaining > 0
+                ? `${formatINR(totalRemaining)} surplus will transfer to Savings Vault on month-end`
+                : "Automatic month-end rollover into sovereign Savings Vault"}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.secondary} />
+        </Pressable>
 
         {budgets.map(b=>{
 
@@ -854,7 +882,7 @@ export default function Budgets(){
   );
 }
 
-const s=StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
 
   screen:{
     flex:1,
@@ -1310,9 +1338,50 @@ const s=StyleSheet.create({
     marginTop:18
   },
 
-  saveText:{
+    saveText:{
     color:"#fff",
     fontWeight:"900"
+  },
+
+  savingsBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: colors.cardElevated,
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: "rgba(16, 185, 129, 0.3)",
+  },
+  savingsBannerIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: "rgba(16, 185, 129, 0.15)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  savingsBannerTitle: {
+    fontSize: 14,
+    fontWeight: "800",
+    color: colors.text,
+  },
+  savingsLiveBadge: {
+    backgroundColor: "rgba(16, 185, 129, 0.15)",
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  savingsLiveBadgeText: {
+    fontSize: 9,
+    fontWeight: "800",
+    color: colors.green,
+    letterSpacing: 0.3,
+  },
+  savingsBannerSub: {
+    fontSize: 11,
+    color: colors.secondary,
+    marginTop: 2,
   }
 
 });

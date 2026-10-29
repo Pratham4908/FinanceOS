@@ -13,7 +13,7 @@ import {
 import {Ionicons} from "@expo/vector-icons";
 import {router} from "expo-router";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
-import {colors} from "@/constants/theme";
+import {colors, useTheme, ThemeColors} from "@/constants/theme";
 import {formatINR} from "@/lib/finance";
 import {useFinanceStore} from "@/lib/store";
 import {Account,AccountType} from "@/lib/types";
@@ -59,6 +59,8 @@ function iconFor(type:AccountType){
 }
 
 export default function Accounts(){
+  const { colors, isLight } = useTheme();
+  const s = useMemo(() => createStyles(colors), [colors, isLight]);
   const {
     accounts,
     addAccount,
@@ -743,7 +745,7 @@ export default function Accounts(){
   );
 }
 
-const s=StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen:{
     flex:1,
     backgroundColor:colors.background

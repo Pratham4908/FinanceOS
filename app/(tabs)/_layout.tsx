@@ -2,11 +2,10 @@ import { Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors } from "@/constants/theme";
-import { useFinanceStore } from "@/lib/store";
+import { useTheme } from "@/constants/theme";
 
 export default function TabsLayout() {
-  const themeMode = useFinanceStore((s) => s.themeMode);
+  const { colors, themeMode } = useTheme();
   const insets = useSafeAreaInsets();
 
   return (
@@ -14,6 +13,7 @@ export default function TabsLayout() {
       key={themeMode}
       screenOptions={{
         headerShown: false,
+        sceneStyle: { backgroundColor: colors.background },
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.muted,
         tabBarStyle: {

@@ -9,7 +9,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { colors } from "@/constants/theme";
+import { colors, useTheme, ThemeColors } from "@/constants/theme";
 import { useFinanceStore } from "@/lib/store";
 import { BrandLogo } from "./BrandLogo";
 
@@ -67,6 +67,8 @@ const STEPS: Step[] = [
 ];
 
 export function OnboardingModal({ visible, onClose }: OnboardingModalProps) {
+  const { colors, isLight } = useTheme();
+  const s = React.useMemo(() => createStyles(colors), [colors, isLight]);
   const [currentStep, setCurrentStep] = useState(0);
   const completeOnboarding = useFinanceStore((s) => s.completeOnboarding);
   const { width } = useWindowDimensions();
@@ -196,7 +198,7 @@ export function OnboardingModal({ visible, onClose }: OnboardingModalProps) {
   );
 }
 
-const s = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   overlay: {
     flex: 1,
     backgroundColor: "rgba(0, 0, 0, 0.75)",

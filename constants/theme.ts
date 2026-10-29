@@ -111,7 +111,9 @@ export const lightColors = {
 };
 
 import { Appearance } from "react-native";
+import { useSyncExternalStore } from "react";
 
+export type ThemeColors = typeof darkColors;
 export type ThemeMode = "dark" | "light" | "system";
 export const THEME_STORAGE_KEY = "finance-os-theme";
 
@@ -138,9 +140,25 @@ export function getInitialTheme(): ThemeMode {
   return "dark";
 }
 
-const initialMode = getInitialTheme();
-const initialEffective = resolveEffectiveTheme(initialMode);
-export const colors = { ...(initialEffective === "light" ? lightColors : darkColors) };
+let currentThemeMode: ThemeMode = getInitialTheme();
+let currentEffectiveTheme: "dark" | "light" = resolveEffectiveTheme(currentThemeMode);
+
+type ThemeListener = () => void;
+const themeListeners = new Set<ThemeListener>();
+
+export function subscribeTheme(listener: ThemeListener) {
+  themeListeners.add(listener);
+  return () => {
+    themeListeners.delete(listener);
+  };
+}
+
+export function getThemeSnapshot(): string {
+  return currentEffectiveTheme;
+}
+
+const initialEffective = currentEffectiveTheme;
+export const colors: ThemeColors = { ...(initialEffective === "light" ? lightColors : darkColors) };
 export const isLight = initialEffective === "light";
 
 if (typeof document !== "undefined") {
@@ -152,8 +170,10 @@ if (typeof document !== "undefined") {
   } catch {}
 }
 
-export function applyTheme(mode: ThemeMode) {
+export function applyTheme(mode: ThemeMode): ThemeColors {
+  currentThemeMode = mode;
   const effective = resolveEffectiveTheme(mode);
+  currentEffectiveTheme = effective;
   const target = effective === "light" ? lightColors : darkColors;
   Object.assign(colors, target);
   (colors as any).isLight = effective === "light";
@@ -175,12 +195,40 @@ export function applyTheme(mode: ThemeMode) {
     } catch {}
   }
 
+  themeListeners.forEach((listener) => {
+    try {
+      listener();
+    } catch {}
+  });
+
   return colors;
 }
 
-export function getThemeColors(mode: ThemeMode) {
+if (Appearance && typeof Appearance.addChangeListener === "function") {
+  Appearance.addChangeListener(() => {
+    if (currentThemeMode === "system") {
+      applyTheme("system");
+    }
+  });
+}
+
+export function getThemeColors(mode: ThemeMode): ThemeColors {
   const effective = resolveEffectiveTheme(mode);
   return effective === "light" ? lightColors : darkColors;
+}
+
+export function useTheme() {
+  const snapshot = useSyncExternalStore(subscribeTheme, getThemeSnapshot, () => "dark");
+  const effectiveTheme: "dark" | "light" = snapshot === "light" ? "light" : "dark";
+  const isLight = effectiveTheme === "light";
+  const activeColors: ThemeColors = isLight ? lightColors : darkColors;
+
+  return {
+    themeMode: currentThemeMode,
+    effectiveTheme,
+    isLight,
+    colors: activeColors,
+  };
 }
 
 export const radius = {

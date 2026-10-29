@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import {Ionicons} from "@expo/vector-icons";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
-import {colors} from "@/constants/theme";
+import {colors, useTheme, ThemeColors} from "@/constants/theme";
 import {formatINR} from "@/lib/finance";
 import {useFinanceStore} from "@/lib/store";
 import {Asset,AssetType} from "@/lib/types";
@@ -27,6 +27,8 @@ const types:AssetType[]=[
 ];
 
 export default function Assets(){
+  const { colors, isLight } = useTheme();
+  const s = useMemo(() => createStyles(colors), [colors, isLight]);
 
   const insets = useSafeAreaInsets();
 
@@ -577,7 +579,7 @@ export default function Assets(){
   );
 }
 
-const s=StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
 
   screen:{
     flex:1,

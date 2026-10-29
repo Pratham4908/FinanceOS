@@ -14,7 +14,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors } from "@/constants/theme";
+import { colors, useTheme, ThemeColors } from "@/constants/theme";
 import { formatINR } from "@/lib/finance";
 import { useFinanceStore } from "@/lib/store";
 import { Transaction } from "@/lib/types";
@@ -62,6 +62,8 @@ const paymentMethods = [
 type FilterType = "all" | "income" | "expense" | "upi" | "card";
 
 export default function Transactions() {
+  const { colors, isLight } = useTheme();
+  const s = useMemo(() => createStyles(colors), [colors, isLight]);
   const insets = useSafeAreaInsets();
   const {
     transactions,
@@ -730,7 +732,7 @@ export default function Transactions() {
   );
 }
 
-const s = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.background,

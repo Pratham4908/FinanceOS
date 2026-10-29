@@ -3,7 +3,7 @@ import{Platform,Pressable,ScrollView,StyleSheet,Text,View}from"react-native";
 import{Ionicons}from"@expo/vector-icons";
 import{router}from"expo-router";
 import{useSafeAreaInsets}from"react-native-safe-area-context";
-import{colors}from"@/constants/theme";
+import{colors, useTheme, ThemeColors}from"@/constants/theme";
 import{formatINR}from"@/lib/finance";
 import{
   compareMonths,
@@ -14,6 +14,8 @@ import{
 import{useFinanceStore}from"@/lib/store";
 
 export default function Reports(){
+  const { colors, isLight } = useTheme();
+  const s = useMemo(() => createStyles(colors), [colors, isLight]);
   const insets = useSafeAreaInsets();
   const transactions=useFinanceStore(s=>s.transactions);
   const accounts=useFinanceStore(s=>s.accounts);
@@ -364,7 +366,7 @@ export default function Reports(){
   );
 }
 
-const s=StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen:{
     flex:1,
     backgroundColor:colors.background

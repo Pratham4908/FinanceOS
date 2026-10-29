@@ -1,7 +1,7 @@
 import { Stack, router, usePathname } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useEffect, useState } from "react";
-import { Platform, View, StyleSheet } from "react-native";
+import { Platform, View, StyleSheet, StatusBar } from "react-native";
 import { useFonts } from "expo-font";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
@@ -11,7 +11,7 @@ import Feather from "@expo/vector-icons/Feather";
 
 import { useFinanceStore } from "@/lib/store";
 import { supabase } from "@/lib/supabase";
-import { colors, lightColors, darkColors, resolveEffectiveTheme } from "@/constants/theme";
+import { colors, lightColors, darkColors, resolveEffectiveTheme, useTheme } from "@/constants/theme";
 
 import {
   getSecurityPrefs,
@@ -322,11 +322,9 @@ export default function RootLayout() {
     };
   }, [pathname, sessionChecked, signedIn]);
 
-  const themeMode = useFinanceStore((s) => s.themeMode);
-  const effectiveTheme = resolveEffectiveTheme(themeMode);
-  const isLight = effectiveTheme === "light";
+  const { colors: activeColors, effectiveTheme, isLight } = useTheme();
   const outerBg = isLight ? "#E2E8F0" : "#05070B";
-  const innerBg = isLight ? lightColors.background : darkColors.background;
+  const innerBg = activeColors.background;
   const innerBorder = isLight ? "rgba(15, 23, 42, 0.12)" : "rgba(255, 255, 255, 0.08)";
 
   if (checking || !sessionChecked || !fontsLoaded) {
@@ -335,6 +333,10 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider key={effectiveTheme}>
+      <StatusBar
+        barStyle={isLight ? "dark-content" : "light-content"}
+        backgroundColor={innerBg}
+      />
       <View style={[layoutStyles.rootOuter, { backgroundColor: outerBg }]}>
         <View style={[layoutStyles.rootInner, { backgroundColor: innerBg, borderColor: innerBorder }]}>
           <Stack

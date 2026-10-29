@@ -15,7 +15,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors } from "@/constants/theme";
+import { colors, useTheme, ThemeColors } from "@/constants/theme";
 import { formatINR } from "@/lib/finance";
 import {
   validatePAN,
@@ -32,6 +32,8 @@ import {
 import { useFinanceStore } from "@/lib/store";
 
 export default function PANVerificationScreen() {
+  const { colors, isLight } = useTheme();
+  const s = React.useMemo(() => createStyles(colors), [colors, isLight]);
   const insets = useSafeAreaInsets();
   const [panInput, setPanInput] = useState("");
   const [nameInput, setNameInput] = useState("");
@@ -585,7 +587,7 @@ export default function PANVerificationScreen() {
   );
 }
 
-const s = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.background,

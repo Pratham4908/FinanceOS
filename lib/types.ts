@@ -50,3 +50,29 @@ export type Goal = {
   current: number;
   deadline?: string;
 };
+
+export type FixedDeposit = {
+  id: string;
+  bankName: string;
+  accountNumber?: string;
+  depositAmount: number;
+  interestRate: number; // Annual % rate e.g. 7.25
+  compoundingFrequency: "quarterly" | "monthly" | "cumulative" | "annual";
+  startDate: string; // YYYY-MM-DD
+  tenureMonths: number;
+  maturityDate: string; // YYYY-MM-DD
+  maturityAmount: number;
+  autoRenewal: boolean;
+  payoutOption: "cumulative" | "monthly_payout" | "quarterly_payout";
+  taxSaver80C?: boolean;
+  notes?: string;
+};
+
+export type MonthlySavingsSweep = {
+  id: string;
+  month: string; // YYYY-MM
+  sweptAt: string; // ISO date
+  totalSwept: number;
+  breakdown: { category: string; unspentAmount: number }[];
+  destinationAccountId: string;
+};

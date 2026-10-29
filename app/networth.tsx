@@ -10,12 +10,14 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors } from "@/constants/theme";
+import { colors, useTheme, ThemeColors } from "@/constants/theme";
 import { formatINR, formatCompactINR } from "@/lib/finance";
 import { seriesChange } from "@/lib/networth";
 import { useFinanceStore } from "@/lib/store";
 
 export default function NetWorthScreen() {
+  const { colors, isLight } = useTheme();
+  const s = React.useMemo(() => createStyles(colors), [colors, isLight]);
   const insets = useSafeAreaInsets();
   const { snapshots, accounts, assets, holdings, liabilities } = useFinanceStore();
 
@@ -123,7 +125,7 @@ export default function NetWorthScreen() {
   );
 }
 
-const s = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.background,
