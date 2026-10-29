@@ -101,6 +101,29 @@ public class PackageAndSignApk {
                 }
             }
 
+            // Update native splash screen logos and launcher icons in APK
+            String[] densities = {"mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"};
+            for (String d : densities) {
+                File splashFile = new File("android/app/src/main/res/drawable-" + d + "/splashscreen_logo.png");
+                if (splashFile.exists()) {
+                    try (InputStream is = new BufferedInputStream(new FileInputStream(splashFile))) {
+                        zfile.add("res/drawable-" + d + "-v4/splashscreen_logo.png", is);
+                    }
+                }
+                File iconSquare = new File("android/app/src/main/res/mipmap-" + d + "/ic_launcher.png");
+                if (iconSquare.exists()) {
+                    try (InputStream is = new BufferedInputStream(new FileInputStream(iconSquare))) {
+                        zfile.add("res/mipmap-" + d + "-v4/ic_launcher.webp", is);
+                    }
+                }
+                File iconRound = new File("android/app/src/main/res/mipmap-" + d + "/ic_launcher_round.png");
+                if (iconRound.exists()) {
+                    try (InputStream is = new BufferedInputStream(new FileInputStream(iconRound))) {
+                        zfile.add("res/mipmap-" + d + "-v4/ic_launcher_round.webp", is);
+                    }
+                }
+            }
+
             // Inject vector icon fonts into assets/fonts/ and fonts/ with all native aliases for React Native & Expo Font
             File fontsDir = new File("node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts");
             File[] fontFiles = fontsDir.listFiles((d, name) -> name.endsWith(".ttf"));
