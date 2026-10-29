@@ -26,11 +26,11 @@ interface HubItem {
 
 const FINTECH_INTEGRATIONS: HubItem[] = [
   {
-    icon: "finger-print",
-    title: "PAN & Tax Hub",
-    sub: "Direct NSDL verification & AIS/26AS tax records",
-    path: "/pan-verification",
-    badge: "INDIAN FINTECH",
+    icon: "chatbubbles-outline",
+    title: "Live SMS Tracker",
+    sub: "Instant bank SMS extraction & clipboard sync",
+    path: "/sms-tracker",
+    badge: "LIVE SYNC",
     badgeColor: colors.primary,
   },
   {
@@ -42,7 +42,7 @@ const FINTECH_INTEGRATIONS: HubItem[] = [
   {
     icon: "sparkles-outline",
     title: "Pro & Elite Membership",
-    sub: "Live AA sync, PAN vault & all themes",
+    sub: "Live AA sync, SMS tracker & all themes",
     path: "/premium",
     badge: "PRO",
     badgeColor: colors.gold,
@@ -269,7 +269,7 @@ export default function More() {
               </View>
             </View>
             <Text style={s.proBannerSub} numberOfLines={1}>
-              Bank Auto-Sync • Real-Time PAN Vault • All Themes
+              Bank Auto-Sync • Live SMS Tracking • All Themes
             </Text>
           </View>
         </View>
@@ -279,7 +279,7 @@ export default function More() {
       {/* FinTech Integrations */}
       {renderSection(
         "FinTech Integrations & Data Feeds",
-        "Direct Indian banking, statements & regulatory PAN",
+        "Direct Indian banking, statements & live SMS",
         FINTECH_INTEGRATIONS
       )}
 

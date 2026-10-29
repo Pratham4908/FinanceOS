@@ -1,7 +1,6 @@
 import { describe, it, expect } from "@jest/globals";
 import { parseBankStatement, classifyIndianNarration } from "../lib/statementParser";
-import { parseFinancialSMS } from "../lib/smsTracker";
-import { validatePAN } from "../lib/panSync";
+import { parseFinancialSMS, parseMultipleSMS } from "../lib/smsTracker";
 import { SUPPORTED_FIPS } from "../lib/accountAggregator";
 
 describe("FinTech Integration Engines", () => {
@@ -49,17 +48,16 @@ Date, Narration, Withdrawal, Deposit, Balance
     expect(parsed?.paymentMethod).toBe("UPI");
   });
 
-  it("validates PAN format and identifies entity type", () => {
-    const valid = validatePAN("ABCPE1234F");
-    expect(valid.valid).toBe(true);
-    expect(valid.panType).toBe("Individual");
-
-    const company = validatePAN("ABCCE1234F");
-    expect(company.valid).toBe(true);
-    expect(company.panType).toBe("Company");
-
-    const invalid = validatePAN("12345ABCDE");
-    expect(invalid.valid).toBe(false);
+  it("parses multiple SMS messages in batch cleanly", () => {
+    const bulk = `Dear Customer, Rs. 650.00 debited from A/C **4821 to SWIGGY on 21-Oct-26 via UPI. Ref 4291802912.
+    
+Your A/c **1920 credited by INR 1,45,000.00 on 20-Oct-26 by NEFT/ACME GLOBAL TECH CORP. Available Bal: Rs 2,10,400.00.`;
+    const list = parseMultipleSMS(bulk);
+    expect(list.length).toBe(2);
+    expect(list[0].amount).toBe(650);
+    expect(list[0].type).toBe("expense");
+    expect(list[1].amount).toBe(145000);
+    expect(list[1].type).toBe("income");
   });
 
 

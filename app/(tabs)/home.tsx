@@ -31,7 +31,7 @@ import { useFinanceStore } from "@/lib/store";
 import { Transaction } from "@/lib/types";
 import { BrandLogo } from "@/components/BrandLogo";
 import { OnboardingModal } from "@/components/OnboardingModal";
-import { getLinkedPANData, PANVerificationData } from "@/lib/panSync";
+
 import {
   SUPPORTED_FIPS,
   initiateAAConsent,
@@ -46,6 +46,7 @@ import {
 import {
   parseFinancialSMS,
   importParsedSMSAlert,
+  checkClipboardForFinancialSMS,
   SAMPLE_INDIAN_SMS_ALERTS,
   ParsedSMSAlert,
 } from "@/lib/smsTracker";
@@ -109,7 +110,7 @@ export default function Home() {
 
   const insets = useSafeAreaInsets();
   const [refreshing, setRefreshing] = useState(false);
-  const [linkedPan, setLinkedPan] = useState<PANVerificationData | null>(null);
+  const [liveClipboardAlert, setLiveClipboardAlert] = useState<ParsedSMSAlert | null>(null);
 
   // Undo Toast state
   const [undoToast, setUndoToast] = useState<UndoState | null>(null);
@@ -154,7 +155,7 @@ export default function Home() {
   const [parsedSms, setParsedSms] = useState<ParsedSMSAlert | null>(null);
 
   useEffect(() => {
-    void getLinkedPANData().then(setLinkedPan);
+    void checkClipboardForFinancialSMS().then(setLiveClipboardAlert);
   }, []);
 
   // Update default account selection when accounts change
@@ -189,7 +190,7 @@ export default function Home() {
         refreshTransactions(),
         refreshAccounts(),
         triggerFullFinancialSync().catch(() => {}),
-        getLinkedPANData().then(setLinkedPan).catch(() => {}),
+        checkClipboardForFinancialSMS().then(setLiveClipboardAlert).catch(() => {}),
       ]);
     } finally {
       setRefreshing(false);
@@ -491,12 +492,7 @@ export default function Home() {
             <View style={{ marginLeft: 10, flexShrink: 1 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                 <Text style={s.brandTitle} numberOfLines={1}>FinancesOS</Text>
-                {linkedPan?.isVerified && (
-                  <View style={s.panBadgeHeader}>
-                    <Ionicons name="checkmark-circle" size={10} color={colors.green} />
-                    <Text style={s.panBadgeHeaderText}>PAN</Text>
-                  </View>
-                )}
+                
               </View>
               <Text style={s.brandSub} numberOfLines={1}>YOUR MONEY, AT A GLANCE</Text>
             </View>
@@ -1047,7 +1043,7 @@ export default function Home() {
         <View style={s.sectionHeader}>
           <View>
             <Text style={s.sectionTitle}>FinTech Integrations</Text>
-            <Text style={s.sectionSub}>RBI AA, Statements, SMS & PAN</Text>
+            <Text style={s.sectionSub}>RBI AA, Bank Statements & Live SMS</Text>
           </View>
         </View>
 
@@ -1106,19 +1102,19 @@ export default function Home() {
               </View>
             </Pressable>
 
-            {/* PAN Verification Hub */}
+            {/* Live SMS Tracker Hub */}
             <Pressable
               style={({ pressed }) => [s.fintechCard, pressed && s.cardPressed]}
-              onPress={() => router.push("/pan-verification" as any)}
+              onPress={() => router.push("/sms-tracker" as any)}
             >
-              <View style={[s.fintechIconBox, { backgroundColor: "rgba(129, 140, 248, 0.15)" }]}>
-                <Ionicons name="finger-print" size={22} color={colors.violet} />
+              <View style={[s.fintechIconBox, { backgroundColor: "rgba(56, 189, 248, 0.15)" }]}>
+                <Ionicons name="chatbubbles" size={22} color={colors.primary} />
               </View>
-              <Text style={s.fintechCardTitle}>PAN & Tax Hub</Text>
-              <Text style={s.fintechCardDesc}>Verify, 26AS & AIS</Text>
-              <View style={[s.fintechActionPill, { borderColor: "rgba(129, 140, 248, 0.3)" }]}>
-                <Text style={[s.fintechActionText, { color: colors.violet }]}>Tax Center</Text>
-                <Ionicons name="arrow-forward" size={11} color={colors.violet} />
+              <Text style={s.fintechCardTitle}>Live SMS Hub</Text>
+              <Text style={s.fintechCardDesc}>Auto-read & 1-tap extraction</Text>
+              <View style={[s.fintechActionPill, { borderColor: "rgba(56, 189, 248, 0.3)" }]}>
+                <Text style={[s.fintechActionText, { color: colors.primary }]}>Open Hub</Text>
+                <Ionicons name="arrow-forward" size={11} color={colors.primary} />
               </View>
             </Pressable>
           </View>
