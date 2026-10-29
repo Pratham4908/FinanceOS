@@ -63,6 +63,14 @@ const FINTECH_INTEGRATIONS: HubItem[] = [
 
 const WEALTH_MODULES: HubItem[] = [
   {
+    icon: "sparkles",
+    title: "FinancesOS AI Copilot",
+    sub: "Answers any question with your live numbers",
+    path: "/copilot",
+    badge: "AI COPILOT",
+    badgeColor: colors.green,
+  },
+  {
     icon: "lock-closed-outline",
     title: "Fixed Deposits (FDs)",
     sub: "Term deposits, quarterly compounding & 80C",

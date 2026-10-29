@@ -370,6 +370,32 @@ export default function Home() {
           </View>
         </View>
 
+                {/* FinancesOS AI Copilot Quick Launcher Bar */}
+        <Pressable
+          style={s.copilotHeroBar}
+          onPress={() => router.push("/copilot" as any)}
+          accessibilityRole="button"
+          accessibilityLabel="Ask FinancesOS AI Copilot"
+        >
+          <View style={s.copilotHeroGlow} />
+          <View style={s.copilotHeroIconWrap}>
+            <Ionicons name="sparkles" size={16} color={colors.green} />
+          </View>
+          <View style={{ flex: 1, marginHorizontal: 8 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <Text style={s.copilotHeroTitle}>FinancesOS AI Copilot</Text>
+              <View style={s.copilotHeroDot} />
+            </View>
+            <Text style={s.copilotHeroSub} numberOfLines={1}>
+              Ask: "How much can I spend this week?"
+            </Text>
+          </View>
+          <View style={s.copilotHeroActionBtn}>
+            <Text style={s.copilotHeroActionText}>Ask Copilot</Text>
+            <Ionicons name="arrow-forward" size={12} color="#000" />
+          </View>
+        </Pressable>
+
         {/* Obsidian Net Worth Hero Card */}
         <View style={s.heroCard}>
           <View style={s.heroGlowCorner} />
@@ -1116,6 +1142,74 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
   // Obsidian Net Worth Hero Card
+  copilotHeroBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: "rgba(16, 185, 129, 0.3)",
+    marginBottom: 16,
+    position: "relative",
+    overflow: "hidden",
+    shadowColor: colors.green,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 10,
+    elevation: 3,
+  },
+  copilotHeroGlow: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 2,
+    backgroundColor: colors.green,
+    opacity: 0.8,
+  },
+  copilotHeroIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: "rgba(16, 185, 129, 0.15)",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "rgba(16, 185, 129, 0.35)",
+  },
+  copilotHeroTitle: {
+    fontSize: 13,
+    fontWeight: "800",
+    color: colors.text,
+    letterSpacing: 0.3,
+  },
+  copilotHeroDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.green,
+  },
+  copilotHeroSub: {
+    fontSize: 11,
+    color: colors.secondary,
+    fontWeight: "600",
+    marginTop: 2,
+  },
+  copilotHeroActionBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: colors.green,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    gap: 4,
+  },
+  copilotHeroActionText: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "#000",
+  },
   heroCard: {
     backgroundColor: colors.card,
     borderRadius: 24,
