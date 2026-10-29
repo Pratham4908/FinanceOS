@@ -426,87 +426,6 @@ export default function Home() {
           </View>
         </View>
 
-        {/* Indian FinTech Integration Power Hub */}
-        <View style={s.sectionHeader}>
-          <View>
-            <Text style={s.sectionTitle}>FinTech Integrations</Text>
-            <Text style={s.sectionSub}>RBI AA, Statements, SMS & PAN</Text>
-          </View>
-        </View>
-
-        <View style={s.fintechContainer}>
-          <View style={s.fintechRow}>
-            {/* Account Aggregator */}
-            <Pressable
-              style={({ pressed }) => [s.fintechCard, pressed && s.cardPressed]}
-              onPress={() => {
-                setAaStep("select_bank");
-                setShowAAModal(true);
-              }}
-            >
-              <View style={[s.fintechIconBox, { backgroundColor: "rgba(56, 189, 248, 0.15)" }]}>
-                <Ionicons name="flash" size={22} color={colors.primary} />
-              </View>
-              <Text style={s.fintechCardTitle}>Account Aggregator</Text>
-              <Text style={s.fintechCardDesc}>Link HDFC, SBI, ICICI</Text>
-              <View style={s.fintechActionPill}>
-                <Text style={s.fintechActionText}>Link Banks</Text>
-                <Ionicons name="arrow-forward" size={11} color={colors.primary} />
-              </View>
-            </Pressable>
-
-            {/* Statement Parser */}
-            <Pressable
-              style={({ pressed }) => [s.fintechCard, pressed && s.cardPressed]}
-              onPress={() => setShowStatementModal(true)}
-            >
-              <View style={[s.fintechIconBox, { backgroundColor: "rgba(16, 185, 129, 0.15)" }]}>
-                <Ionicons name="document-text" size={22} color={colors.green} />
-              </View>
-              <Text style={s.fintechCardTitle}>Statement Parser</Text>
-              <Text style={s.fintechCardDesc}>CSV & PDF auto-extractor</Text>
-              <View style={[s.fintechActionPill, { borderColor: "rgba(16, 185, 129, 0.3)" }]}>
-                <Text style={[s.fintechActionText, { color: colors.green }]}>Import</Text>
-                <Ionicons name="arrow-forward" size={11} color={colors.green} />
-              </View>
-            </Pressable>
-          </View>
-
-          <View style={s.fintechRow}>
-            {/* SMS Auto-Tracker */}
-            <Pressable
-              style={({ pressed }) => [s.fintechCard, pressed && s.cardPressed]}
-              onPress={() => setShowSmsModal(true)}
-            >
-              <View style={[s.fintechIconBox, { backgroundColor: "rgba(245, 158, 11, 0.15)" }]}>
-                <Ionicons name="chatbubble-ellipses" size={22} color={colors.gold} />
-              </View>
-              <Text style={s.fintechCardTitle}>SMS Auto-Sync</Text>
-              <Text style={s.fintechCardDesc}>Live UPI & Card alerts</Text>
-              <View style={[s.fintechActionPill, { borderColor: "rgba(245, 158, 11, 0.3)" }]}>
-                <Text style={[s.fintechActionText, { color: colors.gold }]}>Track SMS</Text>
-                <Ionicons name="arrow-forward" size={11} color={colors.gold} />
-              </View>
-            </Pressable>
-
-            {/* PAN Verification Hub */}
-            <Pressable
-              style={({ pressed }) => [s.fintechCard, pressed && s.cardPressed]}
-              onPress={() => router.push("/pan-verification" as any)}
-            >
-              <View style={[s.fintechIconBox, { backgroundColor: "rgba(129, 140, 248, 0.15)" }]}>
-                <Ionicons name="finger-print" size={22} color={colors.violet} />
-              </View>
-              <Text style={s.fintechCardTitle}>PAN & Tax Hub</Text>
-              <Text style={s.fintechCardDesc}>Verify, 26AS & AIS</Text>
-              <View style={[s.fintechActionPill, { borderColor: "rgba(129, 140, 248, 0.3)" }]}>
-                <Text style={[s.fintechActionText, { color: colors.violet }]}>Tax Center</Text>
-                <Ionicons name="arrow-forward" size={11} color={colors.violet} />
-              </View>
-            </Pressable>
-          </View>
-        </View>
-
         {/* Financial Assets Breakdown Portfolio */}
         <View style={s.sectionHeader}>
           <View>
@@ -605,6 +524,87 @@ export default function Home() {
             <Text style={[s.assetValue, { color: colors.rose }]} numberOfLines={1}>-{formatINR(metrics.liabilitiesTotal)}</Text>
             <Ionicons name="chevron-forward" size={15} color={colors.secondary} style={{ marginLeft: 6 }} />
           </Pressable>
+        </View>
+
+        {/* Indian FinTech Integration Power Hub */}
+        <View style={s.sectionHeader}>
+          <View>
+            <Text style={s.sectionTitle}>FinTech Integrations</Text>
+            <Text style={s.sectionSub}>RBI AA, Statements, SMS & PAN</Text>
+          </View>
+        </View>
+
+        <View style={s.fintechContainer}>
+          <View style={s.fintechRow}>
+            {/* Account Aggregator */}
+            <Pressable
+              style={({ pressed }) => [s.fintechCard, pressed && s.cardPressed]}
+              onPress={() => {
+                setAaStep("select_bank");
+                setShowAAModal(true);
+              }}
+            >
+              <View style={[s.fintechIconBox, { backgroundColor: "rgba(56, 189, 248, 0.15)" }]}>
+                <Ionicons name="flash" size={22} color={colors.primary} />
+              </View>
+              <Text style={s.fintechCardTitle}>Account Aggregator</Text>
+              <Text style={s.fintechCardDesc}>Link HDFC, SBI, ICICI</Text>
+              <View style={s.fintechActionPill}>
+                <Text style={s.fintechActionText}>Link Banks</Text>
+                <Ionicons name="arrow-forward" size={11} color={colors.primary} />
+              </View>
+            </Pressable>
+
+            {/* Statement Parser */}
+            <Pressable
+              style={({ pressed }) => [s.fintechCard, pressed && s.cardPressed]}
+              onPress={() => setShowStatementModal(true)}
+            >
+              <View style={[s.fintechIconBox, { backgroundColor: "rgba(16, 185, 129, 0.15)" }]}>
+                <Ionicons name="document-text" size={22} color={colors.green} />
+              </View>
+              <Text style={s.fintechCardTitle}>Statement Parser</Text>
+              <Text style={s.fintechCardDesc}>CSV & PDF auto-extractor</Text>
+              <View style={[s.fintechActionPill, { borderColor: "rgba(16, 185, 129, 0.3)" }]}>
+                <Text style={[s.fintechActionText, { color: colors.green }]}>Import</Text>
+                <Ionicons name="arrow-forward" size={11} color={colors.green} />
+              </View>
+            </Pressable>
+          </View>
+
+          <View style={s.fintechRow}>
+            {/* SMS Auto-Tracker */}
+            <Pressable
+              style={({ pressed }) => [s.fintechCard, pressed && s.cardPressed]}
+              onPress={() => setShowSmsModal(true)}
+            >
+              <View style={[s.fintechIconBox, { backgroundColor: "rgba(245, 158, 11, 0.15)" }]}>
+                <Ionicons name="chatbubble-ellipses" size={22} color={colors.gold} />
+              </View>
+              <Text style={s.fintechCardTitle}>SMS Auto-Sync</Text>
+              <Text style={s.fintechCardDesc}>Live UPI & Card alerts</Text>
+              <View style={[s.fintechActionPill, { borderColor: "rgba(245, 158, 11, 0.3)" }]}>
+                <Text style={[s.fintechActionText, { color: colors.gold }]}>Track SMS</Text>
+                <Ionicons name="arrow-forward" size={11} color={colors.gold} />
+              </View>
+            </Pressable>
+
+            {/* PAN Verification Hub */}
+            <Pressable
+              style={({ pressed }) => [s.fintechCard, pressed && s.cardPressed]}
+              onPress={() => router.push("/pan-verification" as any)}
+            >
+              <View style={[s.fintechIconBox, { backgroundColor: "rgba(129, 140, 248, 0.15)" }]}>
+                <Ionicons name="finger-print" size={22} color={colors.violet} />
+              </View>
+              <Text style={s.fintechCardTitle}>PAN & Tax Hub</Text>
+              <Text style={s.fintechCardDesc}>Verify, 26AS & AIS</Text>
+              <View style={[s.fintechActionPill, { borderColor: "rgba(129, 140, 248, 0.3)" }]}>
+                <Text style={[s.fintechActionText, { color: colors.violet }]}>Tax Center</Text>
+                <Ionicons name="arrow-forward" size={11} color={colors.violet} />
+              </View>
+            </Pressable>
+          </View>
         </View>
 
         {/* Recent Enriched Activity */}

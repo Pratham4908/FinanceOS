@@ -1255,3 +1255,4 @@ const createStyles = (colors: ThemeColors) =>
       fontWeight: "800",
     },
   });
+
