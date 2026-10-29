@@ -47,17 +47,6 @@ export { xirr } from "./xirr";
 export type { CashFlow } from "./xirr";
 
 // 4. Fintech Ingestion & Real Banking Services (100% Zero Mock Data)
-export {
-  validatePAN,
-  getLinkedPANData,
-  saveLinkedPANData,
-  unlinkPAN,
-  calculateTaxMetrics,
-  computeLiveLedgerMetrics,
-  parseAISData,
-  verifyAndSyncPAN,
-} from "./panSync";
-export type { TaxMetrics, AISRecord, PANVerificationData } from "./panSync";
 
 export {
   SUPPORTED_FIPS,

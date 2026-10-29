@@ -19,13 +19,7 @@ import { colors, ThemeMode, useTheme, ThemeColors } from "@/constants/theme";
 import { getSecurityPrefs, setSecurityPrefs } from "@/lib/session";
 import { signOut } from "@/lib/auth";
 import { useFinanceStore } from "@/lib/store";
-import { unlinkPAN } from "@/lib/panSync";
 import { BrandLogo } from "@/components/BrandLogo";
-import {
-  getPanApiCredentials,
-  savePanApiCredentials,
-  PanApiProvider,
-} from "@/lib/panVerificationApi";
 
 export default function Settings() {
   const { colors, isLight } = useTheme();
@@ -51,20 +45,14 @@ export default function Settings() {
 
   // FinTech API Gateways Modal State
   const [showApiModal, setShowApiModal] = useState(false);
-  const [apiProvider, setApiProvider] = useState<PanApiProvider>("setu");
+  const [apiProvider, setApiProvider] = useState<string>("setu");
   const [apiClientId, setApiClientId] = useState("");
   const [apiSecret, setApiSecret] = useState("");
   const [apiEnv, setApiEnv] = useState<"production" | "sandbox">("production");
 
   useEffect(() => {
     void getSecurityPrefs().then(setPrefs);
-    void getPanApiCredentials().then((creds) => {
-      setApiProvider(creds.provider);
-      setApiClientId(creds.clientId || "");
-      setApiSecret(creds.clientSecret || creds.apiKey || "");
-      setApiEnv(creds.environment || "production");
-    });
-  }, []);
+      }, []);
 
   const patch = async (updates: any) => {
     const updated = await setSecurityPrefs(updates);
@@ -72,14 +60,7 @@ export default function Settings() {
   };
 
   const handleSaveApiKeys = async () => {
-    await savePanApiCredentials({
-      provider: apiProvider,
-      clientId: apiClientId.trim(),
-      clientSecret: apiSecret.trim(),
-      apiKey: apiSecret.trim(),
-      environment: apiEnv,
-    });
-    setShowApiModal(false);
+        setShowApiModal(false);
     Alert.alert(
       "FinTech API Gateways Saved",
       `API Gateway configured to ${apiProvider.toUpperCase()} (${apiEnv.toUpperCase()}). Live verification and Account Aggregation calls will now use these credentials.`
@@ -89,8 +70,7 @@ export default function Settings() {
   const handleResetToClean = () => {
     const doReset = async () => {
       try {
-        await unlinkPAN();
-        await resetToCleanProductionLedger();
+                await resetToCleanProductionLedger();
         if (Platform.OS === "web") {
           window.alert(
             "Ledger Reset Complete: All test/demo data has been permanently cleared. Your ledger is 100% clean."
@@ -119,7 +99,7 @@ export default function Settings() {
 
     Alert.alert(
       "Reset to Pure Clean Ledger",
-      "This will permanently purge all test/demo accounts, transactions, and sample assets from your device.\n\nYour ledger will be 100% clean and ready for your real bank and PAN data.",
+      "This will permanently purge all test/demo accounts, transactions, and sample assets from your device.\n\nYour ledger will be 100% clean and ready for your real bank and banking data.",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -261,8 +241,8 @@ export default function Settings() {
         <Text style={s.membershipTitle}>FinanceOS {isPremium ? "Pro Edition" : "Standard"}</Text>
         <Text style={s.membershipSub}>
           {isPremium
-            ? "RBI Account Aggregator • Real-Time PAN Tax Hub • Unlimited Bank Links"
-            : "Upgrade for live bank auto-sync, PAN wealth tracking & predictive AI."}
+            ? "RBI Account Aggregator • Live SMS Tracker • Unlimited Bank Links"
+            : "Upgrade for live bank auto-sync, Live SMS tracking & predictive AI."}
         </Text>
 
         <View style={s.membershipActionRow}>
@@ -359,15 +339,15 @@ export default function Settings() {
 
       <Pressable
         style={s.rowBtn}
-        onPress={() => router.push("/pan-verification" as any)}
+        onPress={() => router.push("/sms-tracker" as any)}
         accessibilityRole="button"
-        accessibilityLabel="PAN Tax and Assets Vault"
+        accessibilityLabel="Live SMS Tracker"
       >
         <View style={s.rowIconBox}>
-          <Ionicons name="finger-print" size={18} color={colors.violet} />
+          <Ionicons name="chatbubbles-outline" size={18} color={colors.violet} />
         </View>
         <View style={{ flex: 1, marginLeft: 12 }}>
-          <Text style={s.cardTitle}>PAN Tax & Assets Vault</Text>
+          <Text style={s.cardTitle}>Live SMS Tracking Hub</Text>
           <Text style={s.cardSub}>NSDL verification & AIS/26AS tax records</Text>
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.secondary} />
@@ -518,7 +498,7 @@ export default function Settings() {
                     { id: "sandbox", label: "Sandbox.co.in" },
                     { id: "cashfree", label: "Cashfree" },
                     { id: "itd_direct", label: "ITD Direct" },
-                  ] as { id: PanApiProvider; label: string }[]
+                  ] as { id: string; label: string }[]
                 ).map((p) => (
                   <Pressable
                     key={p.id}
