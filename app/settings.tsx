@@ -20,6 +20,7 @@ import { getSecurityPrefs, setSecurityPrefs } from "@/lib/session";
 import { signOut } from "@/lib/auth";
 import { useFinanceStore } from "@/lib/store";
 import { unlinkPAN } from "@/lib/panSync";
+import { BrandLogo } from "@/components/BrandLogo";
 import {
   getPanApiCredentials,
   savePanApiCredentials,
@@ -480,6 +481,14 @@ export default function Settings() {
         <Ionicons name="log-out-outline" size={18} color={colors.rose} />
         <Text style={s.logoutText}>Sign Out of Finance OS</Text>
       </Pressable>
+
+      {/* App Branding & Version Footer */}
+      <View style={{ alignItems: "center", marginTop: 28, marginBottom: 36 }}>
+        <BrandLogo size="md" showText={true} />
+        <Text style={{ fontSize: 11, color: colors.secondary, marginTop: 10, fontWeight: "600", letterSpacing: 0.5 }}>
+          Finance OS Enterprise � v0.1.0 Universal
+        </Text>
+      </View>
 
       {/* FinTech API Gateways Modal */}
       <Modal visible={showApiModal} transparent animationType="slide">

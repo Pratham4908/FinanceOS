@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { colors } from "@/constants/theme";
 import { supabase } from "@/lib/supabase";
+import { BrandLogo } from "@/components/BrandLogo";
 
 export default function Index() {
   const [ready, setReady] = useState(false);
@@ -44,9 +45,11 @@ export default function Index() {
           backgroundColor: colors.background,
           alignItems: "center",
           justifyContent: "center",
+          gap: 24,
         }}
       >
-        <ActivityIndicator color={colors.primary} />
+        <BrandLogo size="lg" showText={true} />
+        <ActivityIndicator color={colors.primary} size="large" />
       </View>
     );
   }
