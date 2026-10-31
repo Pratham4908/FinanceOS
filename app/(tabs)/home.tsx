@@ -35,6 +35,7 @@ import { AnimatedNumber } from "@/components/AnimatedNumber";
 import { InteractiveBankCard } from "@/components/InteractiveBankCard";
 import { CelebrationParticleEngine } from "@/components/CelebrationParticleEngine";
 import { InteractiveFluidArcGauge } from "@/components/InteractiveFluidArcGauge";
+import { InteractiveMoneylyBarChart } from "@/components/InteractiveMoneylyBarChart";
 import { AppUpdateModal } from "@/components/AppUpdateModal";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
@@ -545,85 +546,17 @@ export default function Home() {
         />
 
         {/* ============================================================ */}
-        {/* SCREENSHOT 3: WEEKLY EXPENSE BAR CHART (Moneyly Layout)      */}
+        {/* SCREENSHOT 3: INTERACTIVE MONEYLY EXPENSE SCRUB BAR CHART    */}
         {/* ============================================================ */}
-        <View style={s.weeklyChartCard}>
-          {/* Segmented Income/Expense Toggle */}
-          <View style={s.chartToggleRow}>
-            <Pressable
-              style={[s.chartToggleBtn, weeklyTab === "income" && s.chartToggleActive]}
-              onPress={() => setWeeklyTab("income")}
-            >
-              <Text style={[s.chartToggleText, weeklyTab === "income" && s.chartToggleActiveText]}>
-                Income
-              </Text>
-            </Pressable>
-            <Pressable
-              style={[s.chartToggleBtn, weeklyTab === "expense" && s.chartToggleActive]}
-              onPress={() => setWeeklyTab("expense")}
-            >
-              <Text style={[s.chartToggleText, weeklyTab === "expense" && s.chartToggleActiveText]}>
-                Expense
-              </Text>
-            </Pressable>
-          </View>
-
-          <View style={s.chartAmountHeaderRow}>
-            <View>
-              <Text style={s.chartLargeAmount}>
-                {formatCurrency(weeklyTab === "income" ? metrics.income || 52000 : metrics.expenses || 1952.77, hideBalances)}
-              </Text>
-              <View style={s.chartTrendRow}>
-                <Ionicons name="arrow-down" size={12} color="#10B981" />
-                <Text style={s.chartTrendText}>-33% Total Expense</Text>
-              </View>
-            </View>
-
-            <View style={s.chartPeriodDropdown}>
-              <Text style={s.chartPeriodDropdownText}>Weekly</Text>
-              <Ionicons name="chevron-down" size={13} color="#94A3B8" />
-            </View>
-          </View>
-
-          {/* 8 Weekly Bars: W38 to W45 */}
-          <View style={s.barsContainer}>
-            {[
-              { label: "W38", h: 35 },
-              { label: "W39", h: 70 },
-              { label: "W40", h: 65 },
-              { label: "W41", h: 55 },
-              { label: "W42", h: 72 },
-              { label: "W43", h: 80 },
-              { label: "W44", h: 90 },
-              { label: "W45", h: 50 },
-            ].map((bar) => {
-              const isSelected = selectedWeek === bar.label;
-              return (
-                <Pressable
-                  key={bar.label}
-                  style={s.barColumn}
-                  onPress={() => setSelectedWeek(bar.label)}
-                >
-                  <View style={s.barTrack}>
-                    <View
-                      style={[
-                        s.barFill,
-                        {
-                          height: `${bar.h}%`,
-                          backgroundColor: isSelected ? "#34D399" : "#10B981",
-                          opacity: isSelected ? 1 : 0.75,
-                        },
-                      ]}
-                    />
-                  </View>
-                  <Text style={[s.barLabel, isSelected && s.barLabelActive]}>
-                    {bar.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
+        <InteractiveMoneylyBarChart
+          incomeTotal={metrics.income || 52000}
+          expenseTotal={metrics.expenses || 1952.77}
+          hideBalances={hideBalances}
+          onViewTransactions={() => {
+            void Haptics.selectionAsync();
+            router.push("/(tabs)/transactions");
+          }}
+        />
 
         {/* ============================================================ */}
         {/* SCREENSHOT 1: AUTO-PLAN BUILDER (50/30/20 DONUT & SLIDERS)  */}
