@@ -1,10 +1,15 @@
 import { describe, it, expect } from "@jest/globals";
-import { parseBankStatement, classifyIndianNarration } from "../lib/statementParser";
-import { parseFinancialSMS, parseMultipleSMS } from "../lib/smsTracker";
-import { SUPPORTED_FIPS } from "../lib/accountAggregator";
+import {
+  parseFinancialSMS,
+  parseMultipleSMS,
+  classifyIndianNarration,
+  importParsedSMSAlert,
+  importBatchSMSAlerts,
+  SAMPLE_INDIAN_SMS_PRESETS,
+} from "../lib/smsTracker";
 
-describe("FinTech Integration Engines", () => {
-  it("classifies Indian narrations correctly", () => {
+describe("SMS Tracking & NLP Ingestion Engine", () => {
+  it("classifies Indian narrations and merchant names correctly", () => {
     const swiggy = classifyIndianNarration("UPI/4291829/DR/swiggy@icici/Order123");
     expect(swiggy.cleanMerchant).toBe("Swiggy");
     expect(swiggy.category).toBe("Food");
@@ -17,25 +22,17 @@ describe("FinTech Integration Engines", () => {
     const salary = classifyIndianNarration("NEFT CR-CITI001-ACME TECH SALARY OCT 2026");
     expect(salary.cleanMerchant).toBe("Company Payroll");
     expect(salary.category).toBe("Salary");
+
+    const electricity = classifyIndianNarration("TATA POWER ELECTRICITY BILL");
+    expect(electricity.cleanMerchant).toBe("Electricity Bill");
+    expect(electricity.category).toBe("Bills");
+
+    const uber = classifyIndianNarration("UBER INDIA RIDES");
+    expect(uber.cleanMerchant).toBe("Uber");
+    expect(uber.category).toBe("Transport");
   });
 
-  it("parses bank statement entries with dates and debit/credit", () => {
-    const sampleStatement = `
-HDFC Bank Statement
-Date, Narration, Withdrawal, Deposit, Balance
-15/10/2026, UPI/429102/swiggy@icici, 450.00, 0.00, 184550.00
-16/10/2026, Salary Credit NEFT ACME, 0.00, 145000.00, 329550.00
-18/10/2026, Amazon India POS 4012, 2499.00, 0.00, 327051.00
-    `;
-
-    const parsed = parseBankStatement(sampleStatement);
-    expect(parsed.totalTransactions).toBeGreaterThanOrEqual(3);
-    expect(parsed.totalCredits).toBe(145000);
-    expect(parsed.totalDebits).toBeCloseTo(2949);
-    expect(parsed.detectedBank).toBe("HDFC Bank");
-  });
-
-  it("parses Indian transactional banking SMS alerts", () => {
+  it("parses HDFC bank transactional SMS alert", () => {
     const sms = "Dear Customer, Rs. 650.00 debited from A/C **4821 to SWIGGY on 21-Oct-26 via UPI. Ref 4291802912.";
     const parsed = parseFinancialSMS(sms, "HDFCBK");
 
@@ -46,6 +43,18 @@ Date, Narration, Withdrawal, Deposit, Balance
     expect(parsed?.category).toBe("Food");
     expect(parsed?.accountTail).toBe("4821");
     expect(parsed?.paymentMethod).toBe("UPI");
+    expect(parsed?.bankName).toBe("HDFC Bank");
+  });
+
+  it("parses SBI salary credit SMS alert", () => {
+    const sms = "Your A/c **1920 credited by INR 1,45,000.00 on 20-Oct-26 by NEFT/ACME GLOBAL TECH CORP. Available Bal: Rs 2,10,400.00.";
+    const parsed = parseFinancialSMS(sms, "SBIINB");
+
+    expect(parsed).not.toBeNull();
+    expect(parsed?.amount).toBe(145000);
+    expect(parsed?.type).toBe("income");
+    expect(parsed?.accountTail).toBe("1920");
+    expect(parsed?.bankName).toBe("State Bank of India");
   });
 
   it("parses multiple SMS messages in batch cleanly", () => {
@@ -60,11 +69,24 @@ Your A/c **1920 credited by INR 1,45,000.00 on 20-Oct-26 by NEFT/ACME GLOBAL TEC
     expect(list[1].type).toBe("income");
   });
 
+  it("imports single SMS alert into ledger transactions and detects duplicates", async () => {
+    const alert = parseFinancialSMS("Txn Alert: INR 3,249.00 spent on your HDFC Bank Card ending 9012 at AMAZON INDIA on 19-Oct-26. Ref 891238.", "HDFCBK");
+    expect(alert).not.toBeNull();
+    if (alert) {
+      const res1 = await importParsedSMSAlert(alert);
+      expect(res1.success).toBe(true);
+      expect(res1.isDuplicate).toBe(false);
 
-  it("supports Indian FIPs for Account Aggregator", () => {
-    expect(SUPPORTED_FIPS.length).toBeGreaterThanOrEqual(5);
-    const names = SUPPORTED_FIPS.map((f) => f.name);
-    expect(names).toContain("HDFC Bank");
-    expect(names).toContain("State Bank of India");
+      // Attempt duplicate import
+      const res2 = await importParsedSMSAlert(alert);
+      expect(res2.isDuplicate).toBe(true);
+    }
+  });
+
+  it("imports batch SMS alerts and returns accurate counts", async () => {
+    const presetAlerts = SAMPLE_INDIAN_SMS_PRESETS.slice(0, 3).map((p) => parseFinancialSMS(p.text, p.sender)!);
+    const validAlerts = presetAlerts.filter(Boolean);
+    const { importedCount, duplicateCount } = await importBatchSMSAlerts(validAlerts);
+    expect(importedCount + duplicateCount).toBe(validAlerts.length);
   });
 });

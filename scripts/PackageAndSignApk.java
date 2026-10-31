@@ -296,7 +296,7 @@ public class PackageAndSignApk {
         mod[7] = (byte) ((newFileSize >> 24) & 0xFF);
 
         // Update versionCode to 1001 at offset 0x2628
-        int newVersionCode = 1002;
+        int newVersionCode = 2000;
         mod[0x2628] = (byte) (newVersionCode & 0xFF);
         mod[0x2629] = (byte) ((newVersionCode >> 8) & 0xFF);
         mod[0x262a] = (byte) ((newVersionCode >> 16) & 0xFF);

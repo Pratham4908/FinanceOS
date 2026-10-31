@@ -18,8 +18,14 @@ import { colors, useTheme, ThemeColors } from "@/constants/theme";
 import { formatINR } from "@/lib/finance";
 import { useFinanceStore } from "@/lib/store";
 import { Transaction } from "@/lib/types";
-import { parseBankStatement, importParsedStatement } from "@/lib/statementParser";
-import { parseFinancialSMS, importParsedSMSAlert, SAMPLE_INDIAN_SMS_ALERTS } from "@/lib/smsTracker";
+import {
+  parseFinancialSMS,
+  parseMultipleSMS,
+  importParsedSMSAlert,
+  importBatchSMSAlerts,
+  checkClipboardForFinancialSMS,
+  SAMPLE_INDIAN_SMS_PRESETS,
+} from "@/lib/smsTracker";
 
 const expenseCategories = [
   "Food",
@@ -83,8 +89,6 @@ export default function Transactions() {
   // Modals
   const [showForm, setShowForm] = useState(false);
   const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
-  const [showStatementModal, setShowStatementModal] = useState(false);
-  const [stmtText, setStmtText] = useState("");
   const [showSmsModal, setShowSmsModal] = useState(false);
   const [smsText, setSmsText] = useState("");
 
@@ -241,9 +245,18 @@ export default function Transactions() {
           <View style={s.topActions}>
             <Pressable
               style={s.iconActionBtn}
-              onPress={() => setShowStatementModal(true)}
+              onPress={async () => {
+                const clip = await checkClipboardForFinancialSMS();
+                if (clip) {
+                  await importParsedSMSAlert(clip);
+                  Alert.alert("SMS Synced", "Logged " + clip.merchant + " (" + formatINR(clip.amount) + ") from clipboard!");
+                  await refresh();
+                } else {
+                  Alert.alert("Clipboard Scan", "No unrecorded bank SMS detected on clipboard.");
+                }
+              }}
             >
-              <Ionicons name="document-text-outline" size={18} color={colors.primary} />
+              <Ionicons name="clipboard-outline" size={18} color={colors.primary} />
             </Pressable>
             <Pressable
               style={s.iconActionBtn}
@@ -337,7 +350,7 @@ export default function Transactions() {
             <Ionicons name="receipt-outline" size={44} color={colors.muted} />
             <Text style={s.emptyTitle}>No matching transactions</Text>
             <Text style={s.emptySub}>
-              {search ? "Try searching for a different term" : "Import a statement or add transactions"}
+              {search ? "Try searching for a different term" : "Sync bank SMS alerts or add transactions"}
             </Text>
           </View>
         ) : (
@@ -614,60 +627,7 @@ export default function Transactions() {
         </View>
       </Modal>
 
-      {/* STATEMENT PARSER QUICK MODAL */}
-      <Modal
-        visible={showStatementModal}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setShowStatementModal(false)}
-      >
-        <View style={s.modalOverlay}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowStatementModal(false)} />
-          <View style={s.modalSheet}>
-            <View style={s.modalHandle} />
-            <View style={s.modalHeader}>
-              <Text style={s.modalTitle}>Import Bank Statement</Text>
-              <Pressable
-                onPress={() => setShowStatementModal(false)}
-                style={s.modalCloseBtn}
-              >
-                <Ionicons name="close" size={20} color={colors.secondary} />
-              </Pressable>
-            </View>
-
-            <Text style={s.inputLabel}>Paste CSV rows or statement extract</Text>
-            <TextInput
-              style={[s.inputBox, { height: 110, textAlignVertical: "top" }]}
-              multiline
-              value={stmtText}
-              onChangeText={setStmtText}
-              placeholder="15/10/2026, Swiggy Food, 450.00, 0.00&#10;16/10/2026, Salary Credit, 0.00, 145000.00"
-              placeholderTextColor={colors.muted}
-            />
-
-            <Pressable
-              style={s.primaryModalBtn}
-              onPress={async () => {
-                if (!stmtText.trim()) return;
-                const result = parseBankStatement(stmtText);
-                const { importedCount } = await importParsedStatement(
-                  accounts[0]?.id || "a1",
-                  result.transactions
-                );
-                Alert.alert(
-                  "Import Success",
-                  `Parsed & synced ${importedCount} transactions from ${result.detectedBank}.`
-                );
-                setShowStatementModal(false);
-                setStmtText("");
-                await refresh();
-              }}
-            >
-              <Text style={s.primaryModalBtnText}>Parse & Import to Cloud</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
+      
 
       {/* SMS AUTO-TRACKER QUICK MODAL */}
       <Modal
@@ -688,13 +648,13 @@ export default function Transactions() {
             </View>
 
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
-              {SAMPLE_INDIAN_SMS_ALERTS.map((sample, idx) => (
+              {SAMPLE_INDIAN_SMS_PRESETS.map((preset, idx) => (
                 <Pressable
                   key={idx}
                   style={s.chip}
-                  onPress={() => setSmsText(sample)}
+                  onPress={() => setSmsText(preset.text)}
                 >
-                  <Text style={s.chipText}>{sample.substring(0, 26)}...</Text>
+                  <Text style={s.chipText}>{preset.bank}: {preset.type === "income" ? "+" : "-"}{formatINR(preset.expectedAmount)}</Text>
                 </Pressable>
               ))}
             </ScrollView>
@@ -711,13 +671,27 @@ export default function Transactions() {
             <Pressable
               style={s.primaryModalBtn}
               onPress={async () => {
+                if (!smsText.trim()) return;
+                const batch = parseMultipleSMS(smsText);
+                if (batch.length > 1) {
+                  const { importedCount, duplicateCount } = await importBatchSMSAlerts(batch);
+                  Alert.alert("Batch Complete", "Synced " + importedCount + " SMS transactions into your ledger" + (duplicateCount > 0 ? " (" + duplicateCount + " duplicates skipped)" : "") + ".");
+                  setShowSmsModal(false);
+                  setSmsText("");
+                  await refresh();
+                  return;
+                }
                 const alertData = parseFinancialSMS(smsText);
                 if (!alertData) {
                   Alert.alert("Parsing Error", "Could not detect a transactional bank SMS.");
                   return;
                 }
-                await importParsedSMSAlert(alertData);
-                Alert.alert("Imported", `Recorded ${alertData.merchant} of ${formatINR(alertData.amount)}.`);
+                const res = await importParsedSMSAlert(alertData);
+                if (res.isDuplicate) {
+                  Alert.alert("Duplicate Skipped", "This transaction has already been recorded in your ledger.");
+                } else {
+                  Alert.alert("Imported", "Recorded " + alertData.merchant + " of " + formatINR(alertData.amount) + ".");
+                }
                 setShowSmsModal(false);
                 setSmsText("");
                 await refresh();

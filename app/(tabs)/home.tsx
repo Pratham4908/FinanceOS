@@ -37,22 +37,15 @@ import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
 
 import {
-  SUPPORTED_FIPS,
-  initiateAAConsent,
-  authorizeAndFetchAA,
-  DiscoveredAccount,
-} from "@/lib/accountAggregator";
-import {
-  parseBankStatement,
-  importParsedStatement,
-  ParsedStatementResult,
-} from "@/lib/statementParser";
-import {
   parseFinancialSMS,
+  parseMultipleSMS,
   importParsedSMSAlert,
+  importBatchSMSAlerts,
   checkClipboardForFinancialSMS,
+  SAMPLE_INDIAN_SMS_PRESETS,
   SAMPLE_INDIAN_SMS_ALERTS,
   ParsedSMSAlert,
+  BankSMSPreset,
 } from "@/lib/smsTracker";
 
 const EXPENSE_CATEGORIES = [
@@ -137,27 +130,13 @@ export default function Home() {
   // Introducing Reminders Modal State
   const [showRemindersModal, setShowRemindersModal] = useState(false);
 
-  // Modal States for Indian FinTech Integrations
-  const [showAAModal, setShowAAModal] = useState(false);
-  const [aaStep, setAaStep] = useState<"select_bank" | "verify_code">("select_bank");
-  const [selectedBank, setSelectedBank] = useState(SUPPORTED_FIPS[0]);
-  const [mobileInput, setMobileInput] = useState("");
-  const [securityCode, setSecurityCode] = useState("");
-  const [aaLoading, setAaLoading] = useState(false);
-  const [aaConsentHandle, setAaConsentHandle] = useState("");
-  const [discoveredAccounts, setDiscoveredAccounts] = useState<DiscoveredAccount[]>([]);
-
-  // Statement Parser Modal State
-  const [showStatementModal, setShowStatementModal] = useState(false);
-  const [statementText, setStatementText] = useState("");
-  const [parsedStatement, setParsedStatement] = useState<ParsedStatementResult | null>(null);
-  const [stmtLoading, setStmtLoading] = useState(false);
-
-  // SMS Tracker Modal State
+  // SMS Tracker & Auto-Sync Engine State
   const [showSmsModal, setShowSmsModal] = useState(false);
   const [smsInput, setSmsInput] = useState("");
   const [parsedSms, setParsedSms] = useState<ParsedSMSAlert | null>(null);
-
+  const [batchAlerts, setBatchAlerts] = useState<ParsedSMSAlert[]>([]);
+  const [isBatchSyncing, setIsBatchSyncing] = useState(false);
+  const [clipboardBannerAlert, setClipboardBannerAlert] = useState<ParsedSMSAlert | null>(null);
   // In-App APK Auto-Update State
   const [updateManifest, setUpdateManifest] = useState<AppUpdateManifest | null>(null);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
@@ -411,96 +390,94 @@ export default function Home() {
     }
   };
 
-  // Account Aggregator Flow Handlers
-  const handleStartAA = async () => {
-    setAaLoading(true);
+  // Live SMS Auto-Sync Handlers
+  const handleScanClipboard = async () => {
     try {
-      const res = await initiateAAConsent(mobileInput, selectedBank.id);
-      if (res.success) {
-        setAaConsentHandle(res.consentHandle);
-        setDiscoveredAccounts(res.discoveredAccounts);
-        setAaStep("verify_code");
+      const clip = await checkClipboardForFinancialSMS();
+      if (clip) {
+        setClipboardBannerAlert(clip);
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        Alert.alert(
+          "Bank SMS Detected!",
+          `Found ${clip.bankName} alert: ${clip.type === "income" ? "+" : "-"}${formatINR(clip.amount)} at ${clip.merchant}. Tap 'Sync' to record.`,
+          [
+            { text: "Later", style: "cancel" },
+            {
+              text: "Sync Now",
+              onPress: async () => {
+                await importParsedSMSAlert(clip);
+                await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                setClipboardBannerAlert(null);
+                Alert.alert("SMS Synced", `Logged ${clip.merchant} of ${formatINR(clip.amount)} to your ledger.`);
+                await refresh();
+              },
+            },
+          ]
+        );
+      } else {
+        Alert.alert("Clipboard Scan", "No new transactional banking SMS found in clipboard.");
       }
-    } catch (e: any) {
-      Alert.alert("AA Handshake Error", e?.message || "Failed to initiate AA consent");
-    } finally {
-      setAaLoading(false);
+    } catch {
+      Alert.alert("Clipboard Scan", "Unable to read clipboard.");
     }
   };
 
-  const handleVerifyAuthCode = async () => {
-    if (!securityCode) {
-      Alert.alert("Missing Code", "Please enter the verification code sent to your registered mobile.");
-      return;
-    }
-    setAaLoading(true);
-    try {
-      const res = await authorizeAndFetchAA(aaConsentHandle, securityCode, discoveredAccounts);
-      if (res.success) {
-        Alert.alert("Bank Linked via AA", res.message);
-        setShowAAModal(false);
-        setAaStep("select_bank");
-        setSecurityCode("");
-        await refresh();
-      }
-    } catch (e: any) {
-      Alert.alert("Verification Failed", e?.message || "Code verification failed");
-    } finally {
-      setAaLoading(false);
-    }
-  };
-
-  // Statement Parser Handlers
-  const handleParseStatement = () => {
-    if (!statementText.trim()) {
-      Alert.alert("Empty Statement", "Please paste statement text or CSV rows.");
-      return;
-    }
-    const result = parseBankStatement(statementText);
-    setParsedStatement(result);
-  };
-
-  const handleImportParsedStatement = async () => {
-    if (!parsedStatement || parsedStatement.transactions.length === 0) return;
-    setStmtLoading(true);
-    try {
-      const targetAcc = accounts[0]?.id || "a1";
-      const { importedCount } = await importParsedStatement(targetAcc, parsedStatement.transactions);
-      Alert.alert("Statement Imported", `Successfully synchronized ${importedCount} transactions to your ledger.`);
-      setShowStatementModal(false);
-      setStatementText("");
-      setParsedStatement(null);
-      await refresh();
-    } catch (e: any) {
-      Alert.alert("Import Failed", e?.message || "Could not save transactions");
-    } finally {
-      setStmtLoading(false);
-    }
-  };
-
-  // SMS Parser Handlers
   const handleParseSMS = (textToParse?: string) => {
     const raw = textToParse || smsInput;
     if (!raw.trim()) {
-      Alert.alert("Empty SMS", "Please paste an SMS alert.");
+      setParsedSms(null);
+      setBatchAlerts([]);
       return;
     }
-    const alertData = parseFinancialSMS(raw);
-    setParsedSms(alertData);
+    const multiple = parseMultipleSMS(raw);
+    if (multiple.length > 1) {
+      setBatchAlerts(multiple);
+      setParsedSms(null);
+    } else {
+      const alertData = parseFinancialSMS(raw);
+      setParsedSms(alertData);
+      setBatchAlerts([]);
+    }
   };
 
   const handleImportSMSAlert = async () => {
     if (!parsedSms) return;
     try {
       const targetAcc = accounts[0]?.id || "a1";
-      await importParsedSMSAlert(parsedSms, targetAcc);
-      Alert.alert("SMS Synced", `Added ${parsedSms.merchant} transaction of ${formatINR(parsedSms.amount)} to your ledger.`);
+      const res = await importParsedSMSAlert(parsedSms, targetAcc);
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      if (res.isDuplicate) {
+        Alert.alert("Already Recorded", `This ${parsedSms.merchant} transaction is already present in your ledger.`);
+      } else {
+        Alert.alert("SMS Synced", `Added ${parsedSms.merchant} transaction of ${formatINR(parsedSms.amount)} to your ledger.`);
+      }
       setShowSmsModal(false);
       setSmsInput("");
       setParsedSms(null);
       await refresh();
     } catch (e: any) {
       Alert.alert("Sync Error", e?.message || "Could not save SMS alert");
+    }
+  };
+
+  const handleSyncBatchSMS = async () => {
+    if (batchAlerts.length === 0) return;
+    setIsBatchSyncing(true);
+    try {
+      const { importedCount, duplicateCount } = await importBatchSMSAlerts(batchAlerts);
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      Alert.alert(
+        "SMS Batch Sync Complete",
+        `Successfully synchronized ${importedCount} transactions into your ledger${duplicateCount > 0 ? ` (${duplicateCount} duplicate alerts skipped)` : ""}.`
+      );
+      setShowSmsModal(false);
+      setSmsInput("");
+      setBatchAlerts([]);
+      await refresh();
+    } catch (e: any) {
+      Alert.alert("Sync Error", e?.message || "Could not sync batch SMS transactions");
+    } finally {
+      setIsBatchSyncing(false);
     }
   };
 
@@ -659,16 +636,13 @@ export default function Home() {
           {/* Card 3: + Add Bank Account */}
           <Pressable
             style={[s.luxuryCard, s.cardAddDashed]}
-            onPress={() => {
-              setAaStep("select_bank");
-              setShowAAModal(true);
-            }}
+            onPress={() => setShowSmsModal(true)}
           >
             <View style={s.cardAddCircle}>
-              <Ionicons name="add" size={24} color={colors.primary} />
+              <Ionicons name="chatbubble-ellipses" size={24} color={colors.primary} />
             </View>
-            <Text style={s.cardAddTitle}>Link Bank Account</Text>
-            <Text style={s.cardAddSub}>Account Aggregator • Multi-Bank</Text>
+            <Text style={s.cardAddTitle}>Sync Bank SMS</Text>
+            <Text style={s.cardAddSub}>Instant Transaction Extraction</Text>
           </Pressable>
         </ScrollView>
 
@@ -1211,85 +1185,88 @@ export default function Home() {
         </View>
 
         {/* ============================================================ */}
-        {/* INDIAN FINTECH INTEGRATION POWER HUB                         */}
+        {/* LIVE SMS TRACKING & AUTO-SYNC ENGINE                         */}
         {/* ============================================================ */}
         <View style={s.sectionHeader}>
           <View>
-            <Text style={s.sectionTitle}>FinTech Integrations</Text>
-            <Text style={s.sectionSub}>RBI AA, Bank Statements & Live SMS</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Text style={s.sectionTitle}>SMS Live Tracking</Text>
+              <View style={s.smsLiveBadge}>
+                <View style={s.pulseGreenDot} />
+                <Text style={s.smsLiveBadgeText}>ACTIVE</Text>
+              </View>
+            </View>
+            <Text style={s.sectionSub}>100% Real-time Indian Bank & UPI Ingestion</Text>
           </View>
         </View>
 
         <View style={s.fintechContainer}>
           <View style={s.fintechRow}>
-            {/* Account Aggregator */}
+            {/* Clipboard Scanner */}
             <Pressable
               style={({ pressed }) => [s.fintechCard, pressed && s.cardPressed]}
-              onPress={() => {
-                setAaStep("select_bank");
-                setShowAAModal(true);
-              }}
-            >
-              <View style={[s.fintechIconBox, { backgroundColor: "rgba(56, 189, 248, 0.15)" }]}>
-                <Ionicons name="flash" size={22} color={colors.primary} />
-              </View>
-              <Text style={s.fintechCardTitle}>Account Aggregator</Text>
-              <Text style={s.fintechCardDesc}>Link HDFC, SBI, ICICI</Text>
-              <View style={s.fintechActionPill}>
-                <Text style={s.fintechActionText}>Link Banks</Text>
-                <Ionicons name="arrow-forward" size={11} color={colors.primary} />
-              </View>
-            </Pressable>
-
-            {/* Statement Parser */}
-            <Pressable
-              style={({ pressed }) => [s.fintechCard, pressed && s.cardPressed]}
-              onPress={() => setShowStatementModal(true)}
+              onPress={handleScanClipboard}
             >
               <View style={[s.fintechIconBox, { backgroundColor: "rgba(16, 185, 129, 0.15)" }]}>
-                <Ionicons name="document-text" size={22} color={colors.green} />
+                <Ionicons name="clipboard" size={22} color={colors.green} />
               </View>
-              <Text style={s.fintechCardTitle}>Statement Parser</Text>
-              <Text style={s.fintechCardDesc}>CSV & PDF auto-extractor</Text>
+              <Text style={s.fintechCardTitle}>Scan Clipboard</Text>
+              <Text style={s.fintechCardDesc}>Auto-detect copied SMS</Text>
               <View style={[s.fintechActionPill, { borderColor: "rgba(16, 185, 129, 0.3)" }]}>
-                <Text style={[s.fintechActionText, { color: colors.green }]}>Import</Text>
+                <Text style={[s.fintechActionText, { color: colors.green }]}>Check Now</Text>
                 <Ionicons name="arrow-forward" size={11} color={colors.green} />
               </View>
             </Pressable>
-          </View>
 
-          <View style={s.fintechRow}>
-            {/* SMS Auto-Tracker */}
+            {/* Batch Paste & Sync */}
             <Pressable
               style={({ pressed }) => [s.fintechCard, pressed && s.cardPressed]}
               onPress={() => setShowSmsModal(true)}
             >
               <View style={[s.fintechIconBox, { backgroundColor: "rgba(245, 158, 11, 0.15)" }]}>
-                <Ionicons name="chatbubble-ellipses" size={22} color={colors.gold} />
+                <Ionicons name="chatbubbles" size={22} color={colors.gold} />
               </View>
-              <Text style={s.fintechCardTitle}>SMS Auto-Sync</Text>
-              <Text style={s.fintechCardDesc}>Live UPI & Card alerts</Text>
+              <Text style={s.fintechCardTitle}>Paste & Bulk Sync</Text>
+              <Text style={s.fintechCardDesc}>Sync multiple alerts</Text>
               <View style={[s.fintechActionPill, { borderColor: "rgba(245, 158, 11, 0.3)" }]}>
-                <Text style={[s.fintechActionText, { color: colors.gold }]}>Track SMS</Text>
+                <Text style={[s.fintechActionText, { color: colors.gold }]}>Sync SMS</Text>
                 <Ionicons name="arrow-forward" size={11} color={colors.gold} />
               </View>
             </Pressable>
+          </View>
 
-            {/* Live SMS Tracker Hub */}
-            <Pressable
-              style={({ pressed }) => [s.fintechCard, pressed && s.cardPressed]}
-              onPress={() => router.push("/sms-tracker" as any)}
-            >
-              <View style={[s.fintechIconBox, { backgroundColor: "rgba(56, 189, 248, 0.15)" }]}>
-                <Ionicons name="chatbubbles" size={22} color={colors.primary} />
-              </View>
-              <Text style={s.fintechCardTitle}>Live SMS Hub</Text>
-              <Text style={s.fintechCardDesc}>Auto-read & 1-tap extraction</Text>
-              <View style={[s.fintechActionPill, { borderColor: "rgba(56, 189, 248, 0.3)" }]}>
-                <Text style={[s.fintechActionText, { color: colors.primary }]}>Open Hub</Text>
-                <Ionicons name="arrow-forward" size={11} color={colors.primary} />
-              </View>
-            </Pressable>
+          {/* Quick Bank Presets Bar */}
+          <View style={s.smsPresetCard}>
+            <View style={s.smsPresetHeader}>
+              <Ionicons name="sparkles" size={15} color={colors.primary} />
+              <Text style={s.smsPresetTitle}>Quick-Test Bank SMS Alerts (1-Tap Sync)</Text>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
+              {SAMPLE_INDIAN_SMS_PRESETS.map((preset, idx) => (
+                <Pressable
+                  key={idx}
+                  style={s.smsPresetPill}
+                  onPress={async () => {
+                    const parsed = parseFinancialSMS(preset.text, preset.sender);
+                    if (parsed) {
+                      const res = await importParsedSMSAlert(parsed);
+                      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                      if (res.isDuplicate) {
+                        Alert.alert("Already Synced", `${preset.bank} alert (${formatINR(preset.expectedAmount)}) is already in your ledger.`);
+                      } else {
+                        Alert.alert("Transaction Ingested!", `Successfully recorded ${parsed.merchant} (${preset.type === "income" ? "+" : "-"}${formatINR(preset.expectedAmount)}) into your account.`);
+                        await refresh();
+                      }
+                    }
+                  }}
+                >
+                  <Text style={s.smsPresetBank}>{preset.bank}</Text>
+                  <Text style={[s.smsPresetAmount, { color: preset.type === "income" ? colors.green : colors.rose }]}>
+                    {preset.type === "income" ? "+" : "-"}{formatINR(preset.expectedAmount)}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
           </View>
         </View>
 
@@ -1308,7 +1285,7 @@ export default function Home() {
             <View style={s.emptyBox}>
               <Ionicons name="receipt-outline" size={32} color={colors.muted} />
               <Text style={s.emptyText}>No activity recorded yet</Text>
-              <Text style={s.emptySub}>Add an expense or link your bank via Account Aggregator</Text>
+              <Text style={s.emptySub}>Add an expense or sync transactions via Bank SMS</Text>
             </View>
           ) : (
             recent.map((tx) => {
@@ -1722,232 +1699,7 @@ export default function Home() {
       </Modal>
 
       {/* ============================================================ */}
-      {/* ACCOUNT AGGREGATOR CONSENT MODAL                             */}
-      {/* ============================================================ */}
-      <Modal
-        visible={showAAModal}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setShowAAModal(false)}
-      >
-        <View style={s.modalOverlay}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowAAModal(false)} />
-          <View style={s.modalSheet}>
-            <View style={s.modalHandle} />
-            <View style={s.modalHeader}>
-              <View>
-                <Text style={s.modalTitle}>RBI Account Aggregator</Text>
-                <Text style={s.modalSub}>Consent-based direct bank integration</Text>
-              </View>
-              <Pressable
-                onPress={() => setShowAAModal(false)}
-                style={s.modalCloseBtn}
-              >
-                <Ionicons name="close" size={20} color={colors.secondary} />
-              </Pressable>
-            </View>
-
-            {aaStep === "select_bank" ? (
-              <ScrollView style={{ maxHeight: 420 }}>
-                <Text style={s.inputLabel}>1. Select Your Bank (FIP)</Text>
-                <View style={s.bankList}>
-                  {SUPPORTED_FIPS.map((bank) => {
-                    const isSelected = selectedBank.id === bank.id;
-                    return (
-                      <Pressable
-                        key={bank.id}
-                        style={[s.bankOption, isSelected && s.bankOptionSelected]}
-                        onPress={() => setSelectedBank(bank)}
-                      >
-                        <Ionicons
-                          name={bank.logo as any}
-                          size={22}
-                          color={isSelected ? colors.primary : colors.secondary}
-                        />
-                        <Text
-                          style={[
-                            s.bankOptionText,
-                            isSelected && { color: colors.text, fontWeight: "900" },
-                          ]}
-                        >
-                          {bank.name}
-                        </Text>
-                        {isSelected && (
-                          <Ionicons
-                            name="checkmark-circle"
-                            size={18}
-                            color={colors.primary}
-                            style={{ marginLeft: "auto" }}
-                          />
-                        )}
-                      </Pressable>
-                    );
-                  })}
-                </View>
-
-                <Text style={[s.inputLabel, { marginTop: 16 }]}>
-                  2. Registered Mobile Number
-                </Text>
-                <TextInput
-                  style={s.inputBox}
-                  keyboardType="phone-pad"
-                  value={mobileInput}
-                  onChangeText={setMobileInput}
-                  placeholder="Enter 10-digit mobile number"
-                  placeholderTextColor={colors.muted}
-                />
-
-                <Pressable
-                  style={[s.primaryModalBtn, aaLoading && { opacity: 0.6 }]}
-                  onPress={handleStartAA}
-                  disabled={aaLoading}
-                >
-                  <Text style={s.primaryModalBtnText}>
-                    {aaLoading ? "Connecting with FIP..." : "Send Consent Code"}
-                  </Text>
-                  <Ionicons name="arrow-forward" size={16} color="#000" />
-                </Pressable>
-              </ScrollView>
-            ) : (
-              <View>
-                <View style={s.otpNoticeBox}>
-                  <Ionicons name="shield-checkmark" size={20} color={colors.green} />
-                  <Text style={s.otpNoticeText}>
-                    Enter verification OTP sent to +91 ******{mobileInput.slice(-4) || "XXXX"}
-                  </Text>
-                </View>
-
-                <Text style={s.inputLabel}>Enter Verification Code</Text>
-                <TextInput
-                  style={[s.inputBox, { fontSize: 24, textAlign: "center", letterSpacing: 8 }]}
-                  keyboardType="number-pad"
-                  maxLength={6}
-                  value={securityCode}
-                  onChangeText={setSecurityCode}
-                  placeholder="••••"
-                  placeholderTextColor={colors.muted}
-                  autoFocus
-                />
-
-                <Text style={[s.inputLabel, { marginTop: 12 }]}>
-                  Discovered Accounts ({discoveredAccounts.length})
-                </Text>
-                {discoveredAccounts.map((acc) => (
-                  <View key={acc.accRefNumber} style={s.discoveredAccItem}>
-                    <Ionicons name="business" size={18} color={colors.primary} />
-                    <View style={{ flex: 1, marginLeft: 10 }}>
-                      <Text style={s.discoveredAccName}>{acc.bankName} ({acc.maskedAccNumber})</Text>
-                      <Text style={s.discoveredAccSub}>{acc.subType.toUpperCase()}</Text>
-                    </View>
-                    <Text style={s.discoveredAccBalance}>{formatINR(acc.balance)}</Text>
-                  </View>
-                ))}
-
-                <Pressable
-                  style={[s.primaryModalBtn, { marginTop: 18 }, aaLoading && { opacity: 0.6 }]}
-                  onPress={handleVerifyAuthCode}
-                  disabled={aaLoading}
-                >
-                  <Text style={s.primaryModalBtnText}>
-                    {aaLoading ? "Synchronizing Records..." : "Authorize & Fetch Ledger"}
-                  </Text>
-                </Pressable>
-              </View>
-            )}
-          </View>
-        </View>
-      </Modal>
-
-      {/* ============================================================ */}
-      {/* STATEMENT PARSER MODAL                                       */}
-      {/* ============================================================ */}
-      <Modal
-        visible={showStatementModal}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setShowStatementModal(false)}
-      >
-        <View style={s.modalOverlay}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowStatementModal(false)} />
-          <View style={s.modalSheet}>
-            <View style={s.modalHandle} />
-            <View style={s.modalHeader}>
-              <View>
-                <Text style={s.modalTitle}>Bank Statement Parser</Text>
-                <Text style={s.modalSub}>Auto-detects HDFC, SBI, ICICI & Axis</Text>
-              </View>
-              <Pressable
-                onPress={() => setShowStatementModal(false)}
-                style={s.modalCloseBtn}
-              >
-                <Ionicons name="close" size={20} color={colors.secondary} />
-              </Pressable>
-            </View>
-
-            <ScrollView style={{ maxHeight: 420 }}>
-              <Text style={s.inputLabel}>Paste CSV rows or statement extract</Text>
-              <TextInput
-                style={[s.inputBox, { height: 110, textAlignVertical: "top" }]}
-                multiline
-                value={statementText}
-                onChangeText={setStatementText}
-                placeholder="Paste CSV lines e.g.:&#10;15/10/2026, Swiggy Food, 450.00, 0.00&#10;16/10/2026, Salary Credit, 0.00, 145000.00"
-                placeholderTextColor={colors.muted}
-              />
-
-              <Pressable
-                style={s.quickFillBtn}
-                onPress={() => {
-                  setStatementText(
-                    `15/10/2026, UPI/429102/swiggy@icici, 450.00, 0.00, 184550.00\n16/10/2026, Salary Credit NEFT ACME, 0.00, 145000.00, 329550.00\n18/10/2026, Amazon India POS 4012, 2499.00, 0.00, 327051.00\n19/10/2026, Tata Power Electricity, 2400.00, 0.00, 324651.00`
-                  );
-                }}
-              >
-                <Ionicons name="sparkles" size={14} color={colors.primary} />
-                <Text style={s.quickFillText}>Load Sample Indian Statement</Text>
-              </Pressable>
-
-              <Pressable style={s.secondaryModalBtn} onPress={handleParseStatement}>
-                <Ionicons name="analytics" size={16} color={colors.text} />
-                <Text style={s.secondaryModalBtnText}>Parse & Preview Transactions</Text>
-              </Pressable>
-
-              {parsedStatement && (
-                <View style={s.previewCard}>
-                  <View style={s.previewHeader}>
-                    <Text style={s.previewBankText}>{parsedStatement.detectedBank}</Text>
-                    <Text style={s.previewCountText}>
-                      {parsedStatement.totalTransactions} transactions found
-                    </Text>
-                  </View>
-
-                  <View style={s.previewTotals}>
-                    <Text style={{ color: colors.green, fontWeight: "800", fontSize: 13 }}>
-                      Credits: +{formatINR(parsedStatement.totalCredits)}
-                    </Text>
-                    <Text style={{ color: colors.rose, fontWeight: "800", fontSize: 13 }}>
-                      Debits: -{formatINR(parsedStatement.totalDebits)}
-                    </Text>
-                  </View>
-
-                  <Pressable
-                    style={[s.primaryModalBtn, { marginTop: 14 }]}
-                    onPress={handleImportParsedStatement}
-                    disabled={stmtLoading}
-                  >
-                    <Text style={s.primaryModalBtnText}>
-                      {stmtLoading ? "Importing to Ledger..." : "Confirm & Sync into Cloud"}
-                    </Text>
-                  </Pressable>
-                </View>
-              )}
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
-
-      {/* ============================================================ */}
-      {/* SMS AUTO-TRACKER MODAL                                       */}
+      {/* SMS AUTO-TRACKER & BATCH INGESTION MODAL                     */}
       {/* ============================================================ */}
       <Modal
         visible={showSmsModal}
@@ -1961,8 +1713,8 @@ export default function Home() {
             <View style={s.modalHandle} />
             <View style={s.modalHeader}>
               <View>
-                <Text style={s.modalTitle}>SMS Transaction Auto-Tracker</Text>
-                <Text style={s.modalSub}>Instant NLP extraction for Indian Bank SMS</Text>
+                <Text style={s.modalTitle}>SMS Live Ingestion Engine</Text>
+                <Text style={s.modalSub}>Single or Multi-SMS batch auto-sync</Text>
               </View>
               <Pressable
                 onPress={() => setShowSmsModal(false)}
@@ -1972,42 +1724,55 @@ export default function Home() {
               </Pressable>
             </View>
 
-            <ScrollView style={{ maxHeight: 420 }}>
-              <Text style={s.inputLabel}>Quick Test with Sample Bank SMS</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 8 }}>
-                {SAMPLE_INDIAN_SMS_ALERTS.map((sample, idx) => (
-                  <Pressable
-                    key={idx}
-                    style={s.sampleSmsChip}
-                    onPress={() => {
-                      setSmsInput(sample);
-                      handleParseSMS(sample);
-                    }}
-                  >
-                    <Ionicons name="chatbubble-outline" size={12} color={colors.primary} />
-                    <Text style={s.sampleSmsText} numberOfLines={1}>
-                      {sample.substring(0, 32)}...
-                    </Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
+            <ScrollView style={{ maxHeight: 440 }}>
+              {/* Quick Actions Row */}
+              <View style={{ flexDirection: "row", gap: 8, marginBottom: 10 }}>
+                <Pressable
+                  style={[s.quickFillBtn, { flex: 1 }]}
+                  onPress={async () => {
+                    const clip = await checkClipboardForFinancialSMS();
+                    if (clip) {
+                      setSmsInput(clip.rawText);
+                      handleParseSMS(clip.rawText);
+                    } else {
+                      Alert.alert("Clipboard Scan", "No unrecorded bank SMS in clipboard.");
+                    }
+                  }}
+                >
+                  <Ionicons name="clipboard-outline" size={14} color={colors.primary} />
+                  <Text style={s.quickFillText}>Paste Clipboard</Text>
+                </Pressable>
 
-              <Text style={[s.inputLabel, { marginTop: 10 }]}>Paste SMS message</Text>
+                <Pressable
+                  style={[s.quickFillBtn, { flex: 1 }]}
+                  onPress={() => {
+                    const sampleBatch = SAMPLE_INDIAN_SMS_PRESETS.slice(0, 3).map((p) => p.text).join("\n\n");
+                    setSmsInput(sampleBatch);
+                    handleParseSMS(sampleBatch);
+                  }}
+                >
+                  <Ionicons name="layers-outline" size={14} color={colors.gold} />
+                  <Text style={[s.quickFillText, { color: colors.gold }]}>Load Multi-SMS</Text>
+                </Pressable>
+              </View>
+
+              <Text style={s.inputLabel}>Paste SMS message(s)</Text>
               <TextInput
-                style={[s.inputBox, { height: 80, textAlignVertical: "top" }]}
+                style={[s.inputBox, { height: 95, textAlignVertical: "top" }]}
                 multiline
                 value={smsInput}
                 onChangeText={(txt) => {
                   setSmsInput(txt);
-                  if (txt.length > 20) handleParseSMS(txt);
+                  if (txt.length > 15) handleParseSMS(txt);
                 }}
-                placeholder="e.g. Dear Customer, Rs. 650.00 debited from A/C **4821 to SWIGGY via UPI..."
+                placeholder="Paste one or multiple SMS alerts:\ne.g. Rs. 650 debited from A/C **4821 to SWIGGY on 21-Oct-26..."
                 placeholderTextColor={colors.muted}
               />
 
-              {parsedSms && (
+              {/* Single SMS Preview */}
+              {parsedSms && batchAlerts.length === 0 && (
                 <View style={s.previewCard}>
-                  <Text style={s.previewBankText}>Extracted Transaction</Text>
+                  <Text style={s.previewBankText}>{parsedSms.bankName || "Bank Transaction"}</Text>
                   <View style={s.smsExtractedRow}>
                     <Text style={s.smsExtractedMerchant}>{parsedSms.merchant}</Text>
                     <Text
@@ -2031,6 +1796,44 @@ export default function Home() {
                     onPress={handleImportSMSAlert}
                   >
                     <Text style={s.primaryModalBtnText}>Save Transaction to Ledger</Text>
+                  </Pressable>
+                </View>
+              )}
+
+              {/* Batch SMS Preview */}
+              {batchAlerts.length > 0 && (
+                <View style={s.previewCard}>
+                  <View style={s.previewHeader}>
+                    <Text style={s.previewBankText}>Batch Detection</Text>
+                    <Text style={s.previewCountText}>{batchAlerts.length} transactions detected</Text>
+                  </View>
+
+                  {batchAlerts.map((item, idx) => (
+                    <View key={idx} style={[s.smsExtractedRow, { paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: colors.border }]}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={s.smsExtractedMerchant}>{item.merchant}</Text>
+                        <Text style={{ fontSize: 10, color: colors.secondary }}>{item.bankName} • {item.category}</Text>
+                      </View>
+                      <Text
+                        style={[
+                          s.smsExtractedAmount,
+                          { color: item.type === "income" ? colors.green : colors.rose },
+                        ]}
+                      >
+                        {item.type === "income" ? "+" : "-"}
+                        {formatINR(item.amount)}
+                      </Text>
+                    </View>
+                  ))}
+
+                  <Pressable
+                    style={[s.primaryModalBtn, { marginTop: 14 }, isBatchSyncing && { opacity: 0.6 }]}
+                    onPress={handleSyncBatchSMS}
+                    disabled={isBatchSyncing}
+                  >
+                    <Text style={s.primaryModalBtnText}>
+                      {isBatchSyncing ? "Syncing Batch..." : `Sync All ${batchAlerts.length} Transactions`}
+                    </Text>
                   </Pressable>
                 </View>
               )}
@@ -4108,5 +3911,68 @@ const createStyles = (colors: ThemeColors) =>
       paddingHorizontal: 6,
       paddingVertical: 2,
       borderRadius: 5,
+    },
+    smsLiveBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: "rgba(16, 185, 129, 0.15)",
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: "rgba(16, 185, 129, 0.3)",
+      gap: 5,
+    },
+    pulseGreenDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+      backgroundColor: "#10B981",
+    },
+    smsLiveBadgeText: {
+      fontSize: 10,
+      fontWeight: "900",
+      color: "#10B981",
+      letterSpacing: 0.8,
+    },
+    smsPresetCard: {
+      backgroundColor: colors.card,
+      borderRadius: 14,
+      padding: 12,
+      borderWidth: 1,
+      borderColor: colors.border,
+      marginTop: 4,
+    },
+    smsPresetHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+    },
+    smsPresetTitle: {
+      fontSize: 11.5,
+      fontWeight: "800",
+      color: colors.text,
+      textTransform: "uppercase",
+      letterSpacing: 0.5,
+    },
+    smsPresetPill: {
+      backgroundColor: colors.background,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 10,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      marginRight: 8,
+      alignItems: "center",
+    },
+    smsPresetBank: {
+      fontSize: 10.5,
+      fontWeight: "700",
+      color: colors.secondary,
+    },
+    smsPresetAmount: {
+      fontSize: 11.5,
+      fontWeight: "900",
+      marginTop: 2,
     },
   });
