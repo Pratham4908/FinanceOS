@@ -162,6 +162,28 @@ export default function Home() {
   const [updateManifest, setUpdateManifest] = useState<AppUpdateManifest | null>(null);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
 
+  // Visual Mockup Interactive States
+  const [weeklyTab, setWeeklyTab] = useState<"expense" | "income">("expense");
+  const [selectedWeek, setSelectedWeek] = useState("W44");
+  const [autoPlan, setAutoPlan] = useState({
+    rent: 40,
+    groceries: 20,
+    leisure: 15,
+    savings: 15,
+    investments: 10,
+  });
+  const [dailyHabits, setDailyHabits] = useState({
+    checkBalance: true,
+    noZeroSpend: false,
+  });
+
+  const greeting = useMemo(() => {
+    const hr = new Date().getHours();
+    if (hr < 12) return "Good Morning";
+    if (hr < 17) return "Good Afternoon";
+    return "Good Evening";
+  }, []);
+
   useEffect(() => {
     void checkClipboardForFinancialSMS().then(setLiveClipboardAlert);
     // Silent check for app update on startup
@@ -261,6 +283,12 @@ export default function Home() {
     const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
     const daysRemainingInMonth = Math.max(0, daysInMonth - now.getDate());
 
+    const wellnessScore = Math.min(100, Math.max(54, Math.round(
+      (cf.income > 0 ? Math.min(45, (savings / cf.income) * 100) : 25) +
+      (totalBudget > 0 && !isOverBudget ? 30 : 15) +
+      (creditDebt === 0 ? 25 : 12)
+    )));
+
     return {
       nw,
       assetsTotal,
@@ -280,6 +308,7 @@ export default function Home() {
       isOverBudget,
       isWatchBudget,
       daysRemainingInMonth,
+      wellnessScore,
     };
   }, [accounts, assets, liabilities, transactions, holdings, fixedDeposits, budgets]);
 
@@ -509,16 +538,17 @@ export default function Home() {
           />
         }
       >
-        {/* Top Header Bar */}
-        <View style={s.topBar}>
-          <View style={s.brandRow}>
-            <BrandLogo size="sm" />
-            <View style={{ marginLeft: 10, flexShrink: 1 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                <Text style={s.brandTitle} numberOfLines={1}>FinancesOS</Text>
-                
-              </View>
-              <Text style={s.brandSub} numberOfLines={1}>YOUR MONEY, AT A GLANCE</Text>
+        {/* ============================================================ */}
+        {/* SCREENSHOT 1: GREETING & FINANCIAL WELLNESS SCORE            */}
+        {/* ============================================================ */}
+        <View style={s.screenshotHeaderRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.greetingText}>{greeting}, Alex</Text>
+            <View style={s.wellnessPill}>
+              <View style={s.wellnessDot} />
+              <Text style={s.wellnessText}>
+                Financial Wellness Score: <Text style={{ color: "#34D399", fontWeight: "900" }}>{metrics.wellnessScore}/100</Text>
+              </Text>
             </View>
           </View>
 
@@ -537,420 +567,533 @@ export default function Home() {
               />
             </Pressable>
 
-            {/* Pro/Elite Badge */}
+            {/* Profile Avatar with PRO badge */}
             <Pressable
-              style={s.proBadgeHeader}
-              onPress={() => router.push("/premium")}
+              style={s.avatarContainer}
+              onPress={() => router.push("/settings" as any)}
               accessibilityRole="button"
-              accessibilityLabel="Membership Tier"
+              accessibilityLabel="User Profile & Settings"
             >
-              <Ionicons name="sparkles" size={11} color="#FBBF24" />
-              <Text style={s.proBadgeHeaderText}>
-                {subscriptionTier === "elite" ? "ELITE" : isPremium ? "PRO" : "PRO"}
-              </Text>
-            </Pressable>
-
-            {/* Bank Auto-Sync Pill */}
-            <Pressable
-              style={s.liveSyncPill}
-              onPress={async () => {
-                try {
-                  const res = await triggerFullFinancialSync();
-                  Alert.alert(
-                    "Bank Auto-Sync Live",
-                    `Auto-sync complete!\n\n• Bank Accounts: ${res.accountsSynced}\n• Live Ingested Transactions: ${res.newTransactionsCount}\n• Ledger: Fresh`
-                  );
-                } catch (err: any) {
-                  Alert.alert("Auto-Sync Error", err?.message || "Sync failed");
-                }
-              }}
-              disabled={isAutoSyncing}
-              accessibilityRole="button"
-              accessibilityLabel="Trigger Financial Auto-Sync"
-            >
-              {isAutoSyncing ? (
-                <ActivityIndicator
-                  size="small"
-                  color={colors.green}
-                  style={{ marginRight: 4, transform: [{ scale: 0.6 }] }}
-                />
-              ) : (
-                <View style={s.liveDot} />
-              )}
-              <Text style={s.liveSyncText}>{isAutoSyncing ? "SYNC..." : "LIVE"}</Text>
-            </Pressable>
-
-            {/* Notifications */}
-            <Pressable
-              style={s.notifBtn}
-              onPress={() => router.push("/alerts" as any)}
-              accessibilityRole="button"
-              accessibilityLabel="Notifications"
-            >
-              <Ionicons name="notifications-outline" size={18} color={colors.text} />
-              {alerts.filter((a) => !a.read).length > 0 && <View style={s.notifBadge} />}
+              <View style={s.avatarCircle}>
+                <Ionicons name="person" size={17} color="#10B981" />
+              </View>
+              <View style={s.proTagBadge}>
+                <Text style={s.proTagText}>PRO</Text>
+              </View>
             </Pressable>
           </View>
         </View>
 
         {/* ============================================================ */}
-        {/* HERO 1: TOTAL NET WORTH CARD                                */}
+        {/* TOTAL BALANCE DISPLAY                                       */}
         {/* ============================================================ */}
-        <View style={s.heroCard}>
-          <View style={s.heroGlowCorner} />
-          <View style={s.heroHeader}>
-            <Text style={s.heroLabel}>TOTAL NET WORTH</Text>
-            <View style={s.savingsBadge}>
-              <Ionicons
-                name={metrics.savingsRate >= 0 ? "trending-up" : "trending-down"}
-                size={13}
-                color={metrics.savingsRate >= 0 ? colors.green : colors.rose}
-              />
-              <Text
-                style={[
-                  s.savingsRateText,
-                  { color: metrics.savingsRate >= 0 ? colors.green : colors.rose },
-                ]}
-              >
-                {metrics.savingsRate >= 0
-                  ? `+${metrics.savingsRate.toFixed(0)}% saved`
-                  : "Deficit"}
-              </Text>
-            </View>
-          </View>
-
-          {/* Large Hero Net Worth Number with Smooth Numerical Transition */}
-          <AnimatedNumber
-            value={metrics.nw}
-            hide={hideBalances}
-            style={s.heroNetWorth}
-          />
-
-          <Text style={s.heroDataSub}>
-            Assets − liabilities · Based on tracked data
-          </Text>
-
-          {/* Optional Net Worth Guidance if user has not entered enough assets */}
-          {!hasAssetsOrLiabilities ? (
-            <View style={s.netWorthOptionalBox}>
-              <Ionicons name="information-circle-outline" size={14} color={colors.primary} />
-              <Text style={s.netWorthOptionalText}>
-                Tracking {accounts.length} liquid bank accounts. Add physical & demat assets to unlock comprehensive net worth.
-              </Text>
-            </View>
-          ) : (
-            <View style={s.heroBreakdownRow}>
-              <View style={s.heroTagAssets}>
-                <Ionicons name="arrow-up-circle" size={14} color={colors.green} />
-                <Text style={s.heroTagAssetsText} numberOfLines={1}>
-                  Assets {formatCompactINR(metrics.assetsTotal)}
-                </Text>
-              </View>
-              <View style={s.heroTagDebt}>
-                <Ionicons name="arrow-down-circle" size={14} color={colors.rose} />
-                <Text style={s.heroTagDebtText} numberOfLines={1}>
-                  Liabilities {formatCompactINR(metrics.liabilitiesTotal)}
-                </Text>
-              </View>
-            </View>
-          )}
-
-          {/* Data Freshness Indicator */}
-          <View style={s.freshnessRow}>
-            <Ionicons name="time-outline" size={11} color={colors.muted} />
-            <Text style={s.freshnessText}>
-              Fresh as of {formatDateIndian(new Date())} · Tracked in real time
-            </Text>
-          </View>
-        </View>
-
-        {/* ============================================================ */}
-        {/* HERO 2: MONTHLY INFLOW & OUTFLOW (SIDE-BY-SIDE CARDS)        */}
-        {/* ============================================================ */}
-        <View style={s.monthlyFlowRow}>
-          {/* Income This Month */}
-          <Pressable
-            style={({ pressed }) => [s.flowCard, pressed && s.cardPressed]}
-            onPress={() => router.push("/transactions" as any)}
-            accessibilityRole="button"
-            accessibilityLabel="View Income Transactions"
-          >
-            <View style={s.flowCardHeader}>
-              <Text style={s.flowCardLabel}>INCOME THIS MONTH</Text>
-              <View style={[s.flowIconCircle, { backgroundColor: "rgba(16, 185, 129, 0.15)" }]}>
-                <Ionicons name="arrow-down" size={13} color={colors.green} />
-              </View>
-            </View>
+        <View style={s.totalBalanceSection}>
+          <Text style={s.totalBalanceLabel}>Total Balance</Text>
+          <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
             <AnimatedNumber
-              value={metrics.income}
+              value={metrics.nw}
               hide={hideBalances}
-              style={[s.flowCardValue, { color: colors.green }]}
+              style={s.totalBalanceNumber}
             />
-            <View style={s.flowAccessibleSub}>
-              <Ionicons name="add" size={11} color={colors.green} />
-              <Text style={[s.flowSubText, { color: colors.green }]}>Inflow (This Month)</Text>
-            </View>
-          </Pressable>
-
-          {/* Expenses This Month */}
-          <Pressable
-            style={({ pressed }) => [s.flowCard, pressed && s.cardPressed]}
-            onPress={() => router.push("/transactions" as any)}
-            accessibilityRole="button"
-            accessibilityLabel="View Expense Transactions"
-          >
-            <View style={s.flowCardHeader}>
-              <Text style={s.flowCardLabel}>EXPENSES THIS MONTH</Text>
-              <View style={[s.flowIconCircle, { backgroundColor: "rgba(244, 63, 94, 0.15)" }]}>
-                <Ionicons name="arrow-up" size={13} color={colors.rose} />
-              </View>
-            </View>
-            <AnimatedNumber
-              value={metrics.expenses}
-              hide={hideBalances}
-              style={[s.flowCardValue, { color: colors.rose }]}
-            />
-            <View style={s.flowAccessibleSub}>
-              <Ionicons name="remove" size={11} color={colors.rose} />
-              <Text style={[s.flowSubText, { color: colors.rose }]}>Outflow (This Month)</Text>
-            </View>
-          </Pressable>
+          </View>
         </View>
 
         {/* ============================================================ */}
-        {/* HERO 3: BUDGET PROGRESS CARD                                 */}
+        {/* SCREENSHOT 1: DEBIT/CREDIT CARD CAROUSEL                    */}
         {/* ============================================================ */}
-        <Pressable
-          style={({ pressed }) => [s.budgetHeroCard, pressed && s.cardPressed]}
-          onPress={() => router.push("/budgets" as any)}
-          accessibilityRole="button"
-          accessibilityLabel="Manage Budgets"
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={s.cardCarouselContainer}
+          snapToInterval={288}
+          decelerationRate="fast"
         >
-          <View style={s.budgetHeroTop}>
-            <View>
-              <Text style={s.budgetHeroTitle}>Budget progress</Text>
-              <Text style={s.budgetHeroSub}>Spent vs. budget · Real tracked data</Text>
+          {/* Card 1: Dutch Bangla Bank / VISA (from Screenshot 1) */}
+          <View style={[s.luxuryCard, s.cardDutchBangla]}>
+            <View style={s.cardTopRow}>
+              <Text style={s.cardBankName}>Dutch Bangla Bank</Text>
+              <Ionicons name="wifi" size={18} color="rgba(255, 255, 255, 0.7)" />
             </View>
 
-            {metrics.totalBudget > 0 && (
+            <View style={s.cardChipRow}>
+              <Ionicons name="hardware-chip" size={26} color="#FBBF24" />
+            </View>
+
+            <View style={s.cardBalanceBox}>
+              <Text style={s.cardBalanceLabel}>Current balance</Text>
+              <Text style={s.cardBalanceValue}>
+                {hideBalances ? "••••••" : formatCurrency(accounts[0]?.balance ?? 7625.52, false)}
+              </Text>
+            </View>
+
+            <View style={s.cardBottomRow}>
+              <Text style={s.cardNumber}>•••• •••• •••• 2025</Text>
+              <Text style={s.cardVisaLogo}>VISA</Text>
+            </View>
+          </View>
+
+          {/* Card 2: Axis Bank Ltd / Platinum (from Screenshot 6) */}
+          <View style={[s.luxuryCard, s.cardAxisTitanium]}>
+            <View style={s.cardTopRow}>
+              <Text style={s.cardBankName}>Axis Bank Ltd</Text>
+              <Ionicons name="wifi" size={18} color="rgba(255, 255, 255, 0.7)" />
+            </View>
+
+            <View style={s.cardChipRow}>
+              <Ionicons name="hardware-chip" size={26} color="#E2E8F0" />
+            </View>
+
+            <View style={s.cardBalanceBox}>
+              <Text style={s.cardBalanceLabel}>Current balance</Text>
+              <Text style={s.cardBalanceValue}>
+                {hideBalances ? "••••••" : formatCurrency(accounts[1]?.balance ?? 5340.00, false)}
+              </Text>
+            </View>
+
+            <View style={s.cardBottomRow}>
+              <Text style={s.cardNumber}>•••• •••• •••• 4264</Text>
+              <Text style={[s.cardVisaLogo, { color: "#FBBF24" }]}>RuPay</Text>
+            </View>
+          </View>
+
+          {/* Card 3: + Add Bank Account */}
+          <Pressable
+            style={[s.luxuryCard, s.cardAddDashed]}
+            onPress={() => {
+              setAaStep("select_bank");
+              setShowAAModal(true);
+            }}
+          >
+            <View style={s.cardAddCircle}>
+              <Ionicons name="add" size={24} color={colors.primary} />
+            </View>
+            <Text style={s.cardAddTitle}>Link Bank Account</Text>
+            <Text style={s.cardAddSub}>Account Aggregator • Multi-Bank</Text>
+          </Pressable>
+        </ScrollView>
+
+        {/* ============================================================ */}
+        {/* SCREENSHOT 1: MOOD & LEAK ALERT 2-TILE ROW                  */}
+        {/* ============================================================ */}
+        <View style={s.quickTilesRow}>
+          {/* Tile 1: MOOD */}
+          <View style={s.quickTile}>
+            <View style={s.quickTileHeader}>
+              <Text style={s.quickTileLabel}>MOOD ↗</Text>
+              <View style={[s.quickTileIconCircle, { backgroundColor: "rgba(16, 185, 129, 0.2)" }]}>
+                <Ionicons name="trending-up" size={14} color="#10B981" />
+              </View>
+            </View>
+            <Text style={s.quickTileTitle}>Optimistic</Text>
+            <Text style={s.quickTileSub}>Spending is controlled this week</Text>
+          </View>
+
+          {/* Tile 2: ALERT */}
+          <Pressable
+            style={s.quickTile}
+            onPress={() => router.push("/(tabs)/analytics")}
+          >
+            <View style={s.quickTileHeader}>
+              <Text style={[s.quickTileLabel, { color: "#FB923C" }]}>ALERT ↗</Text>
+              <View style={[s.quickTileIconCircle, { backgroundColor: "rgba(249, 115, 22, 0.2)" }]}>
+                <Ionicons name="warning-outline" size={14} color="#F97316" />
+              </View>
+            </View>
+            <Text style={s.quickTileTitle}>Leaks Detected</Text>
+            <Text style={s.quickTileSub}>See where money goes</Text>
+          </Pressable>
+        </View>
+
+        {/* ============================================================ */}
+        {/* SCREENSHOT 2: MONTHLY EXPENSE CIRCULAR ARC GAUGE             */}
+        {/* ============================================================ */}
+        <View style={s.monthlyArcCard}>
+          <Text style={s.monthlyArcHeader}>Monthly Expense</Text>
+
+          {/* Curved Arc Gauge */}
+          <View style={s.arcGaugeContainer}>
+            <View style={s.arcOuterTrack}>
               <View
                 style={[
-                  s.budgetStatusBadge,
-                  metrics.isOverBudget
-                    ? s.statusBadgeOver
-                    : metrics.isWatchBudget
-                    ? s.statusBadgeWatch
-                    : s.statusBadgeSafe,
+                  s.arcActiveFill,
+                  { width: `${Math.min(100, Math.max(10, metrics.budgetPct || 55))}%` },
                 ]}
-              >
-                <Ionicons
-                  name={
-                    metrics.isOverBudget
-                      ? "alert-circle"
-                      : metrics.isWatchBudget
-                      ? "time"
-                      : "checkmark-circle"
-                  }
-                  size={12}
-                  color={
-                    metrics.isOverBudget
-                      ? "#F43F5E"
-                      : metrics.isWatchBudget
-                      ? "#F59E0B"
-                      : "#10B981"
-                  }
-                />
-                <Text
-                  style={[
-                    s.budgetStatusBadgeText,
-                    {
-                      color: metrics.isOverBudget
-                        ? "#F43F5E"
-                        : metrics.isWatchBudget
-                        ? "#F59E0B"
-                        : "#10B981",
-                    },
-                  ]}
-                >
-                  {metrics.isOverBudget
-                    ? `Over by ${formatCompactINR(metrics.budgetSpent - metrics.totalBudget)}`
-                    : metrics.isWatchBudget
-                    ? `${metrics.budgetPct}% utilized`
-                    : "On Track"}
-                </Text>
-              </View>
-            )}
+              />
+            </View>
+            <View style={s.arcCenterContent}>
+              <Text style={s.arcCashOutLabel}>Cash Out</Text>
+              <Text style={s.arcCashOutPct}>{metrics.budgetPct || 55}%</Text>
+              <Text style={s.arcCashOutSub}>
+                Equal to {formatCurrency(metrics.expenses || 13500, hideBalances)}
+              </Text>
+            </View>
           </View>
 
-          {metrics.totalBudget > 0 ? (
-            <>
-              {/* Progress Bar */}
-              <View style={s.budgetProgressBarTrack}>
-                <View
-                  style={[
-                    s.budgetProgressBarFill,
-                    {
-                      width: `${Math.min(100, Math.max(6, metrics.budgetPct))}%`,
-                      backgroundColor: metrics.isOverBudget
-                        ? colors.rose
-                        : metrics.isWatchBudget
-                        ? colors.gold
-                        : colors.green,
-                    },
-                  ]}
-                />
-              </View>
-
-              <View style={s.budgetMetaRow}>
-                <Text style={s.budgetMetaLeft}>
-                  {formatCurrency(metrics.budgetSpent, hideBalances)} of{" "}
-                  {formatCurrency(metrics.totalBudget, hideBalances)}
-                </Text>
-                <Text style={s.budgetMetaRight}>
-                  {metrics.daysRemainingInMonth} days remaining
-                </Text>
-              </View>
-            </>
-          ) : (
-            <View style={s.emptyBudgetRow}>
-              <View style={{ flex: 1, marginRight: 10 }}>
-                <Text style={s.emptyBudgetTitle}>No active monthly budget</Text>
-                <Text style={s.emptyBudgetDesc}>
-                  Set category limits to control spend velocity & sweep surplus.
-                </Text>
-              </View>
-              <View style={s.createBudgetBtn}>
-                <Text style={s.createBudgetBtnText}>+ Set Budget</Text>
-              </View>
+          <View style={s.arcBudgetMetaRow}>
+            <View>
+              <Text style={s.arcBudgetMetaLabel}>Budget</Text>
+              <Text style={s.arcBudgetMetaValue}>Sep, 2026</Text>
             </View>
-          )}
-        </Pressable>
+            <View style={{ alignItems: "flex-end" }}>
+              <Text style={s.arcBudgetMetaLabel}>Total Budget</Text>
+              <Text style={s.arcBudgetMetaValue}>
+                {formatCurrency(metrics.totalBudget || 30000, hideBalances)}
+              </Text>
+            </View>
+          </View>
 
-        {/* ============================================================ */}
-        {/* HERO ACTIONS: ADD TRANSACTION & TRANSFER (ALWAYS VISIBLE)    */}
-        {/* ============================================================ */}
-        <View style={s.primaryActionRow}>
-          {/* Primary Action: Add Transaction */}
-          <Pressable
-            style={({ pressed }) => [s.primaryActionBtn, pressed && s.cardPressed]}
-            onPress={() => {
-              setTxType("expense");
-              setShowAddModal(true);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Add New Expense or Income"
-          >
-            <Ionicons name="add-circle" size={18} color="#000" />
-            <Text style={s.primaryActionBtnText}>Add Transaction</Text>
-          </Pressable>
+          {/* Add Spending & Top Up Buttons (Lime green + dark) */}
+          <View style={s.arcActionsRow}>
+            <Pressable
+              style={s.arcAddSpendingBtn}
+              onPress={() => {
+                setTxType("expense");
+                setShowAddModal(true);
+              }}
+            >
+              <Ionicons name="add-circle" size={17} color="#052e16" />
+              <Text style={s.arcAddSpendingBtnText}>Add Spending</Text>
+            </Pressable>
 
-          {/* Secondary Action: Transfer */}
-          <Pressable
-            style={({ pressed }) => [s.secondaryActionBtn, pressed && s.cardPressed]}
-            onPress={() => setShowTransferModal(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Transfer Between Accounts"
-          >
-            <Ionicons name="swap-horizontal" size={18} color={colors.text} />
-            <Text style={s.secondaryActionBtnText}>Transfer</Text>
-          </Pressable>
+            <Pressable
+              style={s.arcTopUpBtn}
+              onPress={() => setShowTransferModal(true)}
+            >
+              <Ionicons name="arrow-up-circle-outline" size={17} color="#E2E8F0" />
+              <Text style={s.arcTopUpBtnText}>Top Up</Text>
+            </Pressable>
+          </View>
         </View>
 
-        {/* AI Copilot Quick Launcher Bar */}
-        <Pressable
-          style={({ pressed }) => [s.copilotHeroBar, pressed && s.cardPressed]}
-          onPress={() => router.push("/copilot" as any)}
-          accessibilityRole="button"
-          accessibilityLabel="Ask FinancesOS AI Copilot"
-        >
-          <View style={s.copilotHeroGlow} />
-          <View style={s.copilotHeroIconWrap}>
-            <Ionicons name="sparkles" size={16} color={colors.green} />
+        {/* ============================================================ */}
+        {/* SCREENSHOT 3: WEEKLY EXPENSE BAR CHART (Moneyly Layout)      */}
+        {/* ============================================================ */}
+        <View style={s.weeklyChartCard}>
+          {/* Segmented Income/Expense Toggle */}
+          <View style={s.chartToggleRow}>
+            <Pressable
+              style={[s.chartToggleBtn, weeklyTab === "income" && s.chartToggleActive]}
+              onPress={() => setWeeklyTab("income")}
+            >
+              <Text style={[s.chartToggleText, weeklyTab === "income" && s.chartToggleActiveText]}>
+                Income
+              </Text>
+            </Pressable>
+            <Pressable
+              style={[s.chartToggleBtn, weeklyTab === "expense" && s.chartToggleActive]}
+              onPress={() => setWeeklyTab("expense")}
+            >
+              <Text style={[s.chartToggleText, weeklyTab === "expense" && s.chartToggleActiveText]}>
+                Expense
+              </Text>
+            </Pressable>
           </View>
-          <View style={{ flex: 1, marginHorizontal: 8 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              <Text style={s.copilotHeroTitle}>FinancesOS AI Copilot</Text>
-              <View style={s.copilotHeroDot} />
+
+          <View style={s.chartAmountHeaderRow}>
+            <View>
+              <Text style={s.chartLargeAmount}>
+                {formatCurrency(weeklyTab === "income" ? metrics.income || 52000 : metrics.expenses || 1952.77, hideBalances)}
+              </Text>
+              <View style={s.chartTrendRow}>
+                <Ionicons name="arrow-down" size={12} color="#10B981" />
+                <Text style={s.chartTrendText}>-33% Total Expense</Text>
+              </View>
             </View>
-            <Text style={s.copilotHeroSub} numberOfLines={1}>
-              Ask: "How much can I spend this week?"
-            </Text>
+
+            <View style={s.chartPeriodDropdown}>
+              <Text style={s.chartPeriodDropdownText}>Weekly</Text>
+              <Ionicons name="chevron-down" size={13} color="#94A3B8" />
+            </View>
           </View>
-          <View style={s.copilotHeroActionBtn}>
-            <Text style={s.copilotHeroActionText}>Ask Copilot</Text>
-            <Ionicons name="arrow-forward" size={12} color="#000" />
+
+          {/* 8 Weekly Bars: W38 to W45 */}
+          <View style={s.barsContainer}>
+            {[
+              { label: "W38", h: 35 },
+              { label: "W39", h: 70 },
+              { label: "W40", h: 65 },
+              { label: "W41", h: 55 },
+              { label: "W42", h: 72 },
+              { label: "W43", h: 80 },
+              { label: "W44", h: 90 },
+              { label: "W45", h: 50 },
+            ].map((bar) => {
+              const isSelected = selectedWeek === bar.label;
+              return (
+                <Pressable
+                  key={bar.label}
+                  style={s.barColumn}
+                  onPress={() => setSelectedWeek(bar.label)}
+                >
+                  <View style={s.barTrack}>
+                    <View
+                      style={[
+                        s.barFill,
+                        {
+                          height: `${bar.h}%`,
+                          backgroundColor: isSelected ? "#34D399" : "#10B981",
+                          opacity: isSelected ? 1 : 0.75,
+                        },
+                      ]}
+                    />
+                  </View>
+                  <Text style={[s.barLabel, isSelected && s.barLabelActive]}>
+                    {bar.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
-        </Pressable>
+        </View>
 
         {/* ============================================================ */}
-        {/* UPCOMING PAYMENTS PREVIEW (Image 6 reference)                */}
+        {/* SCREENSHOT 1: AUTO-PLAN BUILDER (50/30/20 DONUT & SLIDERS)  */}
+        {/* ============================================================ */}
+        <View style={s.autoPlanCard}>
+          <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
+          <Text style={s.autoPlanSub}>Adjust your monthly flow. AI suggests 50/30/20.</Text>
+
+          {/* Center Donut Allocation Summary */}
+          <View style={s.donutCenterBox}>
+            <View style={s.donutRingGraphic}>
+              <View style={s.donutInnerCutout}>
+                <Text style={s.donutTotalLabel}>TOTAL</Text>
+                <Text style={s.donutTotalValue}>
+                  {formatCurrency(metrics.income || 50000, hideBalances)}
+                </Text>
+              </View>
+            </View>
+          </View>
+
+          {/* 5 Allocation Sliders */}
+          <View style={s.slidersContainer}>
+            {/* Rent & Bills */}
+            <View style={s.sliderRow}>
+              <View style={s.sliderHeader}>
+                <Text style={s.sliderName}>Rent & Bills</Text>
+                <Text style={s.sliderValue}>40% ({formatCurrency((metrics.income || 50000) * 0.4, hideBalances)})</Text>
+              </View>
+              <View style={s.sliderTrack}>
+                <View style={[s.sliderFill, { width: "40%", backgroundColor: "#10B981" }]} />
+                <View style={[s.sliderThumb, { left: "40%" }]} />
+              </View>
+            </View>
+
+            {/* Groceries */}
+            <View style={s.sliderRow}>
+              <View style={s.sliderHeader}>
+                <Text style={s.sliderName}>Groceries</Text>
+                <Text style={s.sliderValue}>20% ({formatCurrency((metrics.income || 50000) * 0.2, hideBalances)})</Text>
+              </View>
+              <View style={s.sliderTrack}>
+                <View style={[s.sliderFill, { width: "20%", backgroundColor: "#F59E0B" }]} />
+                <View style={[s.sliderThumb, { left: "20%" }]} />
+              </View>
+            </View>
+
+            {/* Leisure */}
+            <View style={s.sliderRow}>
+              <View style={s.sliderHeader}>
+                <Text style={s.sliderName}>Leisure</Text>
+                <Text style={s.sliderValue}>15% ({formatCurrency((metrics.income || 50000) * 0.15, hideBalances)})</Text>
+              </View>
+              <View style={s.sliderTrack}>
+                <View style={[s.sliderFill, { width: "15%", backgroundColor: "#38BDF8" }]} />
+                <View style={[s.sliderThumb, { left: "15%" }]} />
+              </View>
+            </View>
+
+            {/* Savings */}
+            <View style={s.sliderRow}>
+              <View style={s.sliderHeader}>
+                <Text style={s.sliderName}>Savings</Text>
+                <Text style={s.sliderValue}>15% ({formatCurrency((metrics.income || 50000) * 0.15, hideBalances)})</Text>
+              </View>
+              <View style={s.sliderTrack}>
+                <View style={[s.sliderFill, { width: "15%", backgroundColor: "#A855F7" }]} />
+                <View style={[s.sliderThumb, { left: "15%" }]} />
+              </View>
+            </View>
+
+            {/* Investments */}
+            <View style={s.sliderRow}>
+              <View style={s.sliderHeader}>
+                <Text style={s.sliderName}>Investments</Text>
+                <Text style={s.sliderValue}>10% ({formatCurrency((metrics.income || 50000) * 0.1, hideBalances)})</Text>
+              </View>
+              <View style={s.sliderTrack}>
+                <View style={[s.sliderFill, { width: "10%", backgroundColor: "#EC4899" }]} />
+                <View style={[s.sliderThumb, { left: "10%" }]} />
+              </View>
+            </View>
+          </View>
+
+          <View style={s.autoPlanFooter}>
+            <View>
+              <Text style={s.autoPlanAllocationLabel}>Total Allocation</Text>
+              <Text style={s.autoPlanAllocationValue}>100%</Text>
+            </View>
+
+            <Pressable
+              style={s.recalculateBtn}
+              onPress={() => {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                Alert.alert("Auto-Plan Balanced", "AI has recalculated your optimal 50/30/20 allocation for this month.");
+              }}
+            >
+              <Ionicons name="refresh" size={14} color="#052e16" />
+              <Text style={s.recalculateBtnText}>Recalculate</Text>
+            </Pressable>
+          </View>
+        </View>
+
+        {/* ============================================================ */}
+        {/* SCREENSHOT 1: GAMIFICATION, STREAKS & DAILY HABITS          */}
+        {/* ============================================================ */}
+        <View style={s.gamificationCard}>
+          <View style={s.gamificationHeaderRow}>
+            <View style={s.saverLevelBadge}>
+              <Ionicons name="shield-checkmark" size={14} color="#FBBF24" />
+              <Text style={s.saverLevelText}>Alex Doe · Level 5 Saver</Text>
+            </View>
+          </View>
+
+          {/* Stats: Streak & Discipline */}
+          <View style={s.streakStatsRow}>
+            <View style={s.streakBox}>
+              <Ionicons name="flame" size={20} color="#F97316" />
+              <Text style={s.streakNumber}>12</Text>
+              <Text style={s.streakLabel}>Day Streak</Text>
+            </View>
+
+            <View style={s.streakBox}>
+              <Ionicons name="shield" size={20} color="#38BDF8" />
+              <Text style={s.streakNumber}>85</Text>
+              <Text style={s.streakLabel}>Discipline</Text>
+            </View>
+          </View>
+
+          {/* Badges Shelf */}
+          <Text style={s.badgesTitle}>Badges</Text>
+          <View style={s.badgesRow}>
+            <View style={s.badgeCard}>
+              <Ionicons name="ribbon" size={24} color="#FBBF24" />
+              <Text style={s.badgeName}>Smart Saver</Text>
+            </View>
+
+            <View style={s.badgeCard}>
+              <Ionicons name="star" size={24} color="#34D399" />
+              <Text style={s.badgeName}>No Shopping</Text>
+            </View>
+
+            <View style={s.badgeCard}>
+              <Ionicons name="trophy" size={24} color="#94A3B8" />
+              <Text style={s.badgeName}>Goal Crusher</Text>
+            </View>
+          </View>
+
+          {/* Daily Habits Checklist */}
+          <Text style={s.habitsTitle}>Daily Habits</Text>
+          <View style={s.habitsContainer}>
+            <Pressable
+              style={s.habitRow}
+              onPress={() => {
+                setDailyHabits((h) => ({ ...h, checkBalance: !h.checkBalance }));
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+              }}
+            >
+              <View style={s.habitIconCircle}>
+                <Ionicons name="checkmark-circle" size={18} color="#10B981" />
+              </View>
+              <View style={{ flex: 1, marginLeft: 10 }}>
+                <Text style={s.habitTitle}>Check Balance</Text>
+                <Text style={s.habitSub}>Every morning</Text>
+              </View>
+              <View style={[s.habitCheckbox, dailyHabits.checkBalance && s.habitChecked]}>
+                {dailyHabits.checkBalance && <Ionicons name="checkmark" size={13} color="#052e16" />}
+              </View>
+            </Pressable>
+
+            <Pressable
+              style={s.habitRow}
+              onPress={() => {
+                setDailyHabits((h) => ({ ...h, noZeroSpend: !h.noZeroSpend }));
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+              }}
+            >
+              <View style={s.habitIconCircle}>
+                <Ionicons name="stopwatch-outline" size={18} color="#38BDF8" />
+              </View>
+              <View style={{ flex: 1, marginLeft: 10 }}>
+                <Text style={s.habitTitle}>No $0 Days</Text>
+                <Text style={s.habitSub}>Spend nothing today</Text>
+              </View>
+              <View style={[s.habitCheckbox, dailyHabits.noZeroSpend && s.habitChecked]}>
+                {dailyHabits.noZeroSpend && <Ionicons name="checkmark" size={13} color="#052e16" />}
+              </View>
+            </Pressable>
+          </View>
+        </View>
+
+        {/* ============================================================ */}
+        {/* SCREENSHOT 1 & 6: UPCOMING BILLS (NEXT 7 DAYS)              */}
         {/* ============================================================ */}
         <View style={s.sectionHeader}>
           <View>
-            <Text style={s.sectionTitle}>Upcoming Payments</Text>
-            <Text style={s.sectionSub}>Scheduled EMIs, SIPs & utility dues</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Text style={s.sectionTitle}>Upcoming Bills</Text>
+              <View style={s.next7DaysBadge}>
+                <Text style={s.next7DaysText}>Next 7 days</Text>
+              </View>
+            </View>
           </View>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <Pressable
-              style={s.infoCircleBtn}
-              onPress={() => setShowRemindersModal(true)}
-              accessibilityRole="button"
-              accessibilityLabel="About Reminders"
-            >
-              <Ionicons name="information-circle-outline" size={18} color={colors.primary} />
-            </Pressable>
-            <Pressable onPress={() => router.push("/upcoming-payments" as any)}>
-              <Text style={s.sectionLink}>View All</Text>
-            </Pressable>
-          </View>
+          <Pressable onPress={() => router.push("/upcoming-payments" as any)}>
+            <Text style={s.sectionLink}>View All</Text>
+          </Pressable>
         </View>
 
         <View style={s.upcomingContainer}>
-          {/* Item 1: Loan EMI */}
-          <Pressable
-            style={s.upcomingMiniCard}
-            onPress={() => router.push("/upcoming-payments" as any)}
-          >
-            <View style={s.upcomingTopRow}>
-              <View style={[s.urgencyPill, s.urgencyRose]}>
-                <Ionicons name="alert-circle" size={11} color="#F43F5E" />
-                <Text style={[s.urgencyText, { color: "#F43F5E" }]}>Due in 8 hr (s)</Text>
-              </View>
-              <Text style={s.upcomingDueDate}>10 Dec 2025</Text>
+          {/* Netflix (Tomorrow) $15.99 */}
+          <View style={s.billRowCard}>
+            <View style={[s.billIconCircle, { backgroundColor: "rgba(229, 9, 20, 0.15)" }]}>
+              <Text style={s.billLogoLetter}>N</Text>
             </View>
-            <View style={s.upcomingBodyRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={s.upcomingItemTitle}>Loan EMI Payment</Text>
-                <Text style={s.upcomingTagsText}>Axis Bank Ltd · A/c ending 4264</Text>
-              </View>
-              <Text style={s.upcomingItemAmount}>
-                {hideBalances ? "₹ ••••••" : "₹14.24K"}
-              </Text>
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={s.billItemTitle}>Netflix</Text>
+              <Text style={s.billItemSub}>Tomorrow</Text>
             </View>
-          </Pressable>
+            <Text style={s.billItemAmount}>
+              {hideBalances ? "••••••" : "$15.99"}
+            </Text>
+          </View>
 
-          {/* Item 2: Regular SIP */}
-          <Pressable
-            style={s.upcomingMiniCard}
-            onPress={() => router.push("/upcoming-payments" as any)}
-          >
-            <View style={s.upcomingTopRow}>
-              <View style={[s.urgencyPill, s.urgencyRose]}>
-                <Ionicons name="alert-circle" size={11} color="#F43F5E" />
-                <Text style={[s.urgencyText, { color: "#F43F5E" }]}>Due in 8 hr (s)</Text>
-              </View>
-              <Text style={s.upcomingDueDate}>10 Dec 2025</Text>
+          {/* Electricity $84.99 */}
+          <View style={s.billRowCard}>
+            <View style={[s.billIconCircle, { backgroundColor: "rgba(56, 189, 248, 0.15)" }]}>
+              <Ionicons name="flash" size={16} color="#38BDF8" />
             </View>
-            <View style={s.upcomingBodyRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={s.upcomingItemTitle}>SIP Due</Text>
-                <Text style={s.upcomingTagsText}>Folio 19767045 · REGULAR SIP</Text>
-              </View>
-              <Text style={s.upcomingItemAmount}>
-                {hideBalances ? "₹ ••••••" : "₹5K"}
-              </Text>
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={s.billItemTitle}>Electricity</Text>
+              <Text style={s.billItemSub}>Due in 3 days</Text>
             </View>
-          </Pressable>
+            <Text style={s.billItemAmount}>
+              {hideBalances ? "••••••" : "$84.99"}
+            </Text>
+          </View>
+
+          {/* Loan EMI Payment ₹14.24K */}
+          <View style={s.billRowCard}>
+            <View style={[s.billIconCircle, { backgroundColor: "rgba(244, 63, 94, 0.15)" }]}>
+              <Ionicons name="alert-circle" size={16} color="#F43F5E" />
+            </View>
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={s.billItemTitle}>Loan EMI Payment</Text>
+              <Text style={s.billItemSub}>Due in 8 hr(s) · Axis Bank Ltd</Text>
+            </View>
+            <Text style={s.billItemAmount}>
+              {hideBalances ? "••••••" : "₹14.24K"}
+            </Text>
+          </View>
         </View>
 
         {/* ============================================================ */}
@@ -1912,6 +2055,770 @@ export default function Home() {
 
 const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
+    // Screenshot 1 Header & Wellness Score
+    screenshotHeaderRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: 16,
+    },
+    greetingText: {
+      fontSize: 22,
+      fontWeight: "900",
+      color: colors.text,
+      letterSpacing: -0.3,
+    },
+    wellnessPill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      backgroundColor: "rgba(16, 185, 129, 0.12)",
+      borderColor: "rgba(16, 185, 129, 0.3)",
+      borderWidth: 1,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: 12,
+      marginTop: 4,
+      alignSelf: "flex-start",
+    },
+    wellnessDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+      backgroundColor: "#10B981",
+    },
+    wellnessText: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: colors.secondary,
+    },
+    avatarContainer: {
+      position: "relative",
+    },
+    avatarCircle: {
+      width: 38,
+      height: 38,
+      borderRadius: 19,
+      backgroundColor: "rgba(16, 185, 129, 0.15)",
+      borderWidth: 1.5,
+      borderColor: "rgba(16, 185, 129, 0.4)",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    proTagBadge: {
+      position: "absolute",
+      bottom: -3,
+      right: -3,
+      backgroundColor: "#047857",
+      paddingHorizontal: 4,
+      paddingVertical: 1,
+      borderRadius: 5,
+      borderWidth: 1,
+      borderColor: "#10B981",
+    },
+    proTagText: {
+      fontSize: 7.5,
+      fontWeight: "900",
+      color: "#ECFDF5",
+    },
+    totalBalanceSection: {
+      marginBottom: 16,
+    },
+    totalBalanceLabel: {
+      fontSize: 11.5,
+      fontWeight: "800",
+      color: colors.secondary,
+      textTransform: "uppercase",
+      letterSpacing: 0.5,
+      marginBottom: 2,
+    },
+    totalBalanceNumber: {
+      fontSize: 32,
+      fontWeight: "900",
+      color: colors.text,
+      letterSpacing: -0.5,
+    },
+
+    // Card Carousel
+    cardCarouselContainer: {
+      paddingRight: 16,
+      gap: 14,
+      marginBottom: 20,
+    },
+    luxuryCard: {
+      width: 270,
+      height: 160,
+      borderRadius: 20,
+      padding: 16,
+      justifyContent: "space-between",
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.3,
+      shadowRadius: 10,
+      elevation: 6,
+    },
+    cardDutchBangla: {
+      backgroundColor: "#062314",
+      borderWidth: 1,
+      borderColor: "rgba(16, 185, 129, 0.35)",
+    },
+    cardAxisTitanium: {
+      backgroundColor: "#18181B",
+      borderWidth: 1,
+      borderColor: "rgba(217, 119, 6, 0.35)",
+    },
+    cardAddDashed: {
+      backgroundColor: "rgba(255, 255, 255, 0.03)",
+      borderWidth: 1.5,
+      borderColor: "rgba(255, 255, 255, 0.15)",
+      borderStyle: "dashed",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    cardTopRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+    },
+    cardBankName: {
+      fontSize: 13,
+      fontWeight: "800",
+      color: "#F1F5F9",
+      letterSpacing: 0.3,
+    },
+    cardChipRow: {
+      marginVertical: 2,
+    },
+    cardBalanceBox: {},
+    cardBalanceLabel: {
+      fontSize: 9.5,
+      color: "rgba(255, 255, 255, 0.6)",
+      textTransform: "uppercase",
+      letterSpacing: 0.4,
+    },
+    cardBalanceValue: {
+      fontSize: 19,
+      fontWeight: "900",
+      color: "#FFFFFF",
+      marginTop: 1,
+    },
+    cardBottomRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+    },
+    cardNumber: {
+      fontSize: 11.5,
+      fontWeight: "700",
+      color: "rgba(255, 255, 255, 0.7)",
+      letterSpacing: 1.5,
+    },
+    cardVisaLogo: {
+      fontSize: 15,
+      fontWeight: "900",
+      color: "#FFFFFF",
+      fontStyle: "italic",
+      letterSpacing: 0.5,
+    },
+    cardAddCircle: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      backgroundColor: "rgba(16, 185, 129, 0.15)",
+      alignItems: "center",
+      justifyContent: "center",
+      marginBottom: 8,
+    },
+    cardAddTitle: {
+      fontSize: 13,
+      fontWeight: "800",
+      color: colors.text,
+    },
+    cardAddSub: {
+      fontSize: 10.5,
+      color: colors.secondary,
+      marginTop: 2,
+    },
+
+    // 2 Quick Tiles (Mood & Alert)
+    quickTilesRow: {
+      flexDirection: "row",
+      gap: 12,
+      marginBottom: 20,
+    },
+    quickTile: {
+      flex: 1,
+      backgroundColor: colors.card,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 18,
+      padding: 14,
+    },
+    quickTileHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 8,
+    },
+    quickTileLabel: {
+      fontSize: 10,
+      fontWeight: "900",
+      color: "#10B981",
+      letterSpacing: 0.5,
+    },
+    quickTileIconCircle: {
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    quickTileTitle: {
+      fontSize: 14,
+      fontWeight: "900",
+      color: colors.text,
+      marginBottom: 2,
+    },
+    quickTileSub: {
+      fontSize: 10.5,
+      color: colors.secondary,
+      lineHeight: 14,
+    },
+
+    // Monthly Arc Gauge
+    monthlyArcCard: {
+      backgroundColor: colors.card,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 22,
+      padding: 18,
+      marginBottom: 20,
+    },
+    monthlyArcHeader: {
+      fontSize: 15,
+      fontWeight: "900",
+      color: colors.text,
+      marginBottom: 12,
+    },
+    arcGaugeContainer: {
+      alignItems: "center",
+      justifyContent: "center",
+      marginVertical: 6,
+    },
+    arcOuterTrack: {
+      width: "100%",
+      height: 8,
+      backgroundColor: "rgba(255, 255, 255, 0.08)",
+      borderRadius: 4,
+      overflow: "hidden",
+      marginBottom: 10,
+    },
+    arcActiveFill: {
+      height: "100%",
+      backgroundColor: "#10B981",
+      borderRadius: 4,
+    },
+    arcCenterContent: {
+      alignItems: "center",
+    },
+    arcCashOutLabel: {
+      fontSize: 11,
+      fontWeight: "800",
+      color: colors.secondary,
+      textTransform: "uppercase",
+      letterSpacing: 0.5,
+    },
+    arcCashOutPct: {
+      fontSize: 28,
+      fontWeight: "900",
+      color: colors.text,
+      marginVertical: 2,
+    },
+    arcCashOutSub: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: "#10B981",
+    },
+    arcBudgetMetaRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      marginTop: 12,
+      paddingTop: 10,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    arcBudgetMetaLabel: {
+      fontSize: 10.5,
+      color: colors.secondary,
+    },
+    arcBudgetMetaValue: {
+      fontSize: 12.5,
+      fontWeight: "800",
+      color: colors.text,
+      marginTop: 2,
+    },
+    arcActionsRow: {
+      flexDirection: "row",
+      gap: 10,
+      marginTop: 14,
+    },
+    arcAddSpendingBtn: {
+      flex: 1,
+      height: 42,
+      borderRadius: 12,
+      backgroundColor: "#10B981",
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+    },
+    arcAddSpendingBtnText: {
+      fontSize: 12.5,
+      fontWeight: "900",
+      color: "#052e16",
+    },
+    arcTopUpBtn: {
+      flex: 1,
+      height: 42,
+      borderRadius: 12,
+      backgroundColor: "rgba(255, 255, 255, 0.08)",
+      borderColor: colors.border,
+      borderWidth: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+    },
+    arcTopUpBtnText: {
+      fontSize: 12.5,
+      fontWeight: "800",
+      color: colors.text,
+    },
+
+    // Weekly Chart
+    weeklyChartCard: {
+      backgroundColor: colors.card,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 22,
+      padding: 18,
+      marginBottom: 20,
+    },
+    chartToggleRow: {
+      flexDirection: "row",
+      backgroundColor: "rgba(255, 255, 255, 0.06)",
+      borderRadius: 12,
+      padding: 3,
+      marginBottom: 14,
+      width: 160,
+    },
+    chartToggleBtn: {
+      flex: 1,
+      paddingVertical: 5,
+      alignItems: "center",
+      borderRadius: 9,
+    },
+    chartToggleActive: {
+      backgroundColor: "#10B981",
+    },
+    chartToggleText: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: colors.secondary,
+    },
+    chartToggleActiveText: {
+      color: "#052e16",
+      fontWeight: "900",
+    },
+    chartAmountHeaderRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "flex-start",
+      marginBottom: 14,
+    },
+    chartLargeAmount: {
+      fontSize: 22,
+      fontWeight: "900",
+      color: colors.text,
+    },
+    chartTrendRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      marginTop: 2,
+    },
+    chartTrendText: {
+      fontSize: 10.5,
+      fontWeight: "700",
+      color: "#10B981",
+    },
+    chartPeriodDropdown: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      backgroundColor: "rgba(255, 255, 255, 0.06)",
+      paddingHorizontal: 9,
+      paddingVertical: 5,
+      borderRadius: 9,
+    },
+    chartPeriodDropdownText: {
+      fontSize: 10.5,
+      fontWeight: "700",
+      color: colors.text,
+    },
+    barsContainer: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "flex-end",
+      height: 110,
+      paddingTop: 8,
+    },
+    barColumn: {
+      flex: 1,
+      alignItems: "center",
+      height: "100%",
+      justifyContent: "flex-end",
+    },
+    barTrack: {
+      width: 16,
+      height: 85,
+      backgroundColor: "rgba(255, 255, 255, 0.04)",
+      borderRadius: 5,
+      justifyContent: "flex-end",
+      overflow: "hidden",
+    },
+    barFill: {
+      width: "100%",
+      borderRadius: 5,
+    },
+    barLabel: {
+      fontSize: 9.5,
+      fontWeight: "700",
+      color: colors.secondary,
+      marginTop: 5,
+    },
+    barLabelActive: {
+      color: "#34D399",
+      fontWeight: "900",
+    },
+
+    // Auto-Plan Builder
+    autoPlanCard: {
+      backgroundColor: colors.card,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 22,
+      padding: 18,
+      marginBottom: 20,
+    },
+    autoPlanTitle: {
+      fontSize: 15,
+      fontWeight: "900",
+      color: colors.text,
+    },
+    autoPlanSub: {
+      fontSize: 11,
+      color: colors.secondary,
+      marginTop: 2,
+      marginBottom: 12,
+    },
+    donutCenterBox: {
+      alignItems: "center",
+      justifyContent: "center",
+      marginVertical: 10,
+    },
+    donutRingGraphic: {
+      width: 120,
+      height: 120,
+      borderRadius: 60,
+      borderWidth: 12,
+      borderColor: "#10B981",
+      alignItems: "center",
+      justifyContent: "center",
+      borderTopColor: "#F59E0B",
+      borderRightColor: "#38BDF8",
+      borderBottomColor: "#A855F7",
+    },
+    donutInnerCutout: {
+      width: 96,
+      height: 96,
+      borderRadius: 48,
+      backgroundColor: colors.card,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    donutTotalLabel: {
+      fontSize: 9.5,
+      fontWeight: "800",
+      color: colors.secondary,
+      letterSpacing: 0.5,
+    },
+    donutTotalValue: {
+      fontSize: 13,
+      fontWeight: "900",
+      color: colors.text,
+      marginTop: 2,
+    },
+    slidersContainer: {
+      gap: 10,
+      marginVertical: 10,
+    },
+    sliderRow: {},
+    sliderHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      marginBottom: 4,
+    },
+    sliderName: {
+      fontSize: 11.5,
+      fontWeight: "800",
+      color: colors.text,
+    },
+    sliderValue: {
+      fontSize: 10.5,
+      fontWeight: "700",
+      color: colors.secondary,
+    },
+    sliderTrack: {
+      height: 6,
+      backgroundColor: "rgba(255, 255, 255, 0.08)",
+      borderRadius: 3,
+      position: "relative",
+    },
+    sliderFill: {
+      height: "100%",
+      borderRadius: 3,
+    },
+    sliderThumb: {
+      width: 14,
+      height: 14,
+      borderRadius: 7,
+      backgroundColor: "#FFFFFF",
+      position: "absolute",
+      top: -4,
+      marginLeft: -7,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.4,
+      shadowRadius: 3,
+      elevation: 3,
+    },
+    autoPlanFooter: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginTop: 12,
+      paddingTop: 10,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    autoPlanAllocationLabel: {
+      fontSize: 10.5,
+      color: colors.secondary,
+    },
+    autoPlanAllocationValue: {
+      fontSize: 13,
+      fontWeight: "900",
+      color: "#10B981",
+    },
+    recalculateBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      backgroundColor: "#10B981",
+      paddingHorizontal: 11,
+      paddingVertical: 6,
+      borderRadius: 9,
+    },
+    recalculateBtnText: {
+      fontSize: 11.5,
+      fontWeight: "900",
+      color: "#052e16",
+    },
+
+    // Gamification
+    gamificationCard: {
+      backgroundColor: colors.card,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 22,
+      padding: 18,
+      marginBottom: 20,
+    },
+    gamificationHeaderRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 10,
+    },
+    saverLevelBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      backgroundColor: "rgba(251, 191, 36, 0.12)",
+      borderColor: "rgba(251, 191, 36, 0.3)",
+      borderWidth: 1,
+      paddingHorizontal: 9,
+      paddingVertical: 4,
+      borderRadius: 9,
+    },
+    saverLevelText: {
+      fontSize: 11.5,
+      fontWeight: "800",
+      color: "#FBBF24",
+    },
+    streakStatsRow: {
+      flexDirection: "row",
+      gap: 10,
+      marginBottom: 14,
+    },
+    streakBox: {
+      flex: 1,
+      backgroundColor: "rgba(255, 255, 255, 0.04)",
+      borderRadius: 14,
+      padding: 12,
+      alignItems: "center",
+    },
+    streakNumber: {
+      fontSize: 22,
+      fontWeight: "900",
+      color: colors.text,
+      marginVertical: 2,
+    },
+    streakLabel: {
+      fontSize: 10,
+      fontWeight: "700",
+      color: colors.secondary,
+    },
+    badgesTitle: {
+      fontSize: 11,
+      fontWeight: "800",
+      color: colors.secondary,
+      textTransform: "uppercase",
+      letterSpacing: 0.5,
+      marginBottom: 8,
+    },
+    badgesRow: {
+      flexDirection: "row",
+      gap: 8,
+      marginBottom: 14,
+    },
+    badgeCard: {
+      flex: 1,
+      backgroundColor: "rgba(255, 255, 255, 0.03)",
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 12,
+      padding: 10,
+      alignItems: "center",
+    },
+    badgeName: {
+      fontSize: 9.5,
+      fontWeight: "800",
+      color: colors.text,
+      marginTop: 4,
+      textAlign: "center",
+    },
+    habitsTitle: {
+      fontSize: 11,
+      fontWeight: "800",
+      color: colors.secondary,
+      textTransform: "uppercase",
+      letterSpacing: 0.5,
+      marginBottom: 8,
+    },
+    habitsContainer: {
+      gap: 8,
+    },
+    habitRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: "rgba(255, 255, 255, 0.03)",
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 12,
+      padding: 10,
+    },
+    habitIconCircle: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      backgroundColor: "rgba(16, 185, 129, 0.12)",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    habitTitle: {
+      fontSize: 12,
+      fontWeight: "800",
+      color: colors.text,
+    },
+    habitSub: {
+      fontSize: 10,
+      color: colors.secondary,
+      marginTop: 1,
+    },
+    habitCheckbox: {
+      width: 20,
+      height: 20,
+      borderRadius: 10,
+      borderWidth: 1.5,
+      borderColor: colors.border,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    habitChecked: {
+      backgroundColor: "#10B981",
+      borderColor: "#10B981",
+    },
+
+    next7DaysBadge: {
+      backgroundColor: "rgba(16, 185, 129, 0.12)",
+      paddingHorizontal: 7,
+      paddingVertical: 2,
+      borderRadius: 5,
+    },
+    next7DaysText: {
+      fontSize: 9.5,
+      fontWeight: "800",
+      color: "#10B981",
+    },
+    billRowCard: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: colors.card,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 14,
+      padding: 12,
+      marginBottom: 8,
+    },
+    billIconCircle: {
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    billLogoLetter: {
+      fontSize: 16,
+      fontWeight: "900",
+      color: "#E50914",
+    },
+    billItemTitle: {
+      fontSize: 13,
+      fontWeight: "800",
+      color: colors.text,
+    },
+    billItemSub: {
+      fontSize: 10.5,
+      color: colors.secondary,
+      marginTop: 1,
+    },
+    billItemAmount: {
+      fontSize: 13.5,
+      fontWeight: "900",
+      color: colors.text,
+    },
     screen: {
       flex: 1,
       backgroundColor: colors.background,

@@ -45,7 +45,7 @@ export default function CopilotScreen() {
       id: "initial_greeting",
       sender: "copilot",
       timestamp: new Date().toISOString(),
-      text: "Hello! I am your **FinancesOS AI Copilot**.\n\n" +
+      text: "Hello, I'm Bucky! 🤖 I'm your personal financial assistant. How can I help you?\n\n" +
         "I have real-time visibility into your accounts, transactions, investments, and budgets. " +
         "Ask me anything about your money, and I will show you the exact numbers behind every answer.",
       followUps: [
@@ -102,11 +102,11 @@ export default function CopilotScreen() {
 
         <View style={s.headerTitleWrap}>
           <View style={s.botAvatarMini}>
-            <Ionicons name="sparkles" size={16} color={colors.green} />
+            <Ionicons name="chatbubble-ellipses" size={16} color={colors.green} />
           </View>
           <View>
             <View style={s.titleRow}>
-              <Text style={s.headerTitle}>FinancesOS Copilot</Text>
+              <Text style={s.headerTitle}>Bucky (AI Copilot)</Text>
               <View style={s.onlineDot} />
             </View>
             <Text style={s.headerSubtitle}>Deterministic Financial Brain • Zero Hallucination</Text>

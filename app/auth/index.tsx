@@ -24,16 +24,16 @@ export default function Auth() {
       <View style={s.actionSection}>
         <Pressable
           style={({ pressed }) => [s.primary, pressed && s.primaryPressed]}
-          onPress={() => router.push("/auth/login")}
+          onPress={() => router.replace("/(tabs)/home")}
         >
-          <Text style={s.primaryText}>Sign In to Workspace</Text>
+          <Text style={s.primaryText}>Enter FinancesOS Dashboard</Text>
         </Pressable>
 
         <Pressable
           style={({ pressed }) => [s.secondary, pressed && s.secondaryPressed]}
-          onPress={() => router.push("/auth/signup")}
+          onPress={() => router.push("/auth/login")}
         >
-          <Text style={s.secondaryText}>Create Secure Account</Text>
+          <Text style={s.secondaryText}>Sign In / Sync Cloud</Text>
         </Pressable>
       </View>
 

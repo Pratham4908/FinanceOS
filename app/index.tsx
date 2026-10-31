@@ -53,5 +53,6 @@ export default function Index() {
     );
   }
 
-  return <Redirect href={signed ? "/(tabs)/home" : "/auth"} />;
+  // Bypass auth login wall: jump directly into the full FinancesOS dashboard
+  return <Redirect href="/(tabs)/home" />;
 }

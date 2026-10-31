@@ -1,8 +1,9 @@
 import { Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { Platform } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/constants/theme";
+import * as Haptics from "expo-haptics";
 
 export default function TabsLayout() {
   const { colors, themeMode } = useTheme();
@@ -68,16 +69,49 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="analytics"
+        name="ai"
         options={{
-          title: "Insights",
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons
-              name={focused ? "stats-chart" : "stats-chart-outline"}
-              size={21}
-              color={color}
-            />
-          ),
+          title: "AI Coach",
+          tabBarButton: (props) => {
+            const { ref, ...restProps } = props as any;
+            return (
+              <Pressable
+                {...restProps}
+                onPress={(e) => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+                  props.onPress?.(e);
+                }}
+                style={{
+                  top: -16,
+                  justifyContent: "center",
+                  alignItems: "center",
+                }}
+              >
+                <View
+                  style={{
+                    width: 52,
+                    height: 52,
+                    borderRadius: 26,
+                    backgroundColor: colors.primary,
+                    justifyContent: "center",
+                    alignItems: "center",
+                    shadowColor: colors.primary,
+                    shadowOffset: { width: 0, height: 6 },
+                    shadowOpacity: 0.6,
+                    shadowRadius: 10,
+                    elevation: 9,
+                    borderWidth: 3,
+                    borderColor: colors.backgroundElevated,
+                  }}
+                >
+                  <Ionicons name="sparkles" size={24} color="#052e16" />
+                </View>
+                <Text style={{ fontSize: 9.5, fontWeight: "900", color: colors.primary, marginTop: 2 }}>
+                  AI Coach
+                </Text>
+              </Pressable>
+            );
+          },
         }}
       />
       <Tabs.Screen
@@ -94,12 +128,12 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="ai"
+        name="analytics"
         options={{
-          title: "AI",
+          title: "Insights",
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
-              name={focused ? "sparkles" : "sparkles-outline"}
+              name={focused ? "stats-chart" : "stats-chart-outline"}
               size={21}
               color={color}
             />

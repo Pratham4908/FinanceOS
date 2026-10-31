@@ -30,6 +30,7 @@ export interface CheckUpdateResult {
 }
 
 const UPDATE_MANIFEST_ENDPOINTS = [
+  "https://cdn.jsdelivr.net/gh/Pratham4908/FinanceOS@master/app-version.json",
   "https://raw.githubusercontent.com/Pratham4908/FinanceOS/master/app-version.json",
   "https://raw.githubusercontent.com/Pratham4908/FinanceOS/main/app-version.json",
 ];
