@@ -33,6 +33,7 @@ import { BrandLogo } from "@/components/BrandLogo";
 import { OnboardingModal } from "@/components/OnboardingModal";
 import { AnimatedNumber } from "@/components/AnimatedNumber";
 import { InteractiveBankCard } from "@/components/InteractiveBankCard";
+import { InteractiveFluidArcGauge } from "@/components/InteractiveFluidArcGauge";
 import { AppUpdateModal } from "@/components/AppUpdateModal";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
@@ -517,208 +518,19 @@ export default function Home() {
         }
       >
         {/* ============================================================ */}
-        {/* SCREENSHOT 1: GREETING & FINANCIAL WELLNESS SCORE            */}
+        {/* SCREENSHOT 2: INTERACTIVE FLUID ARC GAUGE (Feature 3 of 101) */}
         {/* ============================================================ */}
-        <View style={s.screenshotHeaderRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={s.greetingText}>{greeting}, Alex</Text>
-            <View style={s.wellnessPill}>
-              <View style={s.wellnessDot} />
-              <Text style={s.wellnessText}>
-                Financial Wellness Score: <Text style={{ color: "#34D399", fontWeight: "900" }}>{metrics.wellnessScore}/100</Text>
-              </Text>
-            </View>
-          </View>
-
-          <View style={s.topRightActions}>
-            {/* 1-Tap Privacy Control */}
-            <Pressable
-              style={s.privacyToggleBtn}
-              onPress={toggleHideBalances}
-              accessibilityRole="button"
-              accessibilityLabel={hideBalances ? "Show balances" : "Hide balances"}
-            >
-              <Ionicons
-                name={hideBalances ? "eye-off-outline" : "eye-outline"}
-                size={18}
-                color={hideBalances ? colors.gold : colors.text}
-              />
-            </Pressable>
-
-            {/* Profile Avatar with PRO badge */}
-            <Pressable
-              style={s.avatarContainer}
-              onPress={() => router.push("/settings" as any)}
-              accessibilityRole="button"
-              accessibilityLabel="User Profile & Settings"
-            >
-              <View style={s.avatarCircle}>
-                <Ionicons name="person" size={17} color="#10B981" />
-              </View>
-              <View style={s.proTagBadge}>
-                <Text style={s.proTagText}>PRO</Text>
-              </View>
-            </Pressable>
-          </View>
-        </View>
-
-        {/* ============================================================ */}
-        {/* TOTAL BALANCE DISPLAY                                       */}
-        {/* ============================================================ */}
-        <View style={s.totalBalanceSection}>
-          <Text style={s.totalBalanceLabel}>Total Balance</Text>
-          <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
-            <AnimatedNumber
-              value={metrics.nw}
-              hide={hideBalances}
-              style={s.totalBalanceNumber}
-            />
-          </View>
-        </View>
-
-        {/* ============================================================ */}
-        {/* SCREENSHOT 1: DEBIT/CREDIT CARD CAROUSEL                    */}
-        {/* ============================================================ */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={s.cardCarouselContainer}
-          snapToInterval={288}
-          decelerationRate="fast"
-        >
-          {/* Card 1: Dutch Bangla Bank / VISA (Interactive 3D Flip) */}
-          <InteractiveBankCard
-            bankName="Dutch Bangla Bank"
-            cardType="VISA"
-            balance={accounts[0]?.balance ?? 7625.52}
-            cardNumberMasked="•••• •••• •••• 2025"
-            fullAccountNumber="0129 4821 9021 2025"
-            cvv="842"
-            expiry="12/28"
-            theme="emerald"
-            hideBalances={hideBalances}
-            onTransferPress={() => setShowTransferModal(true)}
-          />
-
-          {/* Card 2: Axis Bank Ltd / Platinum (Interactive 3D Flip) */}
-          <InteractiveBankCard
-            bankName="Axis Bank Ltd"
-            cardType="RuPay"
-            balance={accounts[1]?.balance ?? 5340.00}
-            cardNumberMasked="•••• •••• •••• 4264"
-            fullAccountNumber="4264 8812 5590 1920"
-            cvv="391"
-            expiry="09/29"
-            theme="titanium"
-            hideBalances={hideBalances}
-            onTransferPress={() => setShowTransferModal(true)}
-          />
-
-          {/* Card 3: + Add Bank Account */}
-          <Pressable
-            style={[s.luxuryCard, s.cardAddDashed]}
-            onPress={() => setShowSmsModal(true)}
-          >
-            <View style={s.cardAddCircle}>
-              <Ionicons name="chatbubble-ellipses" size={24} color={colors.primary} />
-            </View>
-            <Text style={s.cardAddTitle}>Sync Bank SMS</Text>
-            <Text style={s.cardAddSub}>Instant Transaction Extraction</Text>
-          </Pressable>
-        </ScrollView>
-
-        {/* ============================================================ */}
-        {/* SCREENSHOT 1: MOOD & LEAK ALERT 2-TILE ROW                  */}
-        {/* ============================================================ */}
-        <View style={s.quickTilesRow}>
-          {/* Tile 1: MOOD */}
-          <View style={s.quickTile}>
-            <View style={s.quickTileHeader}>
-              <Text style={s.quickTileLabel}>MOOD ↗</Text>
-              <View style={[s.quickTileIconCircle, { backgroundColor: "rgba(16, 185, 129, 0.2)" }]}>
-                <Ionicons name="trending-up" size={14} color="#10B981" />
-              </View>
-            </View>
-            <Text style={s.quickTileTitle}>Optimistic</Text>
-            <Text style={s.quickTileSub}>Spending is controlled this week</Text>
-          </View>
-
-          {/* Tile 2: ALERT */}
-          <Pressable
-            style={s.quickTile}
-            onPress={() => router.push("/(tabs)/analytics")}
-          >
-            <View style={s.quickTileHeader}>
-              <Text style={[s.quickTileLabel, { color: "#FB923C" }]}>ALERT ↗</Text>
-              <View style={[s.quickTileIconCircle, { backgroundColor: "rgba(249, 115, 22, 0.2)" }]}>
-                <Ionicons name="warning-outline" size={14} color="#F97316" />
-              </View>
-            </View>
-            <Text style={s.quickTileTitle}>Leaks Detected</Text>
-            <Text style={s.quickTileSub}>See where money goes</Text>
-          </Pressable>
-        </View>
-
-        {/* ============================================================ */}
-        {/* SCREENSHOT 2: MONTHLY EXPENSE CIRCULAR ARC GAUGE             */}
-        {/* ============================================================ */}
-        <View style={s.monthlyArcCard}>
-          <Text style={s.monthlyArcHeader}>Monthly Expense</Text>
-
-          {/* Curved Arc Gauge */}
-          <View style={s.arcGaugeContainer}>
-            <View style={s.arcOuterTrack}>
-              <View
-                style={[
-                  s.arcActiveFill,
-                  { width: `${Math.min(100, Math.max(10, metrics.budgetPct || 55))}%` },
-                ]}
-              />
-            </View>
-            <View style={s.arcCenterContent}>
-              <Text style={s.arcCashOutLabel}>Cash Out</Text>
-              <Text style={s.arcCashOutPct}>{metrics.budgetPct || 55}%</Text>
-              <Text style={s.arcCashOutSub}>
-                Equal to {formatCurrency(metrics.expenses || 13500, hideBalances)}
-              </Text>
-            </View>
-          </View>
-
-          <View style={s.arcBudgetMetaRow}>
-            <View>
-              <Text style={s.arcBudgetMetaLabel}>Budget</Text>
-              <Text style={s.arcBudgetMetaValue}>Sep, 2026</Text>
-            </View>
-            <View style={{ alignItems: "flex-end" }}>
-              <Text style={s.arcBudgetMetaLabel}>Total Budget</Text>
-              <Text style={s.arcBudgetMetaValue}>
-                {formatCurrency(metrics.totalBudget || 30000, hideBalances)}
-              </Text>
-            </View>
-          </View>
-
-          {/* Add Spending & Top Up Buttons (Lime green + dark) */}
-          <View style={s.arcActionsRow}>
-            <Pressable
-              style={s.arcAddSpendingBtn}
-              onPress={() => {
-                setTxType("expense");
-                setShowAddModal(true);
-              }}
-            >
-              <Ionicons name="add-circle" size={17} color="#052e16" />
-              <Text style={s.arcAddSpendingBtnText}>Add Spending</Text>
-            </Pressable>
-
-            <Pressable
-              style={s.arcTopUpBtn}
-              onPress={() => setShowTransferModal(true)}
-            >
-              <Ionicons name="arrow-up-circle-outline" size={17} color="#E2E8F0" />
-              <Text style={s.arcTopUpBtnText}>Top Up</Text>
-            </Pressable>
-          </View>
-        </View>
+        <InteractiveFluidArcGauge
+          actualSpent={metrics.expenses || 13500}
+          totalBudget={metrics.totalBudget || 30000}
+          periodLabel="Sep, 2026"
+          hideBalances={hideBalances}
+          onAddSpendingPress={() => {
+            setTxType("expense");
+            setShowAddModal(true);
+          }}
+          onTopUpPress={() => setShowTransferModal(true)}
+        />
 
         {/* ============================================================ */}
         {/* SCREENSHOT 3: WEEKLY EXPENSE BAR CHART (Moneyly Layout)      */}
