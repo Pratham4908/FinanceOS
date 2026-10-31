@@ -36,6 +36,7 @@ import { InteractiveBankCard } from "@/components/InteractiveBankCard";
 import { CelebrationParticleEngine } from "@/components/CelebrationParticleEngine";
 import { InteractiveFluidArcGauge } from "@/components/InteractiveFluidArcGauge";
 import { InteractiveMoneylyBarChart } from "@/components/InteractiveMoneylyBarChart";
+import { StealthCalculatorModal } from "@/components/StealthCalculatorModal";
 import { AppUpdateModal } from "@/components/AppUpdateModal";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
@@ -144,6 +145,7 @@ export default function Home() {
   // In-App APK Auto-Update State
   const [updateManifest, setUpdateManifest] = useState<AppUpdateManifest | null>(null);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
+  const [showStealthCalculator, setShowStealthCalculator] = useState(false);
 
   // Visual Mockup Interactive States
   const [weeklyTab, setWeeklyTab] = useState<"expense" | "income">("expense");
@@ -530,6 +532,130 @@ export default function Home() {
           />
         }
       >
+        {/* ============================================================ */}
+        {/* SCREENSHOT 1: GREETING & FINANCIAL WELLNESS SCORE            */}
+        {/* ============================================================ */}
+        <View style={s.screenshotHeaderRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.greetingText}>{greeting}, Alex</Text>
+            <View style={s.wellnessPill}>
+              <View style={s.wellnessDot} />
+              <Text style={s.wellnessText}>
+                Financial Wellness Score: <Text style={{ color: "#34D399", fontWeight: "900" }}>{metrics.wellnessScore}/100</Text>
+              </Text>
+            </View>
+          </View>
+
+          <View style={s.topRightActions}>
+            {/* Stealth Privacy Calculator Disguise Button (Feature 8) */}
+            <Pressable
+              style={s.stealthToggleBtn}
+              onPress={() => {
+                void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                setShowStealthCalculator(true);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Stealth Calculator Disguise"
+            >
+              <Ionicons name="shield-checkmark" size={17} color="#10B981" />
+            </Pressable>
+
+            {/* 1-Tap Privacy Control */}
+            <Pressable
+              style={s.privacyToggleBtn}
+              onPress={toggleHideBalances}
+              accessibilityRole="button"
+              accessibilityLabel={hideBalances ? "Show balances" : "Hide balances"}
+            >
+              <Ionicons
+                name={hideBalances ? "eye-off-outline" : "eye-outline"}
+                size={18}
+                color={hideBalances ? colors.gold : colors.text}
+              />
+            </Pressable>
+
+            {/* Profile Avatar with PRO badge */}
+            <Pressable
+              style={s.avatarContainer}
+              onPress={() => router.push("/settings" as any)}
+              accessibilityRole="button"
+              accessibilityLabel="User Profile & Settings"
+            >
+              <View style={s.avatarCircle}>
+                <Ionicons name="person" size={17} color="#10B981" />
+              </View>
+              <View style={s.proTagBadge}>
+                <Text style={s.proTagText}>PRO</Text>
+              </View>
+            </Pressable>
+          </View>
+        </View>
+
+        {/* ============================================================ */}
+        {/* TOTAL BALANCE DISPLAY                                       */}
+        {/* ============================================================ */}
+        <View style={s.totalBalanceSection}>
+          <Text style={s.totalBalanceLabel}>Total Net Worth</Text>
+          <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
+            <AnimatedNumber
+              value={metrics.nw}
+              hide={hideBalances}
+              style={s.totalBalanceNumber}
+            />
+          </View>
+        </View>
+
+        {/* ============================================================ */}
+        {/* 3D INTERACTIVE BANK CARDS CAROUSEL (Feature 1 of 101)        */}
+        {/* ============================================================ */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={s.cardCarouselContainer}
+          snapToInterval={288}
+          decelerationRate="fast"
+        >
+          {/* Card 1: Dutch Bangla Bank / VISA (Interactive 3D Flip) */}
+          <InteractiveBankCard
+            bankName="Dutch Bangla Bank"
+            cardType="VISA"
+            balance={accounts[0]?.balance ?? 7625.52}
+            cardNumberMasked="•••• •••• •••• 2025"
+            fullAccountNumber="0129 4821 9021 2025"
+            cvv="842"
+            expiry="12/28"
+            theme="emerald"
+            hideBalances={hideBalances}
+            onTransferPress={() => setShowTransferModal(true)}
+          />
+
+          {/* Card 2: Axis Bank Ltd / Platinum (Interactive 3D Flip) */}
+          <InteractiveBankCard
+            bankName="Axis Bank Ltd"
+            cardType="RuPay"
+            balance={accounts[1]?.balance ?? 5340.00}
+            cardNumberMasked="•••• •••• •••• 4264"
+            fullAccountNumber="4264 8812 5590 1920"
+            cvv="391"
+            expiry="09/29"
+            theme="titanium"
+            hideBalances={hideBalances}
+            onTransferPress={() => setShowTransferModal(true)}
+          />
+
+          {/* Card 3: Sync Bank SMS */}
+          <Pressable
+            style={[s.luxuryCard, s.cardAddDashed]}
+            onPress={() => setShowSmsModal(true)}
+          >
+            <View style={s.cardAddCircle}>
+              <Ionicons name="chatbubble-ellipses" size={24} color={colors.primary} />
+            </View>
+            <Text style={s.cardAddTitle}>Sync Bank SMS</Text>
+            <Text style={s.cardAddSub}>Instant Transaction Extraction</Text>
+          </Pressable>
+        </ScrollView>
+
         {/* ============================================================ */}
         {/* SCREENSHOT 2: INTERACTIVE FLUID ARC GAUGE (Feature 3 of 101) */}
         {/* ============================================================ */}
@@ -2426,6 +2552,16 @@ const createStyles = (colors: ThemeColors) =>
       alignItems: "center",
       gap: 6,
       flexShrink: 0,
+    },
+    stealthToggleBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: 10,
+      backgroundColor: "rgba(16, 185, 129, 0.14)",
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: 1,
+      borderColor: "rgba(16, 185, 129, 0.35)",
     },
     privacyToggleBtn: {
       width: 34,

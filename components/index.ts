@@ -12,3 +12,4 @@ export { InteractiveMoneylyBarChart } from "./InteractiveMoneylyBarChart";
 export { SwipeableTransactionItem } from "./SwipeableTransactionItem";
 export { SplitExpenseModal } from "./SplitExpenseModal";
 export { TimelineHeatmapView, TimelineResolution } from "./TimelineHeatmapView";
+export { StealthCalculatorModal } from "./StealthCalculatorModal";
