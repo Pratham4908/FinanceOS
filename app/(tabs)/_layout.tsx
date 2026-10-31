@@ -1,4 +1,6 @@
-import { Tabs } from "expo-router";
+import { Tabs, router } from "expo-router";
+import { useState } from "react";
+import { RadialSpeedDial } from "@/components/RadialSpeedDial";
 import { Ionicons } from "@expo/vector-icons";
 import { Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -8,8 +10,10 @@ import * as Haptics from "expo-haptics";
 export default function TabsLayout() {
   const { colors, themeMode } = useTheme();
   const insets = useSafeAreaInsets();
+  const [showSpeedDial, setShowSpeedDial] = useState(false);
 
   return (
+    <>
     <Tabs
       key={themeMode}
       screenOptions={{
@@ -72,46 +76,42 @@ export default function TabsLayout() {
         name="ai"
         options={{
           title: "AI Coach",
-          tabBarButton: (props) => {
-            const { ref, ...restProps } = props as any;
-            return (
-              <Pressable
-                {...restProps}
-                onPress={(e) => {
-                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-                  props.onPress?.(e);
-                }}
+          tabBarButton: () => (
+            <Pressable
+              onPress={() => {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+                setShowSpeedDial(true);
+              }}
+              style={{
+                top: -16,
+                justifyContent: "center",
+                alignItems: "center",
+              }}
+            >
+              <View
                 style={{
-                  top: -16,
+                  width: 54,
+                  height: 54,
+                  borderRadius: 27,
+                  backgroundColor: colors.primary,
                   justifyContent: "center",
                   alignItems: "center",
+                  shadowColor: colors.primary,
+                  shadowOffset: { width: 0, height: 6 },
+                  shadowOpacity: 0.6,
+                  shadowRadius: 10,
+                  elevation: 9,
+                  borderWidth: 3,
+                  borderColor: colors.backgroundElevated,
                 }}
               >
-                <View
-                  style={{
-                    width: 52,
-                    height: 52,
-                    borderRadius: 26,
-                    backgroundColor: colors.primary,
-                    justifyContent: "center",
-                    alignItems: "center",
-                    shadowColor: colors.primary,
-                    shadowOffset: { width: 0, height: 6 },
-                    shadowOpacity: 0.6,
-                    shadowRadius: 10,
-                    elevation: 9,
-                    borderWidth: 3,
-                    borderColor: colors.backgroundElevated,
-                  }}
-                >
-                  <Ionicons name="sparkles" size={24} color="#052e16" />
-                </View>
-                <Text style={{ fontSize: 9.5, fontWeight: "900", color: colors.primary, marginTop: 2 }}>
-                  AI Coach
-                </Text>
-              </Pressable>
-            );
-          },
+                <Ionicons name="add" size={30} color="#052e16" />
+              </View>
+              <Text style={{ fontSize: 9.5, fontWeight: "900", color: colors.primary, marginTop: 2 }}>
+                Quick Action
+              </Text>
+            </Pressable>
+          ),
         }}
       />
       <Tabs.Screen
@@ -143,5 +143,22 @@ export default function TabsLayout() {
       <Tabs.Screen name="accounts" options={{ href: null }} />
       <Tabs.Screen name="more" options={{ href: null }} />
     </Tabs>
+      <RadialSpeedDial
+        visible={showSpeedDial}
+        onClose={() => setShowSpeedDial(false)}
+        onSelectAction={(action) => {
+          setShowSpeedDial(false);
+          if (action === "ai") {
+            router.push("/copilot" as any);
+          } else if (action === "sms") {
+            router.push("/sms-tracker" as any);
+          } else if (action === "expense" || action === "income") {
+            router.push("/(tabs)/transactions" as any);
+          } else if (action === "transfer") {
+            router.push("/(tabs)/home" as any);
+          }
+        }}
+      />
+    </>
   );
 }
