@@ -20,6 +20,13 @@ import { getSecurityPrefs, setSecurityPrefs } from "@/lib/session";
 import { signOut } from "@/lib/auth";
 import { useFinanceStore } from "@/lib/store";
 import { BrandLogo } from "@/components/BrandLogo";
+import { AppUpdateModal } from "@/components/AppUpdateModal";
+import {
+  checkForAppUpdate,
+  CURRENT_APP_VERSION,
+  CURRENT_APP_BUILD,
+  AppUpdateManifest,
+} from "@/lib/appUpdater";
 
 export default function Settings() {
   const { colors, isLight } = useTheme();
@@ -36,6 +43,30 @@ export default function Settings() {
     resetToCleanProductionLedger,
     loadDemoSandboxData,
   } = useFinanceStore();
+
+  const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateManifest, setUpdateManifest] = useState<AppUpdateManifest | null>(null);
+  const [showUpdateModal, setShowUpdateModal] = useState(false);
+
+  const handleCheckUpdates = async () => {
+    setUpdateChecking(true);
+    try {
+      const res = await checkForAppUpdate(true);
+      if (res.updateAvailable && res.manifest) {
+        setUpdateManifest(res.manifest);
+        setShowUpdateModal(true);
+      } else {
+        Alert.alert(
+          "You're Up to Date",
+          `FinancesOS v${CURRENT_APP_VERSION} (Build ${CURRENT_APP_BUILD}) is the latest version available.`
+        );
+      }
+    } catch (err: any) {
+      Alert.alert("Update Check Error", err?.message || "Failed to check for updates");
+    } finally {
+      setUpdateChecking(false);
+    }
+  };
 
   const [prefs, setPrefs] = useState({
     biometricEnabled: false,

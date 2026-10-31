@@ -31,6 +31,10 @@ import { useFinanceStore } from "@/lib/store";
 import { Transaction } from "@/lib/types";
 import { BrandLogo } from "@/components/BrandLogo";
 import { OnboardingModal } from "@/components/OnboardingModal";
+import { AnimatedNumber } from "@/components/AnimatedNumber";
+import { AppUpdateModal } from "@/components/AppUpdateModal";
+import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
+import * as Haptics from "expo-haptics";
 
 import {
   SUPPORTED_FIPS,
@@ -154,8 +158,19 @@ export default function Home() {
   const [smsInput, setSmsInput] = useState("");
   const [parsedSms, setParsedSms] = useState<ParsedSMSAlert | null>(null);
 
+  // In-App APK Auto-Update State
+  const [updateManifest, setUpdateManifest] = useState<AppUpdateManifest | null>(null);
+  const [showUpdateModal, setShowUpdateModal] = useState(false);
+
   useEffect(() => {
     void checkClipboardForFinancialSMS().then(setLiveClipboardAlert);
+    // Silent check for app update on startup
+    void checkForAppUpdate().then((res) => {
+      if (res.updateAvailable && res.manifest) {
+        setUpdateManifest(res.manifest);
+        setShowUpdateModal(true);
+      }
+    }).catch(() => {});
   }, []);
 
   // Update default account selection when accounts change
@@ -191,6 +206,12 @@ export default function Home() {
         refreshAccounts(),
         triggerFullFinancialSync().catch(() => {}),
         checkClipboardForFinancialSMS().then(setLiveClipboardAlert).catch(() => {}),
+        checkForAppUpdate().then((res) => {
+          if (res.updateAvailable && res.manifest) {
+            setUpdateManifest(res.manifest);
+            setShowUpdateModal(true);
+          }
+        }).catch(() => {}),
       ]);
     } finally {
       setRefreshing(false);
@@ -296,6 +317,7 @@ export default function Home() {
 
     try {
       await addTransaction(newTx);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       setShowAddModal(false);
       setTxAmount("");
       setTxMerchant("");
@@ -331,6 +353,7 @@ export default function Home() {
         val,
         transferNote.trim() || "Transfer between accounts"
       );
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       setShowTransferModal(false);
       setTransferAmount("");
       setTransferNote("");
@@ -347,6 +370,7 @@ export default function Home() {
   // Undo Handler
   const handleUndo = () => {
     if (!undoToast) return;
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     if (undoToast.type === "add" && undoToast.txId) {
       deleteTransaction(undoToast.txId);
       setUndoToast(null);
@@ -595,10 +619,12 @@ export default function Home() {
             </View>
           </View>
 
-          {/* Large Hero Net Worth Number */}
-          <Text style={s.heroNetWorth}>
-            {formatCurrency(metrics.nw, hideBalances)}
-          </Text>
+          {/* Large Hero Net Worth Number with Smooth Numerical Transition */}
+          <AnimatedNumber
+            value={metrics.nw}
+            hide={hideBalances}
+            style={s.heroNetWorth}
+          />
 
           <Text style={s.heroDataSub}>
             Assets − liabilities · Based on tracked data
@@ -655,9 +681,11 @@ export default function Home() {
                 <Ionicons name="arrow-down" size={13} color={colors.green} />
               </View>
             </View>
-            <Text style={[s.flowCardValue, { color: colors.green }]}>
-              {formatCurrency(metrics.income, hideBalances)}
-            </Text>
+            <AnimatedNumber
+              value={metrics.income}
+              hide={hideBalances}
+              style={[s.flowCardValue, { color: colors.green }]}
+            />
             <View style={s.flowAccessibleSub}>
               <Ionicons name="add" size={11} color={colors.green} />
               <Text style={[s.flowSubText, { color: colors.green }]}>Inflow (This Month)</Text>
@@ -677,9 +705,11 @@ export default function Home() {
                 <Ionicons name="arrow-up" size={13} color={colors.rose} />
               </View>
             </View>
-            <Text style={[s.flowCardValue, { color: colors.rose }]}>
-              {formatCurrency(metrics.expenses, hideBalances)}
-            </Text>
+            <AnimatedNumber
+              value={metrics.expenses}
+              hide={hideBalances}
+              style={[s.flowCardValue, { color: colors.rose }]}
+            />
             <View style={s.flowAccessibleSub}>
               <Ionicons name="remove" size={11} color={colors.rose} />
               <Text style={[s.flowSubText, { color: colors.rose }]}>Outflow (This Month)</Text>
@@ -1869,6 +1899,12 @@ export default function Home() {
       <OnboardingModal
         visible={!hasCompletedOnboarding}
         onClose={() => void completeOnboarding()}
+      />
+
+      <AppUpdateModal
+        visible={showUpdateModal}
+        manifest={updateManifest}
+        onClose={() => setShowUpdateModal(false)}
       />
     </View>
   );

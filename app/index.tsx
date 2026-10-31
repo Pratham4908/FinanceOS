@@ -4,11 +4,12 @@ import { useEffect, useState } from "react";
 
 import { colors } from "@/constants/theme";
 import { supabase } from "@/lib/supabase";
-import { BrandLogo } from "@/components/BrandLogo";
+import { LogoReveal } from "@/components/LogoReveal";
 
 export default function Index() {
   const [ready, setReady] = useState(false);
   const [signed, setSigned] = useState(false);
+  const [logoFinished, setLogoFinished] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -25,7 +26,7 @@ export default function Index() {
       const { data } = await supabase.auth.getSession();
 
       if (mounted) {
-        setSigned(!!data.session);
+        setSigned(!!data?.session);
         setReady(true);
       }
     };
@@ -37,7 +38,7 @@ export default function Index() {
     };
   }, []);
 
-  if (!ready) {
+  if (!ready || !logoFinished) {
     return (
       <View
         style={{
@@ -45,11 +46,9 @@ export default function Index() {
           backgroundColor: colors.background,
           alignItems: "center",
           justifyContent: "center",
-          gap: 24,
         }}
       >
-        <BrandLogo size="lg" showText={true} />
-        <ActivityIndicator color={colors.primary} size="large" />
+        <LogoReveal onFinish={() => setLogoFinished(true)} duration={900} />
       </View>
     );
   }
