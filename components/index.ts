@@ -11,3 +11,4 @@ export { CelebrationParticleEngine } from "./CelebrationParticleEngine";
 export { InteractiveMoneylyBarChart } from "./InteractiveMoneylyBarChart";
 export { SwipeableTransactionItem } from "./SwipeableTransactionItem";
 export { SplitExpenseModal } from "./SplitExpenseModal";
+export { TimelineHeatmapView, TimelineResolution } from "./TimelineHeatmapView";

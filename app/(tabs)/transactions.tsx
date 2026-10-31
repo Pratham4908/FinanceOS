@@ -20,6 +20,7 @@ import { createId } from "@/lib/id";
 import { useFinanceStore } from "@/lib/store";
 import { SwipeableTransactionItem } from "@/components/SwipeableTransactionItem";
 import { SplitExpenseModal } from "@/components/SplitExpenseModal";
+import { TimelineHeatmapView, TimelineResolution } from "@/components/TimelineHeatmapView";
 import { Transaction } from "@/lib/types";
 import {
   parseFinancialSMS,
@@ -97,6 +98,9 @@ export default function Transactions() {
   const [smsText, setSmsText] = useState("");
   const [splitTx, setSplitTx] = useState<Transaction | null>(null);
   const [actionToast, setActionToast] = useState<{ message: string; type: "success" | "info" } | null>(null);
+  const [timelineResolution, setTimelineResolution] = useState<TimelineResolution>("daily");
+  const [selectedHeatmapDate, setSelectedHeatmapDate] = useState<string | null>(null);
+  const [selectedHeatmapWeek, setSelectedHeatmapWeek] = useState<string | null>(null);
 
   const handleDuplicate = async (tx: Transaction) => {
     try {
@@ -184,6 +188,19 @@ export default function Transactions() {
         )
           return false;
 
+        if (selectedHeatmapDate) {
+          const d = new Date(t.date);
+          const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+          if (key !== selectedHeatmapDate) return false;
+        }
+
+        if (selectedHeatmapWeek) {
+          const d = new Date(t.date);
+          const firstJan = new Date(d.getFullYear(), 0, 1);
+          const weekNum = Math.ceil(((d.getTime() - firstJan.getTime()) / 86400000 + firstJan.getDay() + 1) / 7);
+          if (`W${weekNum}` !== selectedHeatmapWeek) return false;
+        }
+
         if (q) {
           const matchMerchant = (t.merchant || "").toLowerCase().includes(q);
           const matchCategory = (t.category || "").toLowerCase().includes(q);
@@ -194,7 +211,7 @@ export default function Transactions() {
         return true;
       })
       .sort((a, b) => +new Date(b.date) - +new Date(a.date));
-  }, [transactions, search, filterType]);
+  }, [transactions, search, filterType, selectedHeatmapDate, selectedHeatmapWeek]);
 
   const summary = useMemo(() => {
     const expenses = filtered
