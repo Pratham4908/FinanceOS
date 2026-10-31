@@ -16,7 +16,10 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, useTheme, ThemeColors } from "@/constants/theme";
 import { formatINR } from "@/lib/finance";
+import { createId } from "@/lib/id";
 import { useFinanceStore } from "@/lib/store";
+import { SwipeableTransactionItem } from "@/components/SwipeableTransactionItem";
+import { SplitExpenseModal } from "@/components/SplitExpenseModal";
 import { Transaction } from "@/lib/types";
 import {
   parseFinancialSMS,
@@ -74,6 +77,7 @@ export default function Transactions() {
   const {
     transactions,
     accounts,
+    addTransaction,
     addIncome,
     addExpense,
     addTransfer,
@@ -91,6 +95,62 @@ export default function Transactions() {
   const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
   const [showSmsModal, setShowSmsModal] = useState(false);
   const [smsText, setSmsText] = useState("");
+  const [splitTx, setSplitTx] = useState<Transaction | null>(null);
+  const [actionToast, setActionToast] = useState<{ message: string; type: "success" | "info" } | null>(null);
+
+  const handleDuplicate = async (tx: Transaction) => {
+    try {
+      const newTx: Transaction = {
+        ...tx,
+        id: createId(),
+        merchant: tx.merchant ? `${tx.merchant} (Copy)` : undefined,
+        date: new Date().toISOString(),
+        source: "manual",
+      };
+      await addTransaction(newTx);
+      setActionToast({
+        message: `Duplicated ₹${tx.amount} (${tx.merchant || tx.category}) 🎉`,
+        type: "success",
+      });
+      setTimeout(() => setActionToast(null), 3500);
+    } catch {
+      Alert.alert("Error", "Could not duplicate transaction.");
+    }
+  };
+
+  const handleSplit = (tx: Transaction) => {
+    setSplitTx(tx);
+  };
+
+  const handleApplySplitShare = async (newShare: number) => {
+    if (!splitTx) return;
+    try {
+      await updateTransaction(splitTx.id, {
+        amount: newShare,
+        note: (splitTx.note ? splitTx.note + " • " : "") + `Split share (Original: ₹${splitTx.amount})`,
+      });
+      setActionToast({
+        message: `Adjusted to your share: ₹${newShare} ⚖️`,
+        type: "success",
+      });
+      setTimeout(() => setActionToast(null), 3500);
+    } catch {
+      Alert.alert("Error", "Could not update transaction share.");
+    }
+  };
+
+  const handleDeleteSwipe = async (tx: Transaction) => {
+    try {
+      await deleteTransaction(tx.id);
+      setActionToast({
+        message: `Deleted ${tx.merchant || tx.category || "Transaction"} 🗑️`,
+        type: "info",
+      });
+      setTimeout(() => setActionToast(null), 3500);
+    } catch {
+      Alert.alert("Error", "Could not delete transaction.");
+    }
+  };
 
   // Form State
   const [type, setType] = useState<"expense" | "income">("expense");
@@ -318,6 +378,14 @@ export default function Transactions() {
           })}
         </ScrollView>
 
+        {/* Swipe Interaction Helper */}
+        <View style={s.swipeHintBanner}>
+          <Ionicons name="swap-horizontal" size={13} color="#10B981" />
+          <Text style={s.swipeHintText}>
+            Swipe right to Duplicate • Swipe left to Split or Delete
+          </Text>
+        </View>
+
         {/* Summary Ribbon */}
         <View style={s.summaryRibbon}>
           <Text style={s.summaryItem}>
@@ -367,48 +435,13 @@ export default function Transactions() {
                   <Text style={s.dateDivider}>{formatDateHeader(t.date)}</Text>
                 )}
 
-                <Pressable
-                  style={({ pressed }) => [s.txCard, pressed && s.cardPressed]}
-                  onPress={() => setSelectedTx(t)}
-                >
-                  <View
-                    style={[
-                      s.txIconBox,
-                      {
-                        backgroundColor: isIncome
-                          ? "rgba(16, 185, 129, 0.12)"
-                          : "rgba(255, 255, 255, 0.05)",
-                      },
-                    ]}
-                  >
-                    <Ionicons
-                      name={getMerchantIcon(t.merchant, t.category) as any}
-                      size={20}
-                      color={isIncome ? colors.green : colors.text}
-                    />
-                  </View>
-
-                  <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
-                    <Text style={s.txMerchant} numberOfLines={1}>
-                      {t.merchant || t.category || "Transaction"}
-                    </Text>
-                    <View style={s.txMeta}>
-                      <Text style={s.txCatBadge}>{t.category}</Text>
-                      <Text style={s.txMethodBadge}>{t.paymentMethod || "UPI"}</Text>
-                    </View>
-                  </View>
-
-                  <Text
-                    style={[
-                      s.txAmount,
-                      { color: isIncome ? colors.green : colors.text },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {isIncome ? "+" : "-"}
-                    {formatINR(t.amount)}
-                  </Text>
-                </Pressable>
+                <SwipeableTransactionItem
+                  transaction={t}
+                  onPress={(tx) => setSelectedTx(tx)}
+                  onDuplicate={handleDuplicate}
+                  onSplit={handleSplit}
+                  onDelete={handleDeleteSwipe}
+                />
               </View>
             );
           })
@@ -629,6 +662,26 @@ export default function Transactions() {
 
       
 
+      {/* SPLIT EXPENSE MODAL */}
+      <SplitExpenseModal
+        visible={!!splitTx}
+        transaction={splitTx}
+        onClose={() => setSplitTx(null)}
+        onUpdateShare={handleApplySplitShare}
+      />
+
+      {/* FLOATING ACTION TOAST */}
+      {actionToast && (
+        <View style={s.actionToast}>
+          <Ionicons
+            name={actionToast.type === "success" ? "checkmark-circle" : "information-circle"}
+            size={16}
+            color={actionToast.type === "success" ? "#10B981" : "#38BDF8"}
+          />
+          <Text style={s.actionToastText}>{actionToast.message}</Text>
+        </View>
+      )}
+
       {/* SMS AUTO-TRACKER QUICK MODAL */}
       <Modal
         visible={showSmsModal}
@@ -719,6 +772,49 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     backgroundColor: colors.background,
     borderBottomWidth: 1,
     borderBottomColor: "rgba(255, 255, 255, 0.08)",
+  },
+  swipeHintBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: "rgba(16, 185, 129, 0.08)",
+    borderWidth: 1,
+    borderColor: "rgba(16, 185, 129, 0.18)",
+    paddingVertical: 5,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    marginBottom: 8,
+  },
+  swipeHintText: {
+    fontSize: 10.5,
+    fontWeight: "700",
+    color: "#34D399",
+  },
+  actionToast: {
+    position: "absolute",
+    bottom: 24,
+    alignSelf: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#1E293B",
+    borderWidth: 1,
+    borderColor: "#10B981",
+    paddingVertical: 10,
+    paddingHorizontal: 18,
+    borderRadius: 14,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    elevation: 9,
+    zIndex: 999,
+  },
+  actionToastText: {
+    fontSize: 12.5,
+    fontWeight: "800",
+    color: "#FFFFFF",
   },
   headerTop: {
     flexDirection: "row",

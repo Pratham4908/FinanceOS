@@ -9,3 +9,5 @@ export { RadialSpeedDial } from "./RadialSpeedDial";
 export { InteractiveFluidArcGauge } from "./InteractiveFluidArcGauge";
 export { CelebrationParticleEngine } from "./CelebrationParticleEngine";
 export { InteractiveMoneylyBarChart } from "./InteractiveMoneylyBarChart";
+export { SwipeableTransactionItem } from "./SwipeableTransactionItem";
+export { SplitExpenseModal } from "./SplitExpenseModal";
