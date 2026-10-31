@@ -33,6 +33,7 @@ import { BrandLogo } from "@/components/BrandLogo";
 import { OnboardingModal } from "@/components/OnboardingModal";
 import { AnimatedNumber } from "@/components/AnimatedNumber";
 import { InteractiveBankCard } from "@/components/InteractiveBankCard";
+import { CelebrationParticleEngine } from "@/components/CelebrationParticleEngine";
 import { InteractiveFluidArcGauge } from "@/components/InteractiveFluidArcGauge";
 import { AppUpdateModal } from "@/components/AppUpdateModal";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
@@ -152,6 +153,17 @@ export default function Home() {
     leisure: 15,
     savings: 15,
     investments: 10,
+  });
+  const [celebrationConfig, setCelebrationConfig] = useState<{
+    visible: boolean;
+    title: string;
+    subtitle: string;
+    rewardText: string;
+  }>({
+    visible: false,
+    title: "Milestone Achieved! 🎉",
+    subtitle: "You just unlocked a financial win!",
+    rewardText: "+50 Saver XP Added",
   });
   const [dailyHabits, setDailyHabits] = useState({
     checkBalance: true,
@@ -765,8 +777,16 @@ export default function Home() {
             <Pressable
               style={s.habitRow}
               onPress={() => {
-                setDailyHabits((h) => ({ ...h, checkBalance: !h.checkBalance }));
-                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                const nextVal = !dailyHabits.checkBalance;
+                setDailyHabits((h) => ({ ...h, checkBalance: nextVal }));
+                if (nextVal) {
+                  setCelebrationConfig({
+                    visible: true,
+                    title: "Habit Checked: Check Balance! 🌅",
+                    subtitle: "Starting your morning with financial awareness keeps leaks at zero.",
+                    rewardText: "+25 Saver XP • Streak Protected",
+                  });
+                }
               }}
             >
               <View style={s.habitIconCircle}>
@@ -784,8 +804,16 @@ export default function Home() {
             <Pressable
               style={s.habitRow}
               onPress={() => {
-                setDailyHabits((h) => ({ ...h, noZeroSpend: !h.noZeroSpend }));
-                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                const nextVal = !dailyHabits.noZeroSpend;
+                setDailyHabits((h) => ({ ...h, noZeroSpend: nextVal }));
+                if (nextVal) {
+                  setCelebrationConfig({
+                    visible: true,
+                    title: "No-Spend Day Unlocked! 🛡️",
+                    subtitle: "Zero unbudgeted spending today! Your savings velocity is soaring.",
+                    rewardText: "+50 Saver XP • Level 5 Saver Boost",
+                  });
+                }
               }}
             >
               <View style={s.habitIconCircle}>
@@ -1060,6 +1088,15 @@ export default function Home() {
                 </Pressable>
               ))}
             </ScrollView>
+
+      {/* Celebration Particle Engine Modal (Feature 4 of 101) */}
+      <CelebrationParticleEngine
+        visible={celebrationConfig.visible}
+        title={celebrationConfig.title}
+        subtitle={celebrationConfig.subtitle}
+        rewardText={celebrationConfig.rewardText}
+        onDismiss={() => setCelebrationConfig((prev) => ({ ...prev, visible: false }))}
+      />
           </View>
         </View>
 
