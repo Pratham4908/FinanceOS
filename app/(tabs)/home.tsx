@@ -32,6 +32,7 @@ import { Transaction } from "@/lib/types";
 import { BrandLogo } from "@/components/BrandLogo";
 import { OnboardingModal } from "@/components/OnboardingModal";
 import { AnimatedNumber } from "@/components/AnimatedNumber";
+import { InteractiveBankCard } from "@/components/InteractiveBankCard";
 import { AppUpdateModal } from "@/components/AppUpdateModal";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
@@ -585,53 +586,33 @@ export default function Home() {
           snapToInterval={288}
           decelerationRate="fast"
         >
-          {/* Card 1: Dutch Bangla Bank / VISA (from Screenshot 1) */}
-          <View style={[s.luxuryCard, s.cardDutchBangla]}>
-            <View style={s.cardTopRow}>
-              <Text style={s.cardBankName}>Dutch Bangla Bank</Text>
-              <Ionicons name="wifi" size={18} color="rgba(255, 255, 255, 0.7)" />
-            </View>
+          {/* Card 1: Dutch Bangla Bank / VISA (Interactive 3D Flip) */}
+          <InteractiveBankCard
+            bankName="Dutch Bangla Bank"
+            cardType="VISA"
+            balance={accounts[0]?.balance ?? 7625.52}
+            cardNumberMasked="•••• •••• •••• 2025"
+            fullAccountNumber="0129 4821 9021 2025"
+            cvv="842"
+            expiry="12/28"
+            theme="emerald"
+            hideBalances={hideBalances}
+            onTransferPress={() => setShowTransferModal(true)}
+          />
 
-            <View style={s.cardChipRow}>
-              <Ionicons name="hardware-chip" size={26} color="#FBBF24" />
-            </View>
-
-            <View style={s.cardBalanceBox}>
-              <Text style={s.cardBalanceLabel}>Current balance</Text>
-              <Text style={s.cardBalanceValue}>
-                {hideBalances ? "••••••" : formatCurrency(accounts[0]?.balance ?? 7625.52, false)}
-              </Text>
-            </View>
-
-            <View style={s.cardBottomRow}>
-              <Text style={s.cardNumber}>•••• •••• •••• 2025</Text>
-              <Text style={s.cardVisaLogo}>VISA</Text>
-            </View>
-          </View>
-
-          {/* Card 2: Axis Bank Ltd / Platinum (from Screenshot 6) */}
-          <View style={[s.luxuryCard, s.cardAxisTitanium]}>
-            <View style={s.cardTopRow}>
-              <Text style={s.cardBankName}>Axis Bank Ltd</Text>
-              <Ionicons name="wifi" size={18} color="rgba(255, 255, 255, 0.7)" />
-            </View>
-
-            <View style={s.cardChipRow}>
-              <Ionicons name="hardware-chip" size={26} color="#E2E8F0" />
-            </View>
-
-            <View style={s.cardBalanceBox}>
-              <Text style={s.cardBalanceLabel}>Current balance</Text>
-              <Text style={s.cardBalanceValue}>
-                {hideBalances ? "••••••" : formatCurrency(accounts[1]?.balance ?? 5340.00, false)}
-              </Text>
-            </View>
-
-            <View style={s.cardBottomRow}>
-              <Text style={s.cardNumber}>•••• •••• •••• 4264</Text>
-              <Text style={[s.cardVisaLogo, { color: "#FBBF24" }]}>RuPay</Text>
-            </View>
-          </View>
+          {/* Card 2: Axis Bank Ltd / Platinum (Interactive 3D Flip) */}
+          <InteractiveBankCard
+            bankName="Axis Bank Ltd"
+            cardType="RuPay"
+            balance={accounts[1]?.balance ?? 5340.00}
+            cardNumberMasked="•••• •••• •••• 4264"
+            fullAccountNumber="4264 8812 5590 1920"
+            cvv="391"
+            expiry="09/29"
+            theme="titanium"
+            hideBalances={hideBalances}
+            onTransferPress={() => setShowTransferModal(true)}
+          />
 
           {/* Card 3: + Add Bank Account */}
           <Pressable
