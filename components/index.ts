@@ -13,3 +13,4 @@ export { SwipeableTransactionItem } from "./SwipeableTransactionItem";
 export { SplitExpenseModal } from "./SplitExpenseModal";
 export { TimelineHeatmapView, TimelineResolution } from "./TimelineHeatmapView";
 export { StealthCalculatorModal } from "./StealthCalculatorModal";
+export { InteractiveCategoryBubbleCloud } from "./InteractiveCategoryBubbleCloud";

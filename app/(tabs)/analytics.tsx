@@ -4,13 +4,15 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, useTheme, ThemeColors } from "@/constants/theme";
 import { formatINR, monthlyCashFlow } from "@/lib/finance";
+import { router } from "expo-router";
 import { useFinanceStore } from "@/lib/store";
+import { InteractiveCategoryBubbleCloud } from "@/components/InteractiveCategoryBubbleCloud";
 
 export default function Analytics() {
   const { colors, isLight } = useTheme();
   const s = useMemo(() => createStyles(colors), [colors, isLight]);
   const insets = useSafeAreaInsets();
-  const { transactions } = useFinanceStore();
+  const { transactions, hideBalances } = useFinanceStore();
   const cf = useMemo(() => monthlyCashFlow(transactions), [transactions]);
   const rate = cf.income ? Math.max(0, (cf.income - cf.expenses) / cf.income) : 0;
 
@@ -90,27 +92,14 @@ export default function Analytics() {
         </View>
       </View>
 
-      {/* Category Spend Distribution */}
-      <View style={s.card}>
-        <Text style={s.section}>Spending Category Distribution</Text>
-        {categoryBreakdown.length === 0 ? (
-          <Text style={s.emptyText}>No categorized expenses yet.</Text>
-        ) : (
-          categoryBreakdown.map((item) => (
-            <View style={s.category} key={item.name}>
-              <View style={{ flex: 1 }}>
-                <View style={s.catHeader}>
-                  <Text style={s.catName}>{item.name}</Text>
-                  <Text style={s.catAmount}>{formatINR(item.amount)} ({item.pct}%)</Text>
-                </View>
-                <View style={s.catTrack}>
-                  <View style={[s.catFill, { width: `${item.pct}%` }]} />
-                </View>
-              </View>
-            </View>
-          ))
-        )}
-      </View>
+      {/* Category Spend Distribution (Feature 9: Interactive Bubble Cloud) */}
+      <InteractiveCategoryBubbleCloud
+        transactions={transactions}
+        hideBalances={hideBalances}
+        onAddTransactionCategory={() => {
+          router.push("/(tabs)/transactions");
+        }}
+      />
     </ScrollView>
   );
 }
