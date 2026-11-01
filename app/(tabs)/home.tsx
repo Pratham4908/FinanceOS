@@ -63,6 +63,7 @@ import { UpiFraudRadarCard } from "@/components/UpiFraudRadarCard";
 import { BudgetAllocationCard } from "@/components/BudgetAllocationCard";
 import { EpfProjectorCard } from "@/components/EpfProjectorCard";
 import { FdLadderingCard } from "@/components/FdLadderingCard";
+import { InsuranceHlvCard } from "@/components/InsuranceHlvCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -890,6 +891,15 @@ export default function Home() {
         {/* FIXED DEPOSIT (FD) LADDERING ENGINE (Feature 50)             */}
         {/* ============================================================ */}
         <FdLadderingCard initialAmount={metrics.fdValue || 500000} />
+
+        {/* ============================================================ */}
+        {/* INSURANCE HUMAN LIFE VALUE (HLV) SENTINEL (Feature 52)       */}
+        {/* ============================================================ */}
+        <InsuranceHlvCard
+          income={metrics.income * 12}
+          totalDebt={metrics.liabilitiesTotal}
+          liquidAssets={metrics.cash + metrics.investmentValue}
+        />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
