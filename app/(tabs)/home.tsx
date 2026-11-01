@@ -40,6 +40,7 @@ import { StealthCalculatorModal } from "@/components/StealthCalculatorModal";
 import { MagneticPullRefresh } from "@/components/MagneticPullRefresh";
 import { AppUpdateModal } from "@/components/AppUpdateModal";
 import { AmbientMoodPill } from "@/components/AmbientMoodPill";
+import { StreakWheelPill } from "@/components/StreakWheelPill";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
 
@@ -552,6 +553,9 @@ export default function Home() {
           <View style={s.topRightActions}>
             {/* Ambient Lighting Studio Pill (Feature 13) */}
             <AmbientMoodPill compact />
+
+            {/* Daily Discipline Streak Wheel (Feature 16) */}
+            <StreakWheelPill compact />
 
             {/* Stealth Privacy Calculator Disguise Button (Feature 8) */}
             <Pressable
