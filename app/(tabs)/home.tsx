@@ -58,6 +58,7 @@ import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
 import { DebtPayoffPill } from "@/components/DebtPayoffPill";
+import { StealthPeepShutter } from "@/components/StealthPeepShutter";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
 
@@ -605,6 +606,9 @@ export default function Home() {
 
             {/* Debt Snowball vs Avalanche Accelerator (Feature 34) */}
             <DebtPayoffPill compact />
+
+            {/* Privacy Stealth Peep-Hider (Feature 35) */}
+            <StealthPeepShutter />
 
             {/* Stealth Privacy Calculator Disguise Button (Feature 8) */}
             <Pressable
