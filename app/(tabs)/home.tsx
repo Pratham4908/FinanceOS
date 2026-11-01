@@ -53,6 +53,7 @@ import { CashflowForecastCard } from "@/components/CashflowForecastCard";
 import { RoundUpVaultCard } from "@/components/RoundUpVaultCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
+import { TravelModePill } from "@/components/TravelModePill";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
 
@@ -594,6 +595,9 @@ export default function Home() {
                 wellnessScore: metrics.wellnessScore,
               }}
             />
+
+            {/* Multi-Currency FX Converter & Travel Mode (Feature 30) */}
+            <TravelModePill compact />
 
             {/* Stealth Privacy Calculator Disguise Button (Feature 8) */}
             <Pressable
