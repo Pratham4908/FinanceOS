@@ -39,6 +39,7 @@ import { InteractiveMoneylyBarChart } from "@/components/InteractiveMoneylyBarCh
 import { StealthCalculatorModal } from "@/components/StealthCalculatorModal";
 import { MagneticPullRefresh } from "@/components/MagneticPullRefresh";
 import { AppUpdateModal } from "@/components/AppUpdateModal";
+import { AmbientMoodPill } from "@/components/AmbientMoodPill";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
 
@@ -549,6 +550,9 @@ export default function Home() {
           </View>
 
           <View style={s.topRightActions}>
+            {/* Ambient Lighting Studio Pill (Feature 13) */}
+            <AmbientMoodPill compact />
+
             {/* Stealth Privacy Calculator Disguise Button (Feature 8) */}
             <Pressable
               style={s.stealthToggleBtn}
