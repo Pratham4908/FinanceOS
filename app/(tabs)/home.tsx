@@ -61,6 +61,7 @@ import { PeerCohortBenchmarkCard } from "@/components/PeerCohortBenchmarkCard";
 import { VampireDrainDetectorCard } from "@/components/VampireDrainDetectorCard";
 import { UpiFraudRadarCard } from "@/components/UpiFraudRadarCard";
 import { BudgetAllocationCard } from "@/components/BudgetAllocationCard";
+import { EpfProjectorCard } from "@/components/EpfProjectorCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -874,6 +875,11 @@ export default function Home() {
         {/* 50/30/20 & ZERO-BASED BUDGET ALLOCATOR (Feature 47)          */}
         {/* ============================================================ */}
         <BudgetAllocationCard income={metrics.income} transactions={transactions} />
+
+        {/* ============================================================ */}
+        {/* EPF PASSBOOK & RETIREMENT COMPASS (Feature 49)               */}
+        {/* ============================================================ */}
+        <EpfProjectorCard initialBasicSalary={Math.round((metrics.income || 50000) * 0.4)} />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
