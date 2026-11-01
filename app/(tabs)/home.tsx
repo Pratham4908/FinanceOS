@@ -50,6 +50,7 @@ import { WellnessRadarModal } from "@/components/WellnessRadarModal";
 import { SocialSavingsArenaCard } from "@/components/SocialSavingsArenaCard";
 import { SpendingLeakRadarCard } from "@/components/SpendingLeakRadarCard";
 import { CashflowForecastCard } from "@/components/CashflowForecastCard";
+import { RoundUpVaultCard } from "@/components/RoundUpVaultCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
@@ -751,6 +752,11 @@ export default function Home() {
           currentCash={metrics.cash}
           monthlyExpensesSoFar={metrics.expenses}
         />
+
+        {/* ============================================================ */}
+        {/* MICRO-INVESTING ROUND-UP VAULT (Feature 28)                  */}
+        {/* ============================================================ */}
+        <RoundUpVaultCard transactions={transactions} />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
