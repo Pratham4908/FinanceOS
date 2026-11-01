@@ -56,6 +56,7 @@ import { SubscriptionRenewalCard } from "@/components/SubscriptionRenewalCard";
 import { BullionVaultCard } from "@/components/BullionVaultCard";
 import { CreditCardGraceOptimizerCard } from "@/components/CreditCardGraceOptimizerCard";
 import { MerchantCashbackScannerCard } from "@/components/MerchantCashbackScannerCard";
+import { PeerCohortBenchmarkCard } from "@/components/PeerCohortBenchmarkCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -822,6 +823,17 @@ export default function Home() {
         {/* MERCHANT INTELLIGENCE & LOYALTY CASHBACK SCANNER (Feature 39) */}
         {/* ============================================================ */}
         <MerchantCashbackScannerCard transactions={transactions} />
+
+        {/* ============================================================ */}
+        {/* PEER FINANCIAL BENCHMARK & COHORT COMPARISON (Feature 40)    */}
+        {/* ============================================================ */}
+        <PeerCohortBenchmarkCard
+          income={metrics.income}
+          expenses={metrics.expenses}
+          liquidCash={metrics.cash}
+          investmentValue={metrics.investmentValue}
+          totalDebt={metrics.liabilitiesTotal}
+        />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
