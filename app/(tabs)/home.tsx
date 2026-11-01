@@ -58,6 +58,7 @@ import { CreditCardGraceOptimizerCard } from "@/components/CreditCardGraceOptimi
 import { MerchantCashbackScannerCard } from "@/components/MerchantCashbackScannerCard";
 import { PeerCohortBenchmarkCard } from "@/components/PeerCohortBenchmarkCard";
 import { VampireDrainDetectorCard } from "@/components/VampireDrainDetectorCard";
+import { UpiFraudRadarCard } from "@/components/UpiFraudRadarCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -852,6 +853,11 @@ export default function Home() {
         {/* RECURRING EXPENSE AUDIT & VAMPIRE DRAIN SENTINEL (Feature 42) */}
         {/* ============================================================ */}
         <VampireDrainDetectorCard recurring={recurring} transactions={transactions} />
+
+        {/* ============================================================ */}
+        {/* UPI FRAUD RADAR & QR SENTINEL (Feature 45)                   */}
+        {/* ============================================================ */}
+        <UpiFraudRadarCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
