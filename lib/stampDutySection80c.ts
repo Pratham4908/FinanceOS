@@ -70,3 +70,4 @@ export function calculateStampDuty80C(input: StampDutyInput): StampDutyReport {
     lockInWarning: 'Statutory 5-Year Lock-In: If the property is sold before 5 years from end of FY of possession, this deduction will be reversed and taxed as income under Section 80C(5)!',
   };
 }
+

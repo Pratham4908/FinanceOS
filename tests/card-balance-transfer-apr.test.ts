@@ -32,3 +32,4 @@ describe('calculateBalanceTransferApr (Feature 135)', () => {
     expect(report.effectiveAnnualPercentageRateAprPct).toBeGreaterThan(22);
   });
 });
+

@@ -81,3 +81,4 @@ export function calculateUnlistedSharesTax(input: UnlistedSharesInput): Unlisted
       : 'Held for < 24 months. Classified as STCG and taxed at individual income tax slab rates.',
   };
 }
+

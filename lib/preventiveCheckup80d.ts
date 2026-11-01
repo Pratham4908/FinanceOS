@@ -65,3 +65,4 @@ export function calculatePreventiveCheckup80D(input: PreventiveCheckupInput): Pr
         : `You have ₹5,000 available quota for annual health tests/blood work. Cash payment accepted under IT Act!`,
   };
 }
+

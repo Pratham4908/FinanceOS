@@ -90,3 +90,4 @@ export function calculateLtcCashVoucherExemption(input: LtcVoucherInput): LtcVou
       : `Partial exemption: Spend ₹${(mandatorySpend - actualSpend).toLocaleString('en-IN')} more on 12%+ GST items to unlock remaining ₹${(totalDeemedFare - exemption).toLocaleString('en-IN')} tax-free quota.`,
   };
 }
+

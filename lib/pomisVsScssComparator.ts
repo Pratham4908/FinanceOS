@@ -94,3 +94,4 @@ export function comparePomisVsScss(input: PomisVsScssInput): PomisVsScssReport {
       : `Investor is under 60. POMIS is the ideal sovereign monthly income solution with ₹9L single / ₹15L joint cap.`,
   };
 }
+

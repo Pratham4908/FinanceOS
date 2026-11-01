@@ -82,3 +82,4 @@ export function calculateBalanceTransferApr(input: BalanceTransferInput): Balanc
       : `True effective APR is ${effectiveApr}%. Do NOT use this card for fresh retail spending until balance transfer EMI is 100% extinguished.`,
   };
 }
+

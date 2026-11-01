@@ -58,3 +58,4 @@ export function calculateSovereignGreenBond(input: SovereignGreenBondInput): Sov
     sovereignEsgSafety: 'Direct Central Government Sovereign Credit with Article 292 of Constitution backing.',
   };
 }
+

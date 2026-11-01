@@ -24,3 +24,4 @@ describe('calculateMsscInvestment (Feature 119)', () => {
     expect(report.principalInr).toBe(MSSC_MAX_DEPOSIT_INR);
   });
 });
+

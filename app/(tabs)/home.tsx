@@ -140,6 +140,16 @@ import { StampDutySection80cCard } from "@/components/StampDutySection80cCard";
 import { Section194rPerksCard } from "@/components/Section194rPerksCard";
 import { IndexFundAlphaDrainCard } from "@/components/IndexFundAlphaDrainCard";
 import { CardBalanceTransferCard } from "@/components/CardBalanceTransferCard";
+import { KvpVsPotdCard } from "@/components/KvpVsPotdCard";
+import { Section194cCard } from "@/components/Section194cCard";
+import { SgbAccruedInterestCard } from "@/components/SgbAccruedInterestCard";
+import { HealthInsuranceNcbCard } from "@/components/HealthInsuranceNcbCard";
+import { EvLoanVsAutoLoanCard } from "@/components/EvLoanVsAutoLoanCard";
+import { PpfBlockExtensionCard } from "@/components/PpfBlockExtensionCard";
+import { CardDccDefenseCard } from "@/components/CardDccDefenseCard";
+import { PordVsBankRdCard } from "@/components/PordVsBankRdCard";
+import { TermInsurancePayoutCard } from "@/components/TermInsurancePayoutCard";
+import { CbdcOfflineCard } from "@/components/CbdcOfflineCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -1354,6 +1364,56 @@ export default function Home() {
         {/* CREDIT CARD BALANCE TRANSFER APR SENTINEL (Feature 135)      */}
         {/* ============================================================ */}
         <CardBalanceTransferCard />
+
+        {/* ============================================================ */}
+        {/* KVP VS POTD DOUBLING HORIZON ENGINE (Feature 136)            */}
+        {/* ============================================================ */}
+        <KvpVsPotdCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 194C CONTRACTOR TDS RADAR (Feature 137)              */}
+        {/* ============================================================ */}
+        <Section194cCard />
+
+        {/* ============================================================ */}
+        {/* SGB SECONDARY MARKET ACCRUED INTEREST (Feature 138)          */}
+        {/* ============================================================ */}
+        <SgbAccruedInterestCard />
+
+        {/* ============================================================ */}
+        {/* HEALTH INSURANCE NCB PRESERVATION SENTINEL (Feature 139)     */}
+        {/* ============================================================ */}
+        <HealthInsuranceNcbCard />
+
+        {/* ============================================================ */}
+        {/* EV LOAN 80EEB VS STANDARD AUTO LOAN SHIELD (Feature 140)     */}
+        {/* ============================================================ */}
+        <EvLoanVsAutoLoanCard />
+
+        {/* ============================================================ */}
+        {/* PPF 5-YEAR BLOCK EXTENSION OPTIMIZER (Feature 141)           */}
+        {/* ============================================================ */}
+        <PpfBlockExtensionCard />
+
+        {/* ============================================================ */}
+        {/* FOREIGN CARD DCC MARKUP DEFENSE (Feature 142)                */}
+        {/* ============================================================ */}
+        <CardDccDefenseCard />
+
+        {/* ============================================================ */}
+        {/* 5-YEAR POST OFFICE RD VS BANK RD (Feature 143)               */}
+        {/* ============================================================ */}
+        <PordVsBankRdCard />
+
+        {/* ============================================================ */}
+        {/* TERM INSURANCE ESCALATING MONTHLY PAYOUT (Feature 144)       */}
+        {/* ============================================================ */}
+        <TermInsurancePayoutCard />
+
+        {/* ============================================================ */}
+        {/* DIGITAL RUPEE OFFLINE P2P VAULT (Feature 145)                */}
+        {/* ============================================================ */}
+        <CbdcOfflineCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>

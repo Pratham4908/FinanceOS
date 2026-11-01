@@ -63,3 +63,4 @@ export function calculateAlphaDrain(input: AlphaDrainInput): AlphaDrainReport {
     takeawayAdvice: `High active expense fees erode ₹${wealthLost.toLocaleString('en-IN')} (${percentageEroded}%) of your total potential corpus over ${years} years. Per SPIVA India, 86% of large-cap managers fail to beat Nifty 50 after fees.`,
   };
 }
+

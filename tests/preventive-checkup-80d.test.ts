@@ -26,3 +26,4 @@ describe('calculatePreventiveCheckup80D (Feature 120)', () => {
     expect(report.totalCheckupDeductionInr).toBeLessThanOrEqual(5000);
   });
 });
+

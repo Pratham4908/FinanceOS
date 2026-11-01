@@ -59,3 +59,4 @@ export function calculateMsscInvestment(input: MsscInput): MsscReport {
     notes: "2-Year Sovereign deposit for women/girls with 7.5% quarterly compounded return and 40% 1-year liquidity.",
   };
 }
+

@@ -25,3 +25,4 @@ describe('calculateFrsbBond (Feature 121)', () => {
     expect(report.prematureRedemptionEligibleAfterYears).toBe(4);
   });
 });
+

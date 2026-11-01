@@ -29,3 +29,4 @@ describe('calculateSpecialAllowances10_14 (Feature 124)', () => {
     expect(report.totalAnnualExemptionInr).toBe(38400);
   });
 });
+

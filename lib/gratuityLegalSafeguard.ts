@@ -67,3 +67,4 @@ export function evaluateGratuityLegalSafeguard(input: GratuityDisputeInput): Gra
     legalNoticeAdvice: advice,
   };
 }
+

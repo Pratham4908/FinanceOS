@@ -30,3 +30,4 @@ describe('calculateSection80eeDeduction (Feature 127)', () => {
     expect(report.disqualificationReason).toContain('exceeds the Section 80EE statutory cap of ₹35,00,000');
   });
 });
+

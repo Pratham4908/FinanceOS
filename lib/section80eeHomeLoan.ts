@@ -86,3 +86,4 @@ export function calculateSection80eeDeduction(input: Section80eeInput): Section8
     statutoryGuidance: `Successfully claimed ₹${eligible80ee.toLocaleString('en-IN')} under Section 80EE above Section 24(b), providing total interest deduction of ₹${totalShield.toLocaleString('en-IN')}.`,
   };
 }
+

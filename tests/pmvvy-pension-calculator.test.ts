@@ -24,3 +24,4 @@ describe('calculatePmvvyPension (Feature 126)', () => {
     expect(report.purchasePriceInr).toBe(PMVVY_MAX_PURCHASE_PRICE_INR);
   });
 });
+

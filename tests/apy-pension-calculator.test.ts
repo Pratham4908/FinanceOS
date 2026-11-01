@@ -25,3 +25,4 @@ describe("Atal Pension Yojana (APY) Guaranteed Pension Calculator", () => {
     expect(report.complianceNotice).toContain("Ineligible: APY entry age must be between 18 and 40 years");
   });
 });
+

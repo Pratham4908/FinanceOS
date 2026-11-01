@@ -65,3 +65,4 @@ export function calculateBharatBondEtf(input: BharatBondInput): BharatBondReport
     psuCreditQuality: 'AAA-rated Central Public Sector Enterprises (REC, PFC, NTPC, NHAI).',
   };
 }
+
