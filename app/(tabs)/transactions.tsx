@@ -23,6 +23,7 @@ import * as Haptics from "expo-haptics";
 import { BatchActionToolbar } from "@/components/BatchActionToolbar";
 import { SwipeableTransactionItem } from "@/components/SwipeableTransactionItem";
 import { SplitExpenseModal } from "@/components/SplitExpenseModal";
+import { SmartBillSplitterModal } from "@/components/SmartBillSplitterModal";
 import { ReceiptAttachmentModal } from "@/components/ReceiptAttachmentModal";
 import { TimelineHeatmapView, TimelineResolution } from "@/components/TimelineHeatmapView";
 import { Transaction } from "@/lib/types";
@@ -877,9 +878,10 @@ export default function Transactions() {
       
 
       {/* SPLIT EXPENSE MODAL */}
-      <SplitExpenseModal
+      <SmartBillSplitterModal
         visible={!!splitTx}
-        transaction={splitTx}
+        initialAmount={splitTx?.amount || 0}
+        initialTitle={splitTx?.merchant || splitTx?.category || "Split Expense"}
         onClose={() => setSplitTx(null)}
         onUpdateShare={handleApplySplitShare}
       />

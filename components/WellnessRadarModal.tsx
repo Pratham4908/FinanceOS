@@ -574,3 +574,4 @@ const styles = StyleSheet.create({
     color: "#34D399",
   },
 });
+

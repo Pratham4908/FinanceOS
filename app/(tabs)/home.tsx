@@ -47,6 +47,27 @@ import { DailyHabitChecklistCard } from "@/components/DailyHabitChecklistCard";
 import { BadgeShowcaseShelf } from "@/components/BadgeShowcaseShelf";
 import { NoSpendCalendarHeatmapCard } from "@/components/NoSpendCalendarHeatmapCard";
 import { WellnessRadarModal } from "@/components/WellnessRadarModal";
+import { SocialSavingsArenaCard } from "@/components/SocialSavingsArenaCard";
+import { SpendingLeakRadarCard } from "@/components/SpendingLeakRadarCard";
+import { CashflowForecastCard } from "@/components/CashflowForecastCard";
+import { RoundUpVaultCard } from "@/components/RoundUpVaultCard";
+import { EmergencyRunwayCard } from "@/components/EmergencyRunwayCard";
+import { SubscriptionRenewalCard } from "@/components/SubscriptionRenewalCard";
+import { BullionVaultCard } from "@/components/BullionVaultCard";
+import { CreditCardGraceOptimizerCard } from "@/components/CreditCardGraceOptimizerCard";
+import { MerchantCashbackScannerCard } from "@/components/MerchantCashbackScannerCard";
+import { PeerCohortBenchmarkCard } from "@/components/PeerCohortBenchmarkCard";
+import { VampireDrainDetectorCard } from "@/components/VampireDrainDetectorCard";
+import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
+import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
+import { TravelModePill } from "@/components/TravelModePill";
+import { DebtPayoffPill } from "@/components/DebtPayoffPill";
+import { StealthPeepShutter } from "@/components/StealthPeepShutter";
+import { IncomeTaxPill } from "@/components/IncomeTaxPill";
+import { FirePill } from "@/components/FirePill";
+import { TaxHarvestPill } from "@/components/TaxHarvestPill";
+import { InflationPill } from "@/components/InflationPill";
+import { SalaryPill } from "@/components/SalaryPill";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
 
@@ -575,6 +596,44 @@ export default function Home() {
             {/* Mystery Milestone Scratch Cards (Feature 17) */}
             <ScratchCardPill compact />
 
+            {/* Weekly Financial Wrap-Up Story Cards (Feature 25) */}
+            <WeeklyWrapPill compact />
+
+            {/* AI Financial Copilot Chat & Voice Assistant (Feature 29) */}
+            <FinancialCopilotFloatingPill
+              context={{
+                cashBalance: metrics.cash,
+                monthlyIncome: metrics.income,
+                monthlyExpenses: metrics.expenses,
+                savingsRate: metrics.savingsRate,
+                wellnessScore: metrics.wellnessScore,
+              }}
+            />
+
+            {/* Multi-Currency FX Converter & Travel Mode (Feature 30) */}
+            <TravelModePill compact />
+
+            {/* Debt Snowball vs Avalanche Accelerator (Feature 34) */}
+            <DebtPayoffPill compact />
+
+            {/* Privacy Stealth Peep-Hider (Feature 35) */}
+            <StealthPeepShutter />
+
+            {/* Income Tax Old vs New Regime Comparator (Feature 36) */}
+            <IncomeTaxPill compact annualIncome={metrics.income * 12} />
+
+            {/* Net Worth Velocity & Milestone Projection / FIRE Calculator (Feature 38) */}
+            <FirePill compact currentNetWorth={metrics.investmentValue} monthlyExpense={metrics.expenses} />
+
+            {/* Tax-Loss Harvesting Engine & Capital Gains Ledger (Feature 41) */}
+            <TaxHarvestPill compact holdings={holdings} />
+
+            {/* Real-Time Inflation Purchasing Power Erosion Simulator (Feature 43) */}
+            <InflationPill compact cashBalance={metrics.cash} />
+
+            {/* Salary Slips & Form 16 / TDS Deduction Intelligence (Feature 44) */}
+            <SalaryPill compact annualSalary={metrics.income * 12} />
+
             {/* Stealth Privacy Calculator Disguise Button (Feature 8) */}
             <Pressable
               style={s.stealthToggleBtn}
@@ -726,6 +785,73 @@ export default function Home() {
         {/* NO-SPEND CHALLENGE CALENDAR HEATMAP (Feature 21)             */}
         {/* ============================================================ */}
         <NoSpendCalendarHeatmapCard />
+
+        {/* ============================================================ */}
+        {/* SOCIAL SAVINGS SQUAD ARENA (Feature 23)                      */}
+        {/* ============================================================ */}
+        <SocialSavingsArenaCard />
+
+        {/* ============================================================ */}
+        {/* SPENDING LEAK RADAR & DEDUCTION SENTINEL (Feature 24)        */}
+        {/* ============================================================ */}
+        <SpendingLeakRadarCard />
+
+        {/* ============================================================ */}
+        {/* CASH FLOW VELOCITY & MONTH-END FORECASTER (Feature 26)       */}
+        {/* ============================================================ */}
+        <CashflowForecastCard
+          currentCash={metrics.cash}
+          monthlyExpensesSoFar={metrics.expenses}
+        />
+
+        {/* ============================================================ */}
+        {/* MICRO-INVESTING ROUND-UP VAULT (Feature 28)                  */}
+        {/* ============================================================ */}
+        <RoundUpVaultCard transactions={transactions} />
+
+        {/* ============================================================ */}
+        {/* EMERGENCY RUNWAY DEPTH METER (Feature 31)                    */}
+        {/* ============================================================ */}
+        <EmergencyRunwayCard
+          liquidCash={metrics.cash}
+          essentialExpenses={Math.round(metrics.expenses * 0.7)}
+        />
+
+        {/* ============================================================ */}
+        {/* SUBSCRIPTION & AUTO-DEBIT SENTINEL (Feature 32)              */}
+        {/* ============================================================ */}
+        <SubscriptionRenewalCard />
+
+        {/* ============================================================ */}
+        {/* DIGITAL GOLD & BULLION VAULT (Feature 33)                    */}
+        {/* ============================================================ */}
+        <BullionVaultCard />
+
+        {/* ============================================================ */}
+        {/* CREDIT CARD GRACE PERIOD & BILLING CYCLE OPTIMIZER (Feature 37) */}
+        {/* ============================================================ */}
+        <CreditCardGraceOptimizerCard />
+
+        {/* ============================================================ */}
+        {/* MERCHANT INTELLIGENCE & LOYALTY CASHBACK SCANNER (Feature 39) */}
+        {/* ============================================================ */}
+        <MerchantCashbackScannerCard transactions={transactions} />
+
+        {/* ============================================================ */}
+        {/* PEER FINANCIAL BENCHMARK & COHORT COMPARISON (Feature 40)    */}
+        {/* ============================================================ */}
+        <PeerCohortBenchmarkCard
+          income={metrics.income}
+          expenses={metrics.expenses}
+          liquidCash={metrics.cash}
+          investmentValue={metrics.investmentValue}
+          totalDebt={metrics.liabilitiesTotal}
+        />
+
+        {/* ============================================================ */}
+        {/* RECURRING EXPENSE AUDIT & VAMPIRE DRAIN SENTINEL (Feature 42) */}
+        {/* ============================================================ */}
+        <VampireDrainDetectorCard recurring={recurring} transactions={transactions} />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
