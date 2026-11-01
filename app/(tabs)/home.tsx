@@ -62,6 +62,7 @@ import { VampireDrainDetectorCard } from "@/components/VampireDrainDetectorCard"
 import { UpiFraudRadarCard } from "@/components/UpiFraudRadarCard";
 import { BudgetAllocationCard } from "@/components/BudgetAllocationCard";
 import { EpfProjectorCard } from "@/components/EpfProjectorCard";
+import { FdLadderingCard } from "@/components/FdLadderingCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -880,6 +881,11 @@ export default function Home() {
         {/* EPF PASSBOOK & RETIREMENT COMPASS (Feature 49)               */}
         {/* ============================================================ */}
         <EpfProjectorCard initialBasicSalary={Math.round((metrics.income || 50000) * 0.4)} />
+
+        {/* ============================================================ */}
+        {/* FIXED DEPOSIT (FD) LADDERING ENGINE (Feature 50)             */}
+        {/* ============================================================ */}
+        <FdLadderingCard initialAmount={metrics.fdValue || 500000} />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
