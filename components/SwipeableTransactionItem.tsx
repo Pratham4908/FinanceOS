@@ -20,6 +20,11 @@ export interface SwipeableTransactionItemProps {
   onSplit?: (tx: Transaction) => void;
   onDelete?: (tx: Transaction) => void;
   hideBalances?: boolean;
+  // Multi-select batch actions (Feature 12)
+  selectionMode?: boolean;
+  isSelected?: boolean;
+  onLongPress?: (tx: Transaction) => void;
+  onToggleSelect?: (tx: Transaction) => void;
 }
 
 export function SwipeableTransactionItem({
@@ -29,6 +34,10 @@ export function SwipeableTransactionItem({
   onSplit,
   onDelete,
   hideBalances = false,
+  selectionMode = false,
+  isSelected = false,
+  onLongPress,
+  onToggleSelect,
 }: SwipeableTransactionItemProps) {
   const translateX = useRef(new Animated.Value(0)).current;
   const [isOpenLeft, setIsOpenLeft] = useState(false);
@@ -79,9 +88,11 @@ export function SwipeableTransactionItem({
     PanResponder.create({
       onStartShouldSetPanResponder: () => false,
       onMoveShouldSetPanResponder: (_, gestureState) => {
+        if (selectionMode) return false;
         return Math.abs(gestureState.dx) > 12 && Math.abs(gestureState.dy) < 18;
       },
       onPanResponderMove: (_, gestureState) => {
+        if (selectionMode) return;
         let dx = gestureState.dx;
         if (isOpenLeft) {
           dx = gestureState.dx - 140;
@@ -100,10 +111,11 @@ export function SwipeableTransactionItem({
         }
       },
       onPanResponderRelease: (_, gestureState) => {
-        const finalDx = gestureState.dx;
+        if (selectionMode) return;
+        const dx = isOpenLeft ? gestureState.dx - 140 : gestureState.dx;
 
-        // Swipe right: trigger duplicate
-        if (finalDx > 85) {
+        // Swiped far right (> 85px): Trigger DUPLICATE
+        if (dx > 85) {
           void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
           resetPosition(() => {
             if (onDuplicate) onDuplicate(transaction);
@@ -111,16 +123,13 @@ export function SwipeableTransactionItem({
           return;
         }
 
-        // Swipe left: snap open action tray
-        if (finalDx < -60 || (isOpenLeft && finalDx < 40)) {
+        // Swiped left beyond -65px: Snap open actions drawer (Split / Delete)
+        if (dx < -65) {
           snapOpenLeft();
           return;
         }
 
-        // Otherwise reset
-        resetPosition();
-      },
-      onPanResponderTerminate: () => {
+        // Otherwise reset back to center
         resetPosition();
       },
     })
@@ -128,20 +137,20 @@ export function SwipeableTransactionItem({
 
   return (
     <View style={s.container}>
-      {/* BACKGROUND ACTIONS */}
-      <View style={s.actionsBackdrop}>
-        {/* Left Side: Duplicate Action (Revealed on Swipe Right) */}
-        <View style={s.duplicateActionBg}>
-          <Ionicons name="copy-outline" size={20} color="#FFFFFF" />
+      {/* BACKGROUND ACTIONS (Revealed on Swipe) */}
+      <View style={s.actionsUnderlay} pointerEvents={selectionMode ? "none" : "auto"}>
+        {/* Left Action: DUPLICATE (Revealed on Swipe Right) */}
+        <View style={s.leftDuplicateAction}>
+          <Ionicons name="copy" size={20} color="#FFFFFF" />
           <Text style={s.actionText}>Duplicate</Text>
         </View>
 
-        {/* Right Side: Split and Delete Actions (Revealed on Swipe Left) */}
+        {/* Right Actions: SPLIT & DELETE (Revealed on Swipe Left) */}
         <View style={s.rightActionsContainer}>
           <Pressable
             style={s.splitActionBtn}
             onPress={() => {
-              void Haptics.selectionAsync();
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
               resetPosition(() => {
                 if (onSplit) onSplit(transaction);
               });
@@ -170,8 +179,9 @@ export function SwipeableTransactionItem({
       <Animated.View
         style={[
           s.cardForeground,
+          isSelected && s.cardForegroundSelected,
           {
-            transform: [{ translateX }],
+            transform: [{ translateX: selectionMode ? 0 : translateX }],
           },
         ]}
         {...panResponder.panHandlers}
@@ -179,13 +189,34 @@ export function SwipeableTransactionItem({
         <Pressable
           style={s.cardPressable}
           onPress={() => {
-            if (isOpenLeft) {
+            if (selectionMode) {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              onToggleSelect?.(transaction);
+            } else if (isOpenLeft) {
               resetPosition();
             } else if (onPress) {
               onPress(transaction);
             }
           }}
+          onLongPress={() => {
+            if (!selectionMode) {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+              onLongPress?.(transaction);
+            }
+          }}
+          delayLongPress={300}
         >
+          {/* Selection Checkbox Ring (Multi-Select Mode) */}
+          {selectionMode && (
+            <View style={s.selectionBox}>
+              <Ionicons
+                name={isSelected ? "checkmark-circle" : "ellipse-outline"}
+                size={22}
+                color={isSelected ? "#10B981" : "#64748B"}
+              />
+            </View>
+          )}
+
           {/* Merchant / Category Icon */}
           <View
             style={[
@@ -248,10 +279,8 @@ const s = StyleSheet.create({
   container: {
     position: "relative",
     marginBottom: 8,
-    borderRadius: 16,
-    overflow: "hidden",
   },
-  actionsBackdrop: {
+  actionsUnderlay: {
     ...StyleSheet.absoluteFillObject,
     flexDirection: "row",
     justifyContent: "space-between",
@@ -259,12 +288,12 @@ const s = StyleSheet.create({
     borderRadius: 16,
     overflow: "hidden",
   },
-  duplicateActionBg: {
-    flex: 1,
+  leftDuplicateAction: {
+    width: 140,
+    height: "100%",
+    backgroundColor: "#10B981",
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#059669",
-    height: "100%",
     paddingLeft: 20,
     gap: 8,
   },
@@ -272,33 +301,38 @@ const s = StyleSheet.create({
     flexDirection: "row",
     height: "100%",
     width: 140,
+    justifyContent: "flex-end",
   },
   splitActionBtn: {
-    flex: 1,
-    backgroundColor: "#0284C7",
-    justifyContent: "center",
-    alignItems: "center",
+    width: 70,
     height: "100%",
+    backgroundColor: "#6366F1",
+    alignItems: "center",
+    justifyContent: "center",
     gap: 2,
   },
   deleteActionBtn: {
-    flex: 1,
-    backgroundColor: "#E11D48",
-    justifyContent: "center",
-    alignItems: "center",
+    width: 70,
     height: "100%",
+    backgroundColor: "#EF4444",
+    alignItems: "center",
+    justifyContent: "center",
     gap: 2,
   },
   actionText: {
     color: "#FFFFFF",
     fontSize: 11,
-    fontWeight: "800",
+    fontWeight: "700",
   },
   cardForeground: {
-    backgroundColor: "#0F172A",
+    backgroundColor: "#0B0F19",
     borderRadius: 16,
     borderWidth: 1,
     borderColor: "rgba(255, 255, 255, 0.08)",
+  },
+  cardForegroundSelected: {
+    backgroundColor: "rgba(16, 185, 129, 0.08)",
+    borderColor: "rgba(52, 211, 153, 0.5)",
   },
   cardPressable: {
     flexDirection: "row",
@@ -306,56 +340,59 @@ const s = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 14,
   },
-  iconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    justifyContent: "center",
+  selectionBox: {
+    marginRight: 10,
     alignItems: "center",
+    justifyContent: "center",
+  },
+  iconBox: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 12,
   },
   metaCol: {
     flex: 1,
-    marginLeft: 12,
-    marginRight: 8,
   },
   merchantText: {
-    fontSize: 14.5,
+    fontSize: 15,
     fontWeight: "700",
-    color: "#FFFFFF",
-    letterSpacing: -0.2,
+    color: "#F8FAFC",
+    marginBottom: 4,
   },
   tagsRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
-    marginTop: 3,
   },
   categoryTag: {
     fontSize: 11,
-    color: "#94A3B8",
     fontWeight: "600",
+    color: "#94A3B8",
   },
   dotSeparator: {
     fontSize: 10,
     color: "#64748B",
+    marginHorizontal: 5,
   },
   methodTag: {
     fontSize: 11,
-    color: "#64748B",
     fontWeight: "600",
+    color: "#64748B",
   },
   amountCol: {
     alignItems: "flex-end",
   },
   amountText: {
     fontSize: 15,
-    fontWeight: "900",
-    letterSpacing: -0.3,
+    fontWeight: "800",
+    letterSpacing: -0.2,
   },
   timeText: {
-    fontSize: 10,
-    color: "#64748B",
+    fontSize: 11,
     fontWeight: "600",
-    marginTop: 2,
+    color: "#64748B",
+    marginTop: 3,
   },
 });

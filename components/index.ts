@@ -21,3 +21,4 @@ export {
   CardThemeId,
   CardThemeConfig,
 } from "./CardThemeSelectorModal";
+export { BatchActionToolbar } from "./BatchActionToolbar";

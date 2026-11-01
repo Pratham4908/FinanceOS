@@ -18,6 +18,9 @@ import { colors, useTheme, ThemeColors } from "@/constants/theme";
 import { formatINR } from "@/lib/finance";
 import { createId } from "@/lib/id";
 import { useFinanceStore } from "@/lib/store";
+import * as Clipboard from "expo-clipboard";
+import * as Haptics from "expo-haptics";
+import { BatchActionToolbar } from "@/components/BatchActionToolbar";
 import { SwipeableTransactionItem } from "@/components/SwipeableTransactionItem";
 import { SplitExpenseModal } from "@/components/SplitExpenseModal";
 import { TimelineHeatmapView, TimelineResolution } from "@/components/TimelineHeatmapView";
@@ -101,6 +104,145 @@ export default function Transactions() {
   const [timelineResolution, setTimelineResolution] = useState<TimelineResolution>("daily");
   const [selectedHeatmapDate, setSelectedHeatmapDate] = useState<string | null>(null);
   const [selectedHeatmapWeek, setSelectedHeatmapWeek] = useState<string | null>(null);
+
+  // Feature 12: Quick Multi-Select Batch Actions
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [showBulkCategoryModal, setShowBulkCategoryModal] = useState(false);
+
+  const isSelectionMode = selectedIds.size > 0;
+
+  const handleToggleSelect = (tx: Transaction) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(tx.id)) {
+        next.delete(tx.id);
+      } else {
+        next.add(tx.id);
+      }
+      return next;
+    });
+  };
+
+  const handleLongPress = (tx: Transaction) => {
+    setSelectedIds(new Set([tx.id]));
+  };
+
+  const handleToggleSelectAll = () => {
+    if (selectedIds.size === filtered.length && filtered.length > 0) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(filtered.map((t) => t.id)));
+    }
+  };
+
+  const handleCancelSelection = () => {
+    setSelectedIds(new Set());
+  };
+
+  const selectedTransactions = useMemo(() => {
+    return transactions.filter((t) => selectedIds.has(t.id));
+  }, [transactions, selectedIds]);
+
+  const selectedTotalAmount = useMemo(() => {
+    return selectedTransactions.reduce((acc, t) => acc + t.amount, 0);
+  }, [selectedTransactions]);
+
+  const handleBulkDuplicate = async () => {
+    if (selectedTransactions.length === 0) return;
+    try {
+      for (const tx of selectedTransactions) {
+        const newTx: Transaction = {
+          ...tx,
+          id: createId(),
+          merchant: tx.merchant ? `${tx.merchant} (Copy)` : undefined,
+          date: new Date().toISOString(),
+          source: "manual",
+        };
+        await addTransaction(newTx);
+      }
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setActionToast({
+        message: `Duplicated ${selectedTransactions.length} transactions 🎉`,
+        type: "success",
+      });
+      setSelectedIds(new Set());
+      setTimeout(() => setActionToast(null), 3500);
+    } catch {
+      Alert.alert("Error", "Could not duplicate selected transactions.");
+    }
+  };
+
+  const handleBulkExport = async () => {
+    if (selectedTransactions.length === 0) return;
+    try {
+      const csvLines = [
+        "Date,Merchant,Category,Type,PaymentMethod,Amount",
+        ...selectedTransactions.map(
+          (t) =>
+            `"${t.date}","${t.merchant || ""}","${t.category}","${t.type}","${t.paymentMethod || ""}","${t.amount}"`
+        ),
+      ];
+      await Clipboard.setStringAsync(csvLines.join("\n"));
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setActionToast({
+        message: `Exported ${selectedTransactions.length} transactions to Clipboard 📋`,
+        type: "success",
+      });
+      setTimeout(() => setActionToast(null), 3500);
+    } catch {
+      Alert.alert("Error", "Could not export transactions to clipboard.");
+    }
+  };
+
+  const handleBulkDelete = () => {
+    if (selectedTransactions.length === 0) return;
+    Alert.alert(
+      "Delete Selected Transactions?",
+      `Are you sure you want to permanently delete ${selectedTransactions.length} transaction(s) totaling ${formatINR(selectedTotalAmount)}?`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              for (const tx of selectedTransactions) {
+                await deleteTransaction(tx.id);
+              }
+              void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+              setActionToast({
+                message: `Deleted ${selectedTransactions.length} transactions 🗑️`,
+                type: "info",
+              });
+              setSelectedIds(new Set());
+              setTimeout(() => setActionToast(null), 3500);
+            } catch {
+              Alert.alert("Error", "Could not delete selected transactions.");
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleBulkCategorizeApply = async (newCategory: string) => {
+    setShowBulkCategoryModal(false);
+    if (selectedTransactions.length === 0) return;
+    try {
+      for (const tx of selectedTransactions) {
+        await updateTransaction(tx.id, { category: newCategory });
+      }
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setActionToast({
+        message: `Updated ${selectedTransactions.length} transactions to ${newCategory} 🏷️`,
+        type: "success",
+      });
+      setSelectedIds(new Set());
+      setTimeout(() => setActionToast(null), 3500);
+    } catch {
+      Alert.alert("Error", "Could not update transaction categories.");
+    }
+  };
 
   const handleDuplicate = async (tx: Transaction) => {
     try {
@@ -341,6 +483,27 @@ export default function Transactions() {
             >
               <Ionicons name="chatbubble-outline" size={18} color={colors.gold} />
             </Pressable>
+            {/* Multi-Select Toggle Button */}
+            <Pressable
+              style={[
+                s.iconActionBtn,
+                isSelectionMode && { backgroundColor: "rgba(16, 185, 129, 0.2)", borderColor: colors.primary },
+              ]}
+              onPress={() => {
+                if (isSelectionMode) {
+                  setSelectedIds(new Set());
+                } else if (filtered.length > 0) {
+                  setSelectedIds(new Set([filtered[0].id]));
+                }
+              }}
+            >
+              <Ionicons
+                name={isSelectionMode ? "checkmark-done" : "checkbox-outline"}
+                size={18}
+                color={colors.primary}
+              />
+            </Pressable>
+
             <Pressable
               style={s.primaryAddBtn}
               onPress={() => {
@@ -458,6 +621,10 @@ export default function Transactions() {
                   onDuplicate={handleDuplicate}
                   onSplit={handleSplit}
                   onDelete={handleDeleteSwipe}
+                  selectionMode={isSelectionMode}
+                  isSelected={selectedIds.has(t.id)}
+                  onLongPress={handleLongPress}
+                  onToggleSelect={handleToggleSelect}
                 />
               </View>
             );
@@ -686,6 +853,64 @@ export default function Transactions() {
         onClose={() => setSplitTx(null)}
         onUpdateShare={handleApplySplitShare}
       />
+
+      {/* FEATURE 12: BATCH ACTION TOOLBAR */}
+      {isSelectionMode && (
+        <BatchActionToolbar
+          selectedCount={selectedIds.size}
+          totalAmount={selectedTotalAmount}
+          isAllSelected={selectedIds.size === filtered.length && filtered.length > 0}
+          onToggleSelectAll={handleToggleSelectAll}
+          onBulkCategorize={() => setShowBulkCategoryModal(true)}
+          onBulkDuplicate={handleBulkDuplicate}
+          onBulkExport={handleBulkExport}
+          onBulkDelete={handleBulkDelete}
+          onCancel={handleCancelSelection}
+        />
+      )}
+
+      {/* BULK CATEGORIZE MODAL */}
+      <Modal
+        visible={showBulkCategoryModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowBulkCategoryModal(false)}
+      >
+        <View style={s.modalOverlay}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setShowBulkCategoryModal(false)}
+          />
+          <View style={s.modalSheet}>
+            <View style={s.modalHandle} />
+            <View style={s.modalHeader}>
+              <Text style={s.modalTitle}>Bulk Re-Categorize</Text>
+              <Pressable
+                onPress={() => setShowBulkCategoryModal(false)}
+                style={s.modalCloseBtn}
+              >
+                <Ionicons name="close" size={20} color={colors.text} />
+              </Pressable>
+            </View>
+            <Text style={[s.inputLabel, { marginBottom: 12 }]}>
+              Choose category for {selectedTransactions.length} selected transactions:
+            </Text>
+            <ScrollView style={{ maxHeight: 280 }} showsVerticalScrollIndicator={false}>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingBottom: 24 }}>
+                {expenseCategories.map((cat) => (
+                  <Pressable
+                    key={cat}
+                    style={s.catChip}
+                    onPress={() => handleBulkCategorizeApply(cat)}
+                  >
+                    <Text style={s.catChipText}>{cat}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
 
       {/* FLOATING ACTION TOAST */}
       {actionToast && (
