@@ -22,3 +22,4 @@ describe("Feature 45: UPI Merchant & Fraud Detection Scanner", () => {
     expect(result.threatScore).toBeLessThan(30);
   });
 });
+

@@ -106,3 +106,4 @@ export const SAMPLE_SGB_TRANCHES: SgbTranche[] = [
     annualCouponRatePct: 2.5,
   },
 ];
+

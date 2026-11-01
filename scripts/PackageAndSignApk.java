@@ -256,6 +256,7 @@ public class PackageAndSignApk {
             new File("../app-release.apk"),
             new File("C:/Users/VICTUS/Downloads/FinanceOS-release.apk"),
             new File("C:/Users/VICTUS/Downloads/app-release.apk"),
+            new File("C:/Users/VICTUS/.gemini/antigravity/brain/9894d398-a380-4dac-ab21-f50f5967f768/FinanceOS-release.apk"),
             new File("C:/Users/VICTUS/.gemini/antigravity-ide/brain/c7bb6029-085e-46a1-bab5-5f95c22b36fa/FinanceOS-release.apk"),
             new File("C:/Users/VICTUS/CrossDevice/NARZO 70x 5G (1)/storage/Download/FinanceOS-release.apk"),
             new File("C:/Users/VICTUS/CrossDevice/NARZO 70x 5G (1)/storage/Download/app-release.apk"),

@@ -26,3 +26,4 @@ describe("Feature 46: Sovereign Gold Bond (SGB) Tranche Tracker & YTM Calculator
     expect(emptyReport.secondaryDiscountPct).toBe(0);
   });
 });
+

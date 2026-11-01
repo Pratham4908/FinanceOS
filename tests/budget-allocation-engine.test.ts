@@ -78,3 +78,4 @@ describe("Feature 47: 50/30/20 & Zero-Based Budgeting Dynamic Allocator", () => 
     expect(report.savings.status).toBe("optimal");
   });
 });
+

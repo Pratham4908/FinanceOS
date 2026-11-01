@@ -30,3 +30,4 @@ describe("Feature 43: Real-Time Inflation Purchasing Power Erosion Simulator", (
     expect(hyperReport.advice).toContain("erase ~");
   });
 });
+

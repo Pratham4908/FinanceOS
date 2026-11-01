@@ -71,6 +71,7 @@ import { FirePill } from "@/components/FirePill";
 import { TaxHarvestPill } from "@/components/TaxHarvestPill";
 import { InflationPill } from "@/components/InflationPill";
 import { SalaryPill } from "@/components/SalaryPill";
+import { LoanPrepaymentPill } from "@/components/LoanPrepaymentPill";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
 
@@ -636,6 +637,9 @@ export default function Home() {
 
             {/* Salary Slips & Form 16 / TDS Deduction Intelligence (Feature 44) */}
             <SalaryPill compact annualSalary={metrics.income * 12} />
+
+            {/* Loan Amortization Schedule & Prepayment Accelerator (Feature 48) */}
+            <LoanPrepaymentPill compact totalDebt={metrics.liabilitiesTotal} />
 
             {/* Stealth Privacy Calculator Disguise Button (Feature 8) */}
             <Pressable
