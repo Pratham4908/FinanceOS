@@ -23,3 +23,4 @@ describe("Feature 37: Credit Card Grace Period & Billing Cycle Optimizer", () =>
     expect(result.advice).toContain("Amazon Pay ICICI");
   });
 });
+

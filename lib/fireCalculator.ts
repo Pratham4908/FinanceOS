@@ -100,3 +100,4 @@ export function formatFireCurrency(amount: number): string {
   }
   return `₹${Math.round(amount)}`;
 }
+

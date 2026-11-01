@@ -83,3 +83,4 @@ describe("Feature 41: Tax Loss Harvesting Engine & Capital Gains Ledger", () => 
     expect(report.recommendation).toContain("optimally harvested");
   });
 });
+

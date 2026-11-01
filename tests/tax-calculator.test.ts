@@ -54,3 +54,4 @@ describe("Feature 36: Smart Income Tax Bracket & Old vs New Regime Comparator", 
     expect(comp.recommendedRegime).toBe("old");
   });
 });
+

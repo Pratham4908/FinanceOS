@@ -66,6 +66,7 @@ import { StealthPeepShutter } from "@/components/StealthPeepShutter";
 import { IncomeTaxPill } from "@/components/IncomeTaxPill";
 import { FirePill } from "@/components/FirePill";
 import { TaxHarvestPill } from "@/components/TaxHarvestPill";
+import { InflationPill } from "@/components/InflationPill";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
 
@@ -625,6 +626,9 @@ export default function Home() {
 
             {/* Tax-Loss Harvesting Engine & Capital Gains Ledger (Feature 41) */}
             <TaxHarvestPill compact holdings={holdings} />
+
+            {/* Real-Time Inflation Purchasing Power Erosion Simulator (Feature 43) */}
+            <InflationPill compact cashBalance={metrics.cash} />
 
             {/* Stealth Privacy Calculator Disguise Button (Feature 8) */}
             <Pressable

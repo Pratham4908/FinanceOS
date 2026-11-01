@@ -120,3 +120,4 @@ export function calculatePeerBenchmark(profile: CohortProfile): PeerBenchmarkRep
     keyHighlight: `Your savings discipline places you ahead of ${overallPercentile}% of verified cohort peers.`,
   };
 }
+

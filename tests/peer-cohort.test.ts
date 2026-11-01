@@ -35,3 +35,4 @@ describe("Feature 40: Peer Financial Benchmark & Anonymized Cohort Comparison", 
     expect(benchmark.metrics[0].status).toBe("behind");
   });
 });
+

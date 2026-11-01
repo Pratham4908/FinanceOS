@@ -48,3 +48,4 @@ describe("Feature 38: Net Worth Velocity & Retirement FIRE Calculator", () => {
     expect(formatFireCurrency(75000)).toBe("₹75k");
   });
 });
+
