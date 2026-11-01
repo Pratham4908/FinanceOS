@@ -48,6 +48,7 @@ import { BadgeShowcaseShelf } from "@/components/BadgeShowcaseShelf";
 import { NoSpendCalendarHeatmapCard } from "@/components/NoSpendCalendarHeatmapCard";
 import { WellnessRadarModal } from "@/components/WellnessRadarModal";
 import { SocialSavingsArenaCard } from "@/components/SocialSavingsArenaCard";
+import { SpendingLeakRadarCard } from "@/components/SpendingLeakRadarCard";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
 
@@ -732,6 +733,11 @@ export default function Home() {
         {/* SOCIAL SAVINGS SQUAD ARENA (Feature 23)                      */}
         {/* ============================================================ */}
         <SocialSavingsArenaCard />
+
+        {/* ============================================================ */}
+        {/* SPENDING LEAK RADAR & DEDUCTION SENTINEL (Feature 24)        */}
+        {/* ============================================================ */}
+        <SpendingLeakRadarCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
