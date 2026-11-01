@@ -200,6 +200,16 @@ import { Epf5YearContinuousServiceCard } from "@/components/Epf5YearContinuousSe
 import { SgbNominationCard } from "@/components/SgbNominationCard";
 import { Section194daLifeInsuranceCard } from "@/components/Section194daLifeInsuranceCard";
 import { Form15g15hSentinelCard } from "@/components/Form15g15hSentinelCard";
+import { ScssSpouseJointCard } from "@/components/ScssSpouseJointCard";
+import { Section194iaMilestoneCard } from "@/components/Section194iaMilestoneCard";
+import { MsscSavingsCard } from "@/components/MsscSavingsCard";
+import { DisabilitySection80uCard } from "@/components/DisabilitySection80uCard";
+import { SgbGiftTaxationCard } from "@/components/SgbGiftTaxationCard";
+import { Section194rPerquisiteCard } from "@/components/Section194rPerquisiteCard";
+import { PpfMinorGuardianCard } from "@/components/PpfMinorGuardianCard";
+import { Section194sCryptoCard } from "@/components/Section194sCryptoCard";
+import { KvpPrematureCard } from "@/components/KvpPrematureCard";
+import { Section206abNonFilerCard } from "@/components/Section206abNonFilerCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -1712,6 +1722,56 @@ export default function Home() {
         {/* FORM 15G / 15H SENIOR ZERO-TDS SENTINEL (Feature 195)        */}
         {/* ============================================================ */}
         <Form15g15hSentinelCard />
+
+        {/* ============================================================ */}
+        {/* SCSS SPOUSE-ONLY JOINT ACCOUNT RULES (Feature 196)           */}
+        {/* ============================================================ */}
+        <ScssSpouseJointCard />
+
+        {/* ============================================================ */}
+        {/* SEC 194-IA MILESTONE INSTALLMENT TDS (Feature 197)           */}
+        {/* ============================================================ */}
+        <Section194iaMilestoneCard />
+
+        {/* ============================================================ */}
+        {/* MAHILA SAMMAN SAVINGS CERTIFICATE (MSSC) (Feature 198)       */}
+        {/* ============================================================ */}
+        <MsscSavingsCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 80U / 80DD DISABILITY SHIELD (Feature 199)           */}
+        {/* ============================================================ */}
+        <DisabilitySection80uCard />
+
+        {/* ============================================================ */}
+        {/* SGB GIFT & TRANSFER TAX SHIELD (Feature 200)                 */}
+        {/* ============================================================ */}
+        <SgbGiftTaxationCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 194R BUSINESS PERQUISITES 10% TDS (Feature 201)      */}
+        {/* ============================================================ */}
+        <Section194rPerquisiteCard />
+
+        {/* ============================================================ */}
+        {/* PPF MINOR ACCOUNT CLUBBING & GUARDIAN CAP (Feature 202)      */}
+        {/* ============================================================ */}
+        <PpfMinorGuardianCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 194S CRYPTO / VDA 1% TDS RADAR (Feature 203)         */}
+        {/* ============================================================ */}
+        <Section194sCryptoCard />
+
+        {/* ============================================================ */}
+        {/* KVP PREMATURE ENCASHMENT SCHEDULE (Feature 204)              */}
+        {/* ============================================================ */}
+        <KvpPrematureCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 206AB / 206CCA NON-FILER HIGHER TDS (Feature 205)    */}
+        {/* ============================================================ */}
+        <Section206abNonFilerCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
