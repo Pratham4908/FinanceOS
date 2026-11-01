@@ -61,6 +61,7 @@ import { TravelModePill } from "@/components/TravelModePill";
 import { DebtPayoffPill } from "@/components/DebtPayoffPill";
 import { StealthPeepShutter } from "@/components/StealthPeepShutter";
 import { IncomeTaxPill } from "@/components/IncomeTaxPill";
+import { FirePill } from "@/components/FirePill";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
 
@@ -614,6 +615,9 @@ export default function Home() {
 
             {/* Income Tax Old vs New Regime Comparator (Feature 36) */}
             <IncomeTaxPill compact annualIncome={metrics.income * 12} />
+
+            {/* Net Worth Velocity & Milestone Projection / FIRE Calculator (Feature 38) */}
+            <FirePill compact currentNetWorth={metrics.investmentValue} monthlyExpense={metrics.expenses} />
 
             {/* Stealth Privacy Calculator Disguise Button (Feature 8) */}
             <Pressable
