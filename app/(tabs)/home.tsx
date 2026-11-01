@@ -43,6 +43,7 @@ import { AmbientMoodPill } from "@/components/AmbientMoodPill";
 import { StreakWheelPill } from "@/components/StreakWheelPill";
 import { ScratchCardPill } from "@/components/ScratchCardPill";
 import { SaverXpPill } from "@/components/SaverXpPill";
+import { DailyHabitChecklistCard } from "@/components/DailyHabitChecklistCard";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
 
@@ -704,7 +705,9 @@ export default function Home() {
         />
 
         {/* ============================================================ */}
-        {/* SCREENSHOT 1: AUTO-PLAN BUILDER (50/30/20 DONUT & SLIDERS)  */}
+        {/* DAILY FINANCIAL HABIT ROUTINE CHECKLIST (Feature 19)        */}
+        {/* ============================================================ */}
+        <DailyHabitChecklistCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
