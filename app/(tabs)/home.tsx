@@ -42,6 +42,7 @@ import { AppUpdateModal } from "@/components/AppUpdateModal";
 import { AmbientMoodPill } from "@/components/AmbientMoodPill";
 import { StreakWheelPill } from "@/components/StreakWheelPill";
 import { ScratchCardPill } from "@/components/ScratchCardPill";
+import { SaverXpPill } from "@/components/SaverXpPill";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
 
@@ -543,11 +544,15 @@ export default function Home() {
         <View style={s.screenshotHeaderRow}>
           <View style={{ flex: 1 }}>
             <Text style={s.greetingText}>{greeting}, Alex</Text>
-            <View style={s.wellnessPill}>
-              <View style={s.wellnessDot} />
-              <Text style={s.wellnessText}>
-                Financial Wellness Score: <Text style={{ color: "#34D399", fontWeight: "900" }}>{metrics.wellnessScore}/100</Text>
-              </Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4, flexWrap: "wrap" }}>
+              <View style={s.wellnessPill}>
+                <View style={s.wellnessDot} />
+                <Text style={s.wellnessText}>
+                  Financial Wellness Score: <Text style={{ color: "#34D399", fontWeight: "900" }}>{metrics.wellnessScore}/100</Text>
+                </Text>
+              </View>
+              {/* Saver Level Up XP System (Feature 18) */}
+              <SaverXpPill compact />
             </View>
           </View>
 
