@@ -60,6 +60,7 @@ import { MerchantCashbackScannerCard } from "@/components/MerchantCashbackScanne
 import { PeerCohortBenchmarkCard } from "@/components/PeerCohortBenchmarkCard";
 import { VampireDrainDetectorCard } from "@/components/VampireDrainDetectorCard";
 import { UpiFraudRadarCard } from "@/components/UpiFraudRadarCard";
+import { BudgetAllocationCard } from "@/components/BudgetAllocationCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -864,6 +865,11 @@ export default function Home() {
         {/* UPI FRAUD RADAR & QR SENTINEL (Feature 45)                   */}
         {/* ============================================================ */}
         <UpiFraudRadarCard />
+
+        {/* ============================================================ */}
+        {/* 50/30/20 & ZERO-BASED BUDGET ALLOCATOR (Feature 47)          */}
+        {/* ============================================================ */}
+        <BudgetAllocationCard income={metrics.income} transactions={transactions} />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
