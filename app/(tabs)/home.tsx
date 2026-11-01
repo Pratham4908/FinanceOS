@@ -52,6 +52,7 @@ import { SpendingLeakRadarCard } from "@/components/SpendingLeakRadarCard";
 import { CashflowForecastCard } from "@/components/CashflowForecastCard";
 import { RoundUpVaultCard } from "@/components/RoundUpVaultCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
+import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
 
@@ -582,6 +583,17 @@ export default function Home() {
 
             {/* Weekly Financial Wrap-Up Story Cards (Feature 25) */}
             <WeeklyWrapPill compact />
+
+            {/* AI Financial Copilot Chat & Voice Assistant (Feature 29) */}
+            <FinancialCopilotFloatingPill
+              context={{
+                cashBalance: metrics.cash,
+                monthlyIncome: metrics.income,
+                monthlyExpenses: metrics.expenses,
+                savingsRate: metrics.savingsRate,
+                wellnessScore: metrics.wellnessScore,
+              }}
+            />
 
             {/* Stealth Privacy Calculator Disguise Button (Feature 8) */}
             <Pressable
