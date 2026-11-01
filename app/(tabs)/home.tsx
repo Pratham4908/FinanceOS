@@ -240,6 +240,16 @@ import { PomisToRdCompoundingCard } from "@/components/PomisToRdCompoundingCard"
 import { Section80eebEvLoanCard } from "@/components/Section80eebEvLoanCard";
 import { Section194qGoodsPurchaseCard } from "@/components/Section194qGoodsPurchaseCard";
 import { Section80eeaHousingCard } from "@/components/Section80eeaHousingCard";
+import { SgbExtendedMaturityCard } from "@/components/SgbExtendedMaturityCard";
+import { Section194mPersonalPaymentCard } from "@/components/Section194mPersonalPaymentCard";
+import { ScssThreeYearExtensionCard } from "@/components/ScssThreeYearExtensionCard";
+import { Section80dPreventiveCheckupCard } from "@/components/Section80dPreventiveCheckupCard";
+import { SgbVsPhysicalGoldArbitrageCard } from "@/components/SgbVsPhysicalGoldArbitrageCard";
+import { Section194nCashWithdrawalCard } from "@/components/Section194nCashWithdrawalCard";
+import { SsyDefaultRevivalCard } from "@/components/SsyDefaultRevivalCard";
+import { Section80ccd1bNpsStackCard } from "@/components/Section80ccd1bNpsStackCard";
+import { PpfMaturityExtensionCard } from "@/components/PpfMaturityExtensionCard";
+import { Section194iaRuralLandCard } from "@/components/Section194iaRuralLandCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -1952,6 +1962,56 @@ export default function Home() {
         {/* SEC 80EEA AFFORDABLE HOUSING STACK (Feature 235)             */}
         {/* ============================================================ */}
         <Section80eeaHousingCard />
+
+        {/* ============================================================ */}
+        {/* SGB 8Y MATURITY & EARLY EXIT YIELD (Feature 236)             */}
+        {/* ============================================================ */}
+        <SgbExtendedMaturityCard />
+
+        {/* ============================================================ */}
+        {/* SEC 194M PERSONAL CONTRACTOR 5% TDS (Feature 237)            */}
+        {/* ============================================================ */}
+        <Section194mPersonalPaymentCard />
+
+        {/* ============================================================ */}
+        {/* SCSS 3-YEAR BLOCK EXTENSION (Feature 238)                    */}
+        {/* ============================================================ */}
+        <ScssThreeYearExtensionCard />
+
+        {/* ============================================================ */}
+        {/* SEC 80D PREVENTIVE HEALTH CHECKUP (Feature 239)              */}
+        {/* ============================================================ */}
+        <Section80dPreventiveCheckupCard />
+
+        {/* ============================================================ */}
+        {/* SGB VS PHYSICAL GOLD TAX ARBITRAGE (Feature 240)             */}
+        {/* ============================================================ */}
+        <SgbVsPhysicalGoldArbitrageCard />
+
+        {/* ============================================================ */}
+        {/* SEC 194N CASH WITHDRAWAL TDS RADAR (Feature 241)             */}
+        {/* ============================================================ */}
+        <Section194nCashWithdrawalCard />
+
+        {/* ============================================================ */}
+        {/* SSY DEFAULT ACCOUNT REVIVAL (Feature 242)                    */}
+        {/* ============================================================ */}
+        <SsyDefaultRevivalCard />
+
+        {/* ============================================================ */}
+        {/* SEC 80CCD(1B) ₹50K NPS STACK (Feature 243)                   */}
+        {/* ============================================================ */}
+        <Section80ccd1bNpsStackCard />
+
+        {/* ============================================================ */}
+        {/* PPF 15Y MATURITY EXTENSION RULES (Feature 244)               */}
+        {/* ============================================================ */}
+        <PpfMaturityExtensionCard />
+
+        {/* ============================================================ */}
+        {/* SEC 194-IA RURAL AGRI LAND EXEMPTION (Feature 245)           */}
+        {/* ============================================================ */}
+        <Section194iaRuralLandCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
