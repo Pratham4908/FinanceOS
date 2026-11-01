@@ -52,6 +52,7 @@ import { SpendingLeakRadarCard } from "@/components/SpendingLeakRadarCard";
 import { CashflowForecastCard } from "@/components/CashflowForecastCard";
 import { RoundUpVaultCard } from "@/components/RoundUpVaultCard";
 import { EmergencyRunwayCard } from "@/components/EmergencyRunwayCard";
+import { SubscriptionRenewalCard } from "@/components/SubscriptionRenewalCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -782,6 +783,11 @@ export default function Home() {
           liquidCash={metrics.cash}
           essentialExpenses={Math.round(metrics.expenses * 0.7)}
         />
+
+        {/* ============================================================ */}
+        {/* SUBSCRIPTION & AUTO-DEBIT SENTINEL (Feature 32)              */}
+        {/* ============================================================ */}
+        <SubscriptionRenewalCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
