@@ -47,6 +47,7 @@ import { DailyHabitChecklistCard } from "@/components/DailyHabitChecklistCard";
 import { BadgeShowcaseShelf } from "@/components/BadgeShowcaseShelf";
 import { NoSpendCalendarHeatmapCard } from "@/components/NoSpendCalendarHeatmapCard";
 import { WellnessRadarModal } from "@/components/WellnessRadarModal";
+import { SocialSavingsArenaCard } from "@/components/SocialSavingsArenaCard";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
 
@@ -726,6 +727,11 @@ export default function Home() {
         {/* NO-SPEND CHALLENGE CALENDAR HEATMAP (Feature 21)             */}
         {/* ============================================================ */}
         <NoSpendCalendarHeatmapCard />
+
+        {/* ============================================================ */}
+        {/* SOCIAL SAVINGS SQUAD ARENA (Feature 23)                      */}
+        {/* ============================================================ */}
+        <SocialSavingsArenaCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
