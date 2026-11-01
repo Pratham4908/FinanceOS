@@ -54,6 +54,7 @@ import { RoundUpVaultCard } from "@/components/RoundUpVaultCard";
 import { EmergencyRunwayCard } from "@/components/EmergencyRunwayCard";
 import { SubscriptionRenewalCard } from "@/components/SubscriptionRenewalCard";
 import { BullionVaultCard } from "@/components/BullionVaultCard";
+import { CreditCardGraceOptimizerCard } from "@/components/CreditCardGraceOptimizerCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -806,6 +807,11 @@ export default function Home() {
         {/* DIGITAL GOLD & BULLION VAULT (Feature 33)                    */}
         {/* ============================================================ */}
         <BullionVaultCard />
+
+        {/* ============================================================ */}
+        {/* CREDIT CARD GRACE PERIOD & BILLING CYCLE OPTIMIZER (Feature 37) */}
+        {/* ============================================================ */}
+        <CreditCardGraceOptimizerCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
