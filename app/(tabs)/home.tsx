@@ -80,6 +80,16 @@ import { NoCostEmiCard } from "@/components/NoCostEmiCard";
 import { ForexInwardRemittanceCard } from "@/components/ForexInwardRemittanceCard";
 import { GoldComparisonCard } from "@/components/GoldComparisonCard";
 import { HomeLoanTransferCard } from "@/components/HomeLoanTransferCard";
+import { IpoGmpRadarCard } from "@/components/IpoGmpRadarCard";
+import { SgbSecondaryArbitrageCard } from "@/components/SgbSecondaryArbitrageCard";
+import { DirectVsRegularMfCard } from "@/components/DirectVsRegularMfCard";
+import { SsyVsMfCard } from "@/components/SsyVsMfCard";
+import { CardMilestoneTrackerCard } from "@/components/CardMilestoneTrackerCard";
+import { GstThresholdCard } from "@/components/GstThresholdCard";
+import { SipStepUpAcceleratorCard } from "@/components/SipStepUpAcceleratorCard";
+import { LeaveEncashmentPill } from "@/components/LeaveEncashmentPill";
+import { Form15SentinelPill } from "@/components/Form15SentinelPill";
+import { TaxGainHarvestingPill } from "@/components/TaxGainHarvestingPill";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -680,6 +690,15 @@ export default function Home() {
             {/* College & Higher Education Inflation Projector (Feature 71) */}
             <EducationGoalPill compact />
 
+            {/* Leave Encashment Tax Exemption (Feature 79) */}
+            <LeaveEncashmentPill compact />
+
+            {/* Form 15G / 15H FD TDS Sentinel (Feature 82) */}
+            <Form15SentinelPill compact />
+
+            {/* Section 112A LTCG Tax Gain Harvesting (Feature 85) */}
+            <TaxGainHarvestingPill compact />
+
             {/* Stealth Privacy Calculator Disguise Button (Feature 8) */}
             <Pressable
               style={s.stealthToggleBtn}
@@ -1012,6 +1031,41 @@ export default function Home() {
         {/* HOME LOAN BALANCE TRANSFER & REFINANCING (Feature 75)        */}
         {/* ============================================================ */}
         <HomeLoanTransferCard />
+
+        {/* ============================================================ */}
+        {/* IPO LISTING GAIN & GREY MARKET PREMIUM (GMP) (Feature 76)     */}
+        {/* ============================================================ */}
+        <IpoGmpRadarCard />
+
+        {/* ============================================================ */}
+        {/* SGB SECONDARY MARKET ARBITRAGE & YTM CALCULATOR (Feature 77)  */}
+        {/* ============================================================ */}
+        <SgbSecondaryArbitrageCard />
+
+        {/* ============================================================ */}
+        {/* DIRECT VS REGULAR MUTUAL FUND COMMISSION RADAR (Feature 78)  */}
+        {/* ============================================================ */}
+        <DirectVsRegularMfCard />
+
+        {/* ============================================================ */}
+        {/* SSY VS MUTUAL FUND 21-YEAR WEALTH COMPARATOR (Feature 80)     */}
+        {/* ============================================================ */}
+        <SsyVsMfCard />
+
+        {/* ============================================================ */}
+        {/* CREDIT CARD MILESTONE & ANNUAL FEE REVERSAL (Feature 81)      */}
+        {/* ============================================================ */}
+        <CardMilestoneTrackerCard />
+
+        {/* ============================================================ */}
+        {/* GST COMPOSITION & REGISTRATION THRESHOLD RADAR (Feature 83)   */}
+        {/* ============================================================ */}
+        <GstThresholdCard />
+
+        {/* ============================================================ */}
+        {/* STEP-UP SIP ACCELERATOR & TIME-TO-CROREPATHI (Feature 84)    */}
+        {/* ============================================================ */}
+        <SipStepUpAcceleratorCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
