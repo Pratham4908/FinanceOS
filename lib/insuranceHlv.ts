@@ -68,3 +68,4 @@ export function calculateHumanLifeValue(params: HlvParameters): HlvReport {
     protectionAdvice,
   };
 }
+

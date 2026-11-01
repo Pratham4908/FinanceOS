@@ -64,6 +64,11 @@ import { BudgetAllocationCard } from "@/components/BudgetAllocationCard";
 import { EpfProjectorCard } from "@/components/EpfProjectorCard";
 import { FdLadderingCard } from "@/components/FdLadderingCard";
 import { InsuranceHlvCard } from "@/components/InsuranceHlvCard";
+import { PpfCalculatorCard } from "@/components/PpfCalculatorCard";
+import { CreditCardRewardValuationCard } from "@/components/CreditCardRewardValuationCard";
+import { HealthInsuranceTopUpCard } from "@/components/HealthInsuranceTopUpCard";
+import { FuelArbitrageCard } from "@/components/FuelArbitrageCard";
+import { ScssCard } from "@/components/ScssCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -76,6 +81,9 @@ import { InflationPill } from "@/components/InflationPill";
 import { SalaryPill } from "@/components/SalaryPill";
 import { LoanPrepaymentPill } from "@/components/LoanPrepaymentPill";
 import { NpsPill } from "@/components/NpsPill";
+import { SsyPill } from "@/components/SsyPill";
+import { PresumptiveTaxPill } from "@/components/PresumptiveTaxPill";
+import { GratuityPill } from "@/components/GratuityPill";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
 
@@ -648,6 +656,15 @@ export default function Home() {
             {/* National Pension System (NPS) Tier-1 Simulator (Feature 51) */}
             <NpsPill compact />
 
+            {/* Sukanya Samriddhi Yojana (SSY) Vault & Compounding Matrix (Feature 53) */}
+            <SsyPill compact />
+
+            {/* Section 44ADA Presumptive Tax Calculator (Feature 57) */}
+            <PresumptiveTaxPill compact />
+
+            {/* Gratuity Terminal Separation Benefit Engine (Feature 59) */}
+            <GratuityPill compact />
+
             {/* Stealth Privacy Calculator Disguise Button (Feature 8) */}
             <Pressable
               style={s.stealthToggleBtn}
@@ -900,6 +917,31 @@ export default function Home() {
           totalDebt={metrics.liabilitiesTotal}
           liquidAssets={metrics.cash + metrics.investmentValue}
         />
+
+        {/* ============================================================ */}
+        {/* PUBLIC PROVIDENT FUND (PPF) 15-YR EEE VAULT (Feature 54)     */}
+        {/* ============================================================ */}
+        <PpfCalculatorCard />
+
+        {/* ============================================================ */}
+        {/* REWARD POINTS TO MILES & LUXURY HOTELS (Feature 55)          */}
+        {/* ============================================================ */}
+        <CreditCardRewardValuationCard />
+
+        {/* ============================================================ */}
+        {/* HEALTH INSURANCE SUPER TOP-UP OPTIMIZER (Feature 56)        */}
+        {/* ============================================================ */}
+        <HealthInsuranceTopUpCard />
+
+        {/* ============================================================ */}
+        {/* EV VS PETROL FUEL RUNNING COST ARBITRAGE (Feature 58)        */}
+        {/* ============================================================ */}
+        <FuelArbitrageCard />
+
+        {/* ============================================================ */}
+        {/* SENIOR CITIZEN SAVINGS SCHEME (SCSS) VAULT (Feature 60)      */}
+        {/* ============================================================ */}
+        <ScssCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>

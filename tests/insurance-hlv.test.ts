@@ -36,3 +36,4 @@ describe("Feature 52: Insurance Human Life Value (HLV) & Term Cover Gap Sentinel
     expect(report.insuranceGap).toBe(0);
   });
 });
+

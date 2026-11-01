@@ -62,3 +62,4 @@ export function calculateNpsProjections(params: NpsParameters): NpsReport {
     annualTaxSaved80Ccd,
   };
 }
+

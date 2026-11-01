@@ -40,3 +40,4 @@ describe("Feature 48: Loan Amortization Schedule & Prepayment Accelerator", () =
     expect(result.tenureSavedMonths).toBeGreaterThan(18);
   });
 });
+

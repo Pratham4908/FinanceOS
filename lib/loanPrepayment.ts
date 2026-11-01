@@ -81,3 +81,4 @@ export function calculateLoanPrepayment(params: LoanParameters): AmortizationSum
     interestSavedPct,
   };
 }
+

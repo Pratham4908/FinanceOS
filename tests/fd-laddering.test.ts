@@ -21,3 +21,4 @@ describe("Feature 50: Fixed Deposit (FD) Laddering & Reinvestment Maturity Engin
     expect(senior.totalInterestEarned).toBeGreaterThan(regular.totalInterestEarned);
   });
 });
+
