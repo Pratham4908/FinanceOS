@@ -57,3 +57,4 @@ export function calculateIpoListingGains(config: IpoConfig): IpoListingReport {
     verdict,
   };
 }
+

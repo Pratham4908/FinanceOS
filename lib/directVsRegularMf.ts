@@ -69,3 +69,4 @@ export function calculateDirectVsRegularMf(config: MfPlanConfig): DirectVsRegula
     recommendation: `Switch to Direct Mutual Funds immediately: You recover ₹${wealthLost.toLocaleString("en-IN")} (${lostPct}% of your wealth) that would otherwise go to middleman commissions.`,
   };
 }
+

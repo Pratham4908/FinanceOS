@@ -81,3 +81,4 @@ export function calculateEducationCorpus(config: EducationGoalConfig): Education
     recommendation: `Target ₹${monthlySip.toLocaleString("en-IN")}/mo SIP to avoid ₹${totalLoanInterest.toLocaleString("en-IN")} in predatory education loan interest.`,
   };
 }
+

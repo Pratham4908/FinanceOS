@@ -35,3 +35,4 @@ describe("SGB RBI Premature Redemption Window Calendar", () => {
     expect(report.nextRedemptionWindowText).toContain("Premature RBI window opens");
   });
 });
+

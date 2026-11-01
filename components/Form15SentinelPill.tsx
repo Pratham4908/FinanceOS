@@ -53,3 +53,4 @@ export function Form15SentinelPill({ compact = false }: Form15SentinelPillProps)
 }
 
 export default Form15SentinelPill;
+

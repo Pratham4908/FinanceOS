@@ -71,3 +71,4 @@ export function calculateCreditCardCashAdvance(input: CashAdvanceInput): CashAdv
       "Credit card ATM cash withdrawals attract zero grace period, 45% APR interest from day one, plus upfront fees and 18% GST.",
   };
 }
+

@@ -51,3 +51,4 @@ export function EducationGoalPill({ compact = false }: EducationGoalPillProps) {
     </>
   );
 }
+

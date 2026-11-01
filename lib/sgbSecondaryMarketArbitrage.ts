@@ -56,3 +56,4 @@ export function calculateSgbSecondaryArbitrage(data: SgbTrancheMarketData): SgbS
     isLucrativeArbitrage: isLucrative,
   };
 }
+

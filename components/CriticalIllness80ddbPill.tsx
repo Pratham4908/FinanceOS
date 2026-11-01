@@ -53,3 +53,4 @@ export function CriticalIllness80ddbPill({ compact = false }: CriticalIllness80d
 }
 
 export default CriticalIllness80ddbPill;
+

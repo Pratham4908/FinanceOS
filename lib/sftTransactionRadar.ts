@@ -122,3 +122,4 @@ export function auditSftTransactions(transactions: SftTransactionItem[]): SftRep
         : "All transactions are currently within safe non-reportable thresholds.",
   };
 }
+

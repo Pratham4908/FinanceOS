@@ -32,3 +32,4 @@ describe("Section 80EEA First-Time Home Buyer Tax Shield", () => {
     expect(report.ineligibleReason).toContain("exceeds ₹45 Lakhs");
   });
 });
+

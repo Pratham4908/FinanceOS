@@ -85,3 +85,4 @@ export function calculateSolarRooftopRoi(config: SolarSystemConfig): SolarRoofto
     roiPercentage: roiPct,
   };
 }
+

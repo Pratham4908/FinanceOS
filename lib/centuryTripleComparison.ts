@@ -74,3 +74,4 @@ export function compareCenturyTripleWealth(
     verdict: `SSY beats PPF by ₹${((ssyTotal - ppfTotal) / 100000).toFixed(1)} Lakhs guaranteed, while Equity Index generates ₹${((mfNet - ssyTotal) / 100000).toFixed(1)} Lakhs additional post-tax wealth.`,
   };
 }
+

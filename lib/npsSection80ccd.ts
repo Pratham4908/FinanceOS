@@ -66,3 +66,4 @@ export function calculateNps80ccd(input: Nps80ccdInput): Nps80ccdReport {
     wealthMultiplier: multiplier,
   };
 }
+

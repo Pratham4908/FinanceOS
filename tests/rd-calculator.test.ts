@@ -31,3 +31,4 @@ describe("Recurring Deposit (RD) Quarterly Compounding Calculator", () => {
     expect(report.estimatedTdsInr).toBe(Math.round(report.totalInterestEarnedInr * 0.1));
   });
 });
+

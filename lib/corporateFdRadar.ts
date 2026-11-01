@@ -58,3 +58,4 @@ export function compareCorporateVsBankFd(input: CorporateFdInput): CorporateFdRe
     creditRiskVerdict: risk,
   };
 }
+

@@ -90,3 +90,4 @@ export function evaluateFinancialMastery(input: UserFinancialHealthInput): Finan
         : "Strengthen emergency runway and health/life insurance shields to elevate your financial resilience.",
   };
 }
+

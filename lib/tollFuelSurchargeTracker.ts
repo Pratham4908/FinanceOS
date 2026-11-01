@@ -54,3 +54,4 @@ export function calculateFuelAndTollWaivers(input: FuelAndTollInput): FuelAndTol
         : "FASTag toll spending is within standard periodic commute parameters.",
   };
 }
+

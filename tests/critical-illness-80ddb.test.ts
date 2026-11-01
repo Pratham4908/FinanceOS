@@ -26,3 +26,4 @@ describe("Section 80DDB Critical Illness Medical Deduction Shield", () => {
     expect(report.netEligibleDeductionInr).toBe(40000);
   });
 });
+

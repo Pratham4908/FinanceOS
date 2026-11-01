@@ -66,3 +66,4 @@ export function compareSsyVsMutualFund(config: ChildGoalConfig): SsyVsMfReport {
     recommendation: `70:30 Hybrid Strategy delivers ₹${hybridTotal.toLocaleString("en-IN")}: Combines ₹${(ssyTotal * 0.3).toLocaleString("en-IN")} 100% sovereign certainty with equity compounding.`,
   };
 }
+

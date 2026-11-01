@@ -32,3 +32,4 @@ describe("Feature 76: IPO Grey Market Premium (GMP) & Listing Gains Calculator",
     expect(report.verdict).toBe("Discount / Risk Warning");
   });
 });
+

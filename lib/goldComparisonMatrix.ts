@@ -114,3 +114,4 @@ export function calculateGoldFormatComparison(
     bestFormatVerdict: `👑 SGB is Undisputed Winner: Delivers ₹${sgbAlpha.toLocaleString("en-IN")} extra wealth over physical gold (+2.5% coupon + 100% tax exemption).`,
   };
 }
+

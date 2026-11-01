@@ -28,3 +28,4 @@ describe("Feature 75: Home Loan Balance Transfer & Tenure Reduction Simulator", 
     expect(report.verdict).toContain("HIGHLY RECOMMENDED");
   });
 });
+

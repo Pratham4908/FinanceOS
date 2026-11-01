@@ -65,3 +65,4 @@ export function calculateP2pArbitrage(input: P2pInvestmentInput): P2pArbitrageRe
         : "High default loss and slab taxation erode net return below debt mutual funds.",
   };
 }
+

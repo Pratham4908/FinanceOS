@@ -93,3 +93,4 @@ export function calculateVehicleTco(config: VehicleTcoConfig): VehicleTcoReport 
     trueAllInclusiveCostPerKmInr: costPerKm,
   };
 }
+

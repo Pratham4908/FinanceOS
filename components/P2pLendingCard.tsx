@@ -208,3 +208,4 @@ const styles = StyleSheet.create({
   },
 });
 export default P2pLendingCard;
+

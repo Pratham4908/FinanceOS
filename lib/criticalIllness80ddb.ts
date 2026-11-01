@@ -46,3 +46,4 @@ export function calculateSection80ddb(input: CriticalIllnessInput): CriticalIlln
       "Certificate / Prescription from a specialist doctor (Oncologist, Nephrologist, Neurologist) as per Rule 11DD.",
   };
 }
+

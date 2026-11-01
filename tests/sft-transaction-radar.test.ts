@@ -44,3 +44,4 @@ describe("High-Value SFT Transaction Radar", () => {
     expect(report.highestRiskLevel).toBe("Safe");
   });
 });
+

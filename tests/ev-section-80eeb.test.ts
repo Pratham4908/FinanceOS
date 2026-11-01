@@ -27,3 +27,4 @@ describe("Electric Vehicle Loan Section 80EEB Tax Shield", () => {
     expect(report.annualTaxSavedInr).toBe(0);
   });
 });
+

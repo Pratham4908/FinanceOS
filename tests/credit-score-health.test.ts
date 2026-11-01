@@ -32,3 +32,4 @@ describe("Credit Score Health & CUR Sentinel", () => {
     expect(report.scoreHealthStatus).not.toBe("Elite");
   });
 });
+

@@ -73,3 +73,4 @@ export function calculateSection54ecBonds(input: Section54ecInput): Section54ecR
     recommendation,
   };
 }
+

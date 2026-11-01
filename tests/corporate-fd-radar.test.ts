@@ -18,3 +18,4 @@ describe("Corporate FD vs Bank FD Spread Radar", () => {
     expect(report.creditRiskVerdict).toContain("lack DICGC ₹5 Lakh sovereign insurance");
   });
 });
+

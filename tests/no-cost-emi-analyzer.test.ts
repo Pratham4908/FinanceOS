@@ -35,3 +35,4 @@ describe("Feature 72: Credit Card No Cost EMI Opportunity Cost Analyzer", () => 
     expect(report.opportunityGainIfInvestingCapitalInr).toBeGreaterThan(1500);
   });
 });
+

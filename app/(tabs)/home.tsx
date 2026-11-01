@@ -110,6 +110,16 @@ import { CriticalIllness80ddbPill } from "@/components/CriticalIllness80ddbPill"
 import { P2pLendingCard } from "@/components/P2pLendingCard";
 import { CorporateFdCard } from "@/components/CorporateFdCard";
 import { TollFuelSurchargeCard } from "@/components/TollFuelSurchargeCard";
+import { DisabilityTaxShieldPill } from "@/components/DisabilityTaxShieldPill";
+import { SgbTaxArbitrageCard } from "@/components/SgbTaxArbitrageCard";
+import { CbdcDigitalRupeeCard } from "@/components/CbdcDigitalRupeeCard";
+import { Charity80gCard } from "@/components/Charity80gCard";
+import { FnoTaxAuditCard } from "@/components/FnoTaxAuditCard";
+import { CryptoTaxSentinelCard } from "@/components/CryptoTaxSentinelCard";
+import { BankLockerInsuranceCard } from "@/components/BankLockerInsuranceCard";
+import { StipendTaxExemptionCard } from "@/components/StipendTaxExemptionCard";
+import { Section80ggaPill } from "@/components/Section80ggaPill";
+import { CardLoungeSpendCard } from "@/components/CardLoungeSpendCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -725,6 +735,12 @@ export default function Home() {
             {/* Section 80DDB Critical Illness Medical Deduction Shield (Feature 102) */}
             <CriticalIllness80ddbPill compact />
 
+            {/* Section 80U / 80DD Disability & Dependent Care Tax Shield (Feature 106) */}
+            <DisabilityTaxShieldPill compact />
+
+            {/* Section 80GGA Scientific Research & Rural Development 100% Shield (Feature 114) */}
+            <Section80ggaPill compact />
+
             {/* Stealth Privacy Calculator Disguise Button (Feature 8) */}
             <Pressable
               style={s.stealthToggleBtn}
@@ -1182,6 +1198,46 @@ export default function Home() {
         {/* FASTAG TOLL & FUEL SURCHARGE WAIVER TRACKER (Feature 105)     */}
         {/* ============================================================ */}
         <TollFuelSurchargeCard />
+
+        {/* ============================================================ */}
+        {/* SGB CAPITAL GAINS TAX ARBITRAGE (Feature 107)                 */}
+        {/* ============================================================ */}
+        <SgbTaxArbitrageCard />
+
+        {/* ============================================================ */}
+        {/* DIGITAL RUPEE (e₹ - CBDC) WALLET PARITY (Feature 108)         */}
+        {/* ============================================================ */}
+        <CbdcDigitalRupeeCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 80G CHARITABLE DONATIONS RADAR (Feature 109)          */}
+        {/* ============================================================ */}
+        <Charity80gCard />
+
+        {/* ============================================================ */}
+        {/* F&O TURNOVER & SECTION 44AB AUDIT SENTINEL (Feature 110)      */}
+        {/* ============================================================ */}
+        <FnoTaxAuditCard />
+
+        {/* ============================================================ */}
+        {/* CRYPTO 31.2% FLAT TAX & SECTION 194S TDS (Feature 111)        */}
+        {/* ============================================================ */}
+        <CryptoTaxSentinelCard />
+
+        {/* ============================================================ */}
+        {/* BANK LOCKER 100x LIABILITY & INSURANCE GAP RADAR (Feature 112)*/}
+        {/* ============================================================ */}
+        <BankLockerInsuranceCard />
+
+        {/* ============================================================ */}
+        {/* APPRENTICESHIP / INTERNSHIP STIPEND SEC 10(16) (Feature 113)  */}
+        {/* ============================================================ */}
+        <StipendTaxExemptionCard />
+
+        {/* ============================================================ */}
+        {/* CARD AIRPORT LOUNGE QUARTERLY SPEND TRACKER (Feature 115)     */}
+        {/* ============================================================ */}
+        <CardLoungeSpendCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>

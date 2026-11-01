@@ -27,3 +27,4 @@ describe("Credit Card Cash Advance / ATM Trap Calculator", () => {
     expect(report.wastedExcessCostInr).toBeGreaterThan(2500);
   });
 });
+

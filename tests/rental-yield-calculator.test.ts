@@ -39,3 +39,4 @@ describe("Feature 66: Real Estate Rental Yield & Capital Appreciation Calculator
     expect(report.yieldVerdict).toContain("Commercial Grade Yield");
   });
 });
+

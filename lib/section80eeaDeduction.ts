@@ -65,3 +65,4 @@ export function calculateSection80eeaDeduction(profile: HomeLoanTaxProfile): Sec
     annualTaxSavedInr: taxSaved,
   };
 }
+

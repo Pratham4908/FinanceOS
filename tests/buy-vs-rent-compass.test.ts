@@ -30,3 +30,4 @@ describe("Buy vs Rent 20-Year Financial Feasibility Compass", () => {
     expect(report.finalPropertyValueAt20YrsInr).toBeGreaterThan(25000000);
   });
 });
+

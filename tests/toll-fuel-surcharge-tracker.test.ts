@@ -27,3 +27,4 @@ describe("FASTag Toll & Fuel Surcharge Waiver Tracker", () => {
     expect(report.monthlyFuelSurchargeSavedInr).toBe(0);
   });
 });
+

@@ -27,3 +27,4 @@ describe("Peer-to-Peer (P2P) Lending Arbitrage & NPA Provisioning", () => {
     expect(report.rbiCapAdherenceStatus).toBe("Violation (> ₹50L)");
   });
 });
+
