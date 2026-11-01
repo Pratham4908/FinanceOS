@@ -49,6 +49,7 @@ import { NoSpendCalendarHeatmapCard } from "@/components/NoSpendCalendarHeatmapC
 import { WellnessRadarModal } from "@/components/WellnessRadarModal";
 import { SocialSavingsArenaCard } from "@/components/SocialSavingsArenaCard";
 import { SpendingLeakRadarCard } from "@/components/SpendingLeakRadarCard";
+import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
 
@@ -576,6 +577,9 @@ export default function Home() {
 
             {/* Mystery Milestone Scratch Cards (Feature 17) */}
             <ScratchCardPill compact />
+
+            {/* Weekly Financial Wrap-Up Story Cards (Feature 25) */}
+            <WeeklyWrapPill compact />
 
             {/* Stealth Privacy Calculator Disguise Button (Feature 8) */}
             <Pressable
