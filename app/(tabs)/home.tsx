@@ -90,6 +90,16 @@ import { SipStepUpAcceleratorCard } from "@/components/SipStepUpAcceleratorCard"
 import { LeaveEncashmentPill } from "@/components/LeaveEncashmentPill";
 import { Form15SentinelPill } from "@/components/Form15SentinelPill";
 import { TaxGainHarvestingPill } from "@/components/TaxGainHarvestingPill";
+import { RdCalculatorCard } from "@/components/RdCalculatorCard";
+import { CreditCardCashAdvanceCard } from "@/components/CreditCardCashAdvanceCard";
+import { Section80eeaPill } from "@/components/Section80eeaPill";
+import { Section54CapitalGainsCard } from "@/components/Section54CapitalGainsCard";
+import { Section54ecBondsCard } from "@/components/Section54ecBondsCard";
+import { SwpRetirementCard } from "@/components/SwpRetirementCard";
+import { BuyVsRentCompassCard } from "@/components/BuyVsRentCompassCard";
+import { SgbRbiRedemptionCard } from "@/components/SgbRbiRedemptionCard";
+import { AdvanceTaxForecasterCard } from "@/components/AdvanceTaxForecasterCard";
+import { CreditScoreHealthCard } from "@/components/CreditScoreHealthCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -699,6 +709,9 @@ export default function Home() {
             {/* Section 112A LTCG Tax Gain Harvesting (Feature 85) */}
             <TaxGainHarvestingPill compact />
 
+            {/* Section 80EEA Affordable Housing Extra ₹1.5L Shield (Feature 88) */}
+            <Section80eeaPill compact />
+
             {/* Stealth Privacy Calculator Disguise Button (Feature 8) */}
             <Pressable
               style={s.stealthToggleBtn}
@@ -1066,6 +1079,51 @@ export default function Home() {
         {/* STEP-UP SIP ACCELERATOR & TIME-TO-CROREPATHI (Feature 84)    */}
         {/* ============================================================ */}
         <SipStepUpAcceleratorCard />
+
+        {/* ============================================================ */}
+        {/* RECURRING DEPOSIT (RD) QUARTERLY COMPOUNDING & TDS (Feature 86)*/}
+        {/* ============================================================ */}
+        <RdCalculatorCard />
+
+        {/* ============================================================ */}
+        {/* CREDIT CARD CASH ADVANCE & ATM WITHDRAWAL TRAP (Feature 87)   */}
+        {/* ============================================================ */}
+        <CreditCardCashAdvanceCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 54 / 54F RESIDENTIAL REINVESTMENT EXEMPTION (Feature 89)*/}
+        {/* ============================================================ */}
+        <Section54CapitalGainsCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 54EC REC / PFC / NHAI 5-YEAR BONDS (Feature 90)       */}
+        {/* ============================================================ */}
+        <Section54ecBondsCard />
+
+        {/* ============================================================ */}
+        {/* MUTUAL FUND SWP RETIREMENT PENSION ENGINE (Feature 91)        */}
+        {/* ============================================================ */}
+        <SwpRetirementCard />
+
+        {/* ============================================================ */}
+        {/* BUY VS RENT 20-YEAR FINANCIAL FEASIBILITY COMPASS (Feature 92) */}
+        {/* ============================================================ */}
+        <BuyVsRentCompassCard />
+
+        {/* ============================================================ */}
+        {/* SGB PREMATURE RBI REDEMPTION WINDOW CALENDAR (Feature 93)     */}
+        {/* ============================================================ */}
+        <SgbRbiRedemptionCard />
+
+        {/* ============================================================ */}
+        {/* ADVANCE TAX INSTALLMENT & SECTION 234B/C SHIELD (Feature 94)  */}
+        {/* ============================================================ */}
+        <AdvanceTaxForecasterCard />
+
+        {/* ============================================================ */}
+        {/* CREDIT SCORE HEALTH & CUR UTILIZATION SENTINEL (Feature 95)   */}
+        {/* ============================================================ */}
+        <CreditScoreHealthCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
