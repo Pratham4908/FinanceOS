@@ -260,6 +260,16 @@ import { PomisUnclaimedInterestCard } from "@/components/PomisUnclaimedInterestC
 import { CorporateNpsSection80ccd2Card } from "@/components/CorporateNpsSection80ccd2Card";
 import { Section194oEcommerceCard } from "@/components/Section194oEcommerceCard";
 import { PpfLoanFacilityCard } from "@/components/PpfLoanFacilityCard";
+import { ScssDeceasedClaimCard } from "@/components/ScssDeceasedClaimCard";
+import { Section194rPerquisiteTdsCard } from "@/components/Section194rPerquisiteTdsCard";
+import { SsyHigherEducationWithdrawalCard } from "@/components/SsyHigherEducationWithdrawalCard";
+import { Section194sCryptoTdsCard } from "@/components/Section194sCryptoTdsCard";
+import { SgbDematConversionCard } from "@/components/SgbDematConversionCard";
+import { Section80ggRentDeductionCard } from "@/components/Section80ggRentDeductionCard";
+import { PotdTimeDepositCard } from "@/components/PotdTimeDepositCard";
+import { Section206abPenalTdsCard } from "@/components/Section206abPenalTdsCard";
+import { MsscMahilaSammanCard } from "@/components/MsscMahilaSammanCard";
+import { Section194laCompulsoryAcquisitionCard } from "@/components/Section194laCompulsoryAcquisitionCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -2072,6 +2082,56 @@ export default function Home() {
         {/* PPF LOAN FACILITY & INTEREST ENGINE (Feature 255)            */}
         {/* ============================================================ */}
         <PpfLoanFacilityCard />
+
+        {/* ============================================================ */}
+        {/* SCSS DEMISE & SPOUSE SUCCESSION (Feature 256)                */}
+        {/* ============================================================ */}
+        <ScssDeceasedClaimCard />
+
+        {/* ============================================================ */}
+        {/* SEC 194R BUSINESS PERK 10% TDS (Feature 257)                 */}
+        {/* ============================================================ */}
+        <Section194rPerquisiteTdsCard />
+
+        {/* ============================================================ */}
+        {/* SSY HIGHER EDUCATION 50% RULE (Feature 258)                  */}
+        {/* ============================================================ */}
+        <SsyHigherEducationWithdrawalCard />
+
+        {/* ============================================================ */}
+        {/* SEC 194S CRYPTO 1% TDS SENTINEL (Feature 259)                */}
+        {/* ============================================================ */}
+        <Section194sCryptoTdsCard />
+
+        {/* ============================================================ */}
+        {/* SGB DEMAT CONVERSION GATEWAY (Feature 260)                   */}
+        {/* ============================================================ */}
+        <SgbDematConversionCard />
+
+        {/* ============================================================ */}
+        {/* SEC 80GG NON-HRA RENT DEDUCTION (Feature 261)                */}
+        {/* ============================================================ */}
+        <Section80ggRentDeductionCard />
+
+        {/* ============================================================ */}
+        {/* POTD TIME DEPOSIT 80C & PENALTY ENGINE (Feature 262)         */}
+        {/* ============================================================ */}
+        <PotdTimeDepositCard />
+
+        {/* ============================================================ */}
+        {/* SEC 206AB/CCA NON-FILER TDS SENTINEL (Feature 263)           */}
+        {/* ============================================================ */}
+        <Section206abPenalTdsCard />
+
+        {/* ============================================================ */}
+        {/* MAHILA SAMMAN (MSSC) 7.5% YIELD (Feature 264)                */}
+        {/* ============================================================ */}
+        <MsscMahilaSammanCard />
+
+        {/* ============================================================ */}
+        {/* LAND ACQUISITION TDS SENTINEL (Feature 265)                  */}
+        {/* ============================================================ */}
+        <Section194laCompulsoryAcquisitionCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
