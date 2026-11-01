@@ -53,6 +53,7 @@ import { CashflowForecastCard } from "@/components/CashflowForecastCard";
 import { RoundUpVaultCard } from "@/components/RoundUpVaultCard";
 import { EmergencyRunwayCard } from "@/components/EmergencyRunwayCard";
 import { SubscriptionRenewalCard } from "@/components/SubscriptionRenewalCard";
+import { BullionVaultCard } from "@/components/BullionVaultCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -788,6 +789,11 @@ export default function Home() {
         {/* SUBSCRIPTION & AUTO-DEBIT SENTINEL (Feature 32)              */}
         {/* ============================================================ */}
         <SubscriptionRenewalCard />
+
+        {/* ============================================================ */}
+        {/* DIGITAL GOLD & BULLION VAULT (Feature 33)                    */}
+        {/* ============================================================ */}
+        <BullionVaultCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
