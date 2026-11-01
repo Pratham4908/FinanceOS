@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Animated,
   Platform,
@@ -7,10 +7,16 @@ import {
   Text,
   View,
 } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
 import { formatCurrency } from "@/lib/finance";
+import {
+  CARD_THEMES,
+  CardThemeId,
+  CardThemeSelectorModal,
+} from "./CardThemeSelectorModal";
 
 export interface InteractiveBankCardProps {
   bankName: string;
@@ -20,9 +26,10 @@ export interface InteractiveBankCardProps {
   fullAccountNumber?: string; // e.g. "0129 4821 9021 2025"
   cvv?: string;
   expiry?: string;
-  theme?: "emerald" | "titanium" | "gold";
+  theme?: CardThemeId;
   hideBalances?: boolean;
   onTransferPress?: () => void;
+  onThemeChange?: (theme: CardThemeId) => void;
 }
 
 export function InteractiveBankCard({
@@ -36,12 +43,32 @@ export function InteractiveBankCard({
   theme = "emerald",
   hideBalances = false,
   onTransferPress,
+  onThemeChange,
 }: InteractiveBankCardProps) {
+  const [currentTheme, setCurrentTheme] = useState<CardThemeId>(theme);
+  const [showThemeModal, setShowThemeModal] = useState(false);
   const [isFlipped, setIsFlipped] = useState(false);
   const [showCvv, setShowCvv] = useState(false);
   const [copied, setCopied] = useState(false);
 
+  const cardIdentifier = fullAccountNumber || bankName;
   const animatedValue = useRef(new Animated.Value(0)).current;
+
+  // Load persisted theme on mount
+  useEffect(() => {
+    let isMounted = true;
+    (async () => {
+      try {
+        const saved = await AsyncStorage.getItem(`card_skin_${cardIdentifier}`);
+        if (saved && saved in CARD_THEMES && isMounted) {
+          setCurrentTheme(saved as CardThemeId);
+        }
+      } catch {}
+    })();
+    return () => {
+      isMounted = false;
+    };
+  }, [cardIdentifier]);
 
   const flipCard = () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -80,6 +107,11 @@ export function InteractiveBankCard({
     setShowCvv((prev) => !prev);
   };
 
+  const handleThemeSelected = (newTheme: CardThemeId) => {
+    setCurrentTheme(newTheme);
+    onThemeChange?.(newTheme);
+  };
+
   // Interpolations for 3D Flip
   const frontInterpolate = animatedValue.interpolate({
     inputRange: [0, 180],
@@ -101,178 +133,225 @@ export function InteractiveBankCard({
     outputRange: [0, 1],
   });
 
-  // Color schemes
-  const isEmerald = theme === "emerald";
-  const isGold = theme === "gold";
-
-  const cardBgStyle = isEmerald
-    ? styles.bgEmerald
-    : isGold
-    ? styles.bgGold
-    : styles.bgTitanium;
-
-  const chipColor = isEmerald ? "#FBBF24" : isGold ? "#FDE68A" : "#E2E8F0";
+  // Current Theme Config
+  const themeConfig = CARD_THEMES[currentTheme] || CARD_THEMES.emerald;
+  const chipColor = themeConfig.chipColor;
 
   return (
-    <Pressable style={styles.cardContainer} onPress={flipCard}>
-      {/* ============================================================ */}
-      {/* FRONT SIDE                                                   */}
-      {/* ============================================================ */}
-      <Animated.View
-        style={[
-          styles.card,
-          cardBgStyle,
-          {
-            transform: [{ perspective: 1000 }, { rotateY: frontInterpolate }],
-            opacity: frontOpacity,
-          },
-        ]}
-      >
-        {/* Holographic Sheen Overlay */}
-        <View style={styles.holoSheen} />
+    <>
+      <View style={styles.cardContainer}>
+        {/* ============================================================ */}
+        {/* FRONT SIDE                                                   */}
+        {/* ============================================================ */}
+        <Animated.View
+          style={[
+            styles.card,
+            {
+              backgroundColor: themeConfig.primaryColor,
+              borderColor: themeConfig.borderColor,
+            },
+            {
+              transform: [{ perspective: 1000 }, { rotateY: frontInterpolate }],
+              opacity: frontOpacity,
+            },
+          ]}
+        >
+          {/* Background Pressable to trigger flip */}
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={flipCard}
+          />
 
-        {/* Top Row: Bank name & Contactless */}
-        <View style={styles.cardTopRow}>
-          <Text style={styles.cardBankName} numberOfLines={1}>
-            {bankName}
-          </Text>
-          <View style={styles.topRightIcons}>
-            <Ionicons name="wifi" size={17} color="rgba(255, 255, 255, 0.75)" />
-            <View style={styles.flipPill}>
-              <Ionicons name="sync-outline" size={11} color="rgba(255, 255, 255, 0.7)" />
-              <Text style={styles.flipPillText}>Flip</Text>
-            </View>
-          </View>
-        </View>
+          {/* Holographic Sheen Overlay */}
+          <View style={styles.holoSheen} pointerEvents="none" />
 
-        {/* Chip */}
-        <View style={styles.cardChipRow}>
-          <Ionicons name="hardware-chip" size={26} color={chipColor} />
-        </View>
-
-        {/* Balance Display */}
-        <View style={styles.cardBalanceBox}>
-          <Text style={styles.cardBalanceLabel}>Current balance</Text>
-          <Text style={styles.cardBalanceValue}>
-            {hideBalances ? "••••••" : formatCurrency(balance, false)}
-          </Text>
-        </View>
-
-        {/* Bottom Row: Number & Card Network Logo */}
-        <View style={styles.cardBottomRow}>
-          <Text style={styles.cardNumber}>{cardNumberMasked}</Text>
-          <Text
-            style={[
-              styles.cardVisaLogo,
-              cardType === "RuPay" && { color: "#FBBF24" },
-              cardType === "Mastercard" && { color: "#FB923C" },
-            ]}
-          >
-            {cardType}
-          </Text>
-        </View>
-      </Animated.View>
-
-      {/* ============================================================ */}
-      {/* BACK SIDE                                                    */}
-      {/* ============================================================ */}
-      <Animated.View
-        style={[
-          styles.card,
-          styles.cardBack,
-          cardBgStyle,
-          {
-            transform: [{ perspective: 1000 }, { rotateY: backInterpolate }],
-            opacity: backOpacity,
-          },
-        ]}
-      >
-        {/* Magnetic Stripe */}
-        <View style={styles.magStripe} />
-
-        <View style={styles.backContent}>
-          {/* Account Number & 1-Tap Copy */}
-          <View style={styles.accRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.backFieldLabel}>ACCOUNT / CARD NUMBER</Text>
-              <Text style={styles.accNumberText}>{fullAccountNumber}</Text>
-            </View>
-            <Pressable
-              style={[styles.copyBtn, copied && styles.copyBtnDone]}
-              onPress={(e) => {
-                e.stopPropagation?.();
-                void handleCopyAcc();
-              }}
-            >
-              <Ionicons
-                name={copied ? "checkmark" : "copy-outline"}
-                size={13}
-                color={copied ? "#10B981" : "#FFFFFF"}
-              />
-              <Text style={styles.copyBtnText}>{copied ? "Copied" : "Copy"}</Text>
-            </Pressable>
-          </View>
-
-          {/* Signature panel & CVV box */}
-          <View style={styles.securityRow}>
-            <View style={styles.sigPanel}>
-              <Text style={styles.sigPanelText}>AUTHORIZED SIGNATURE</Text>
-            </View>
-
-            <Pressable
-              style={styles.cvvBox}
-              onPress={(e) => {
-                e.stopPropagation?.();
-                toggleCvv();
-              }}
-            >
-              <Text style={styles.cvvLabel}>CVV</Text>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-                <Text style={styles.cvvValue}>{showCvv ? cvv : "•••"}</Text>
-                <Ionicons
-                  name={showCvv ? "eye-off-outline" : "eye-outline"}
-                  size={12}
-                  color="#000"
-                />
-              </View>
-            </Pressable>
-          </View>
-
-          {/* Expiry & Quick Flip Back Action */}
-          <View style={styles.backBottomRow}>
-            <View>
-              <Text style={styles.backFieldLabel}>VALID THRU</Text>
-              <Text style={styles.expiryValue}>{expiry}</Text>
-            </View>
-
-            {onTransferPress && (
+          {/* Top Row: Bank name, Palette Studio & Flip buttons */}
+          <View style={styles.cardTopRow}>
+            <Text style={styles.cardBankName} numberOfLines={1}>
+              {bankName}
+            </Text>
+            <View style={styles.topRightIcons}>
+              {/* Card Skin Studio Trigger */}
               <Pressable
-                style={styles.transferMiniBtn}
-                onPress={(e) => {
-                  e.stopPropagation?.();
-                  onTransferPress();
+                style={styles.palettePill}
+                hitSlop={8}
+                onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  setShowThemeModal(true);
                 }}
               >
-                <Ionicons name="swap-horizontal" size={12} color="#FFFFFF" />
-                <Text style={styles.transferMiniBtnText}>Transfer</Text>
+                <Ionicons
+                  name="color-palette-outline"
+                  size={12}
+                  color="rgba(255, 255, 255, 0.9)"
+                />
+                <Text style={styles.palettePillText}>Skin</Text>
               </Pressable>
-            )}
 
-            <View style={styles.flipBackHint}>
-              <Ionicons name="return-up-back" size={13} color="rgba(255, 255, 255, 0.6)" />
-              <Text style={styles.flipBackHintText}>Tap to Flip</Text>
+              <Ionicons name="wifi" size={16} color="rgba(255, 255, 255, 0.75)" />
+
+              {/* Flip Button */}
+              <Pressable
+                style={styles.flipPill}
+                hitSlop={8}
+                onPress={flipCard}
+              >
+                <Ionicons
+                  name="sync-outline"
+                  size={11}
+                  color="rgba(255, 255, 255, 0.7)"
+                />
+                <Text style={styles.flipPillText}>Flip</Text>
+              </Pressable>
             </View>
           </View>
-        </View>
-      </Animated.View>
-    </Pressable>
+
+          {/* Chip */}
+          <View style={styles.cardChipRow} pointerEvents="none">
+            <Ionicons name="hardware-chip" size={26} color={chipColor} />
+          </View>
+
+          {/* Balance Display */}
+          <View style={styles.cardBalanceBox} pointerEvents="none">
+            <Text style={styles.cardBalanceLabel}>Current balance</Text>
+            <Text style={styles.cardBalanceValue}>
+              {hideBalances ? "••••••" : formatCurrency(balance, false)}
+            </Text>
+          </View>
+
+          {/* Bottom Row: Number & Card Network Logo */}
+          <View style={styles.cardBottomRow} pointerEvents="none">
+            <Text style={styles.cardNumber}>{cardNumberMasked}</Text>
+            <Text
+              style={[
+                styles.cardVisaLogo,
+                cardType === "RuPay" && { color: "#FBBF24" },
+                cardType === "Mastercard" && { color: "#FB923C" },
+              ]}
+            >
+              {cardType}
+            </Text>
+          </View>
+        </Animated.View>
+
+        {/* ============================================================ */}
+        {/* BACK SIDE                                                    */}
+        {/* ============================================================ */}
+        <Animated.View
+          style={[
+            styles.card,
+            styles.cardBack,
+            {
+              backgroundColor: themeConfig.secondaryColor,
+              borderColor: themeConfig.borderColor,
+            },
+            {
+              transform: [{ perspective: 1000 }, { rotateY: backInterpolate }],
+              opacity: backOpacity,
+            },
+          ]}
+        >
+          {/* Background Pressable to trigger flip back */}
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={flipCard}
+          />
+
+          {/* Magnetic Stripe */}
+          <View style={styles.magStripe} pointerEvents="none" />
+
+          <View style={styles.backContent}>
+            {/* Account Number & 1-Tap Copy */}
+            <View style={styles.accRow}>
+              <View style={{ flex: 1 }} pointerEvents="none">
+                <Text style={styles.backFieldLabel}>ACCOUNT / CARD NUMBER</Text>
+                <Text style={styles.accNumberText}>{fullAccountNumber}</Text>
+              </View>
+              <Pressable
+                style={[styles.copyBtn, copied && styles.copyBtnDone]}
+                hitSlop={8}
+                onPress={handleCopyAcc}
+              >
+                <Ionicons
+                  name={copied ? "checkmark" : "copy-outline"}
+                  size={13}
+                  color="#FFFFFF"
+                />
+                <Text style={styles.copyBtnText}>{copied ? "Copied" : "Copy"}</Text>
+              </Pressable>
+            </View>
+
+            {/* Signature & CVV */}
+            <View style={styles.securityRow}>
+              <View style={styles.sigPanel} pointerEvents="none">
+                <Text style={styles.sigPanelText}>AUTHORIZED SIGNATURE</Text>
+              </View>
+              <Pressable
+                style={styles.cvvBox}
+                hitSlop={8}
+                onPress={toggleCvv}
+              >
+                <Text style={styles.cvvLabel}>CVV</Text>
+                <Text style={styles.cvvValue}>{showCvv ? cvv : "•••"}</Text>
+              </Pressable>
+            </View>
+
+            {/* Expiry & Mini Transfer */}
+            <View style={styles.backBottomRow}>
+              <View pointerEvents="none">
+                <Text style={styles.backFieldLabel}>VALID THRU</Text>
+                <Text style={styles.expiryValue}>{expiry}</Text>
+              </View>
+              {onTransferPress && (
+                <Pressable
+                  style={styles.transferMiniBtn}
+                  hitSlop={8}
+                  onPress={onTransferPress}
+                >
+                  <Ionicons name="swap-horizontal" size={13} color="#FFFFFF" />
+                  <Text style={styles.transferMiniBtnText}>Transfer</Text>
+                </Pressable>
+              )}
+              <Pressable
+                style={styles.flipBackHint}
+                hitSlop={8}
+                onPress={flipCard}
+              >
+                <Ionicons
+                  name="sync-outline"
+                  size={11}
+                  color="rgba(255, 255, 255, 0.6)"
+                />
+                <Text style={styles.flipBackHintText}>Tap to Flip</Text>
+              </Pressable>
+            </View>
+          </View>
+        </Animated.View>
+      </View>
+
+      {/* Card Theme Studio Modal */}
+      <CardThemeSelectorModal
+        visible={showThemeModal}
+        cardIdentifier={cardIdentifier}
+        currentTheme={currentTheme}
+        bankName={bankName}
+        cardNumberMasked={cardNumberMasked}
+        cardType={cardType}
+        balanceFormatted={
+          hideBalances ? "••••••" : formatCurrency(balance, false)
+        }
+        onClose={() => setShowThemeModal(false)}
+        onSelectTheme={handleThemeSelected}
+      />
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   cardContainer: {
-    width: 270,
-    height: 160,
+    width: 290,
+    height: 180,
+    marginRight: 16,
   },
   card: {
     position: "absolute",
@@ -283,7 +362,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 18,
     justifyContent: "space-between",
-    borderWidth: 1,
+    borderWidth: 1.5,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.35,
@@ -296,27 +375,13 @@ const styles = StyleSheet.create({
     paddingTop: 12,
   },
 
-  // Color themes
-  bgEmerald: {
-    backgroundColor: "#064E3B",
-    borderColor: "rgba(16, 185, 129, 0.3)",
-  },
-  bgTitanium: {
-    backgroundColor: "#1E293B",
-    borderColor: "rgba(148, 163, 184, 0.3)",
-  },
-  bgGold: {
-    backgroundColor: "#78350F",
-    borderColor: "rgba(245, 158, 11, 0.35)",
-  },
-
   holoSheen: {
     position: "absolute",
     top: -50,
     right: -30,
     width: 140,
     height: 250,
-    backgroundColor: "rgba(255, 255, 255, 0.04)",
+    backgroundColor: "rgba(255, 255, 255, 0.05)",
     transform: [{ rotate: "35deg" }],
     borderRadius: 30,
   },
@@ -336,14 +401,30 @@ const styles = StyleSheet.create({
   topRightIcons: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 6,
+  },
+  palettePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(255, 255, 255, 0.18)",
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 8,
+    gap: 3,
+    borderWidth: 0.5,
+    borderColor: "rgba(255, 255, 255, 0.3)",
+  },
+  palettePillText: {
+    fontSize: 9.5,
+    fontWeight: "700",
+    color: "#FFFFFF",
   },
   flipPill: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "rgba(255, 255, 255, 0.15)",
     paddingHorizontal: 6,
-    paddingVertical: 2,
+    paddingVertical: 3,
     borderRadius: 8,
     gap: 3,
   },
