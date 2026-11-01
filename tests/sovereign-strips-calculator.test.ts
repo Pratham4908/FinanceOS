@@ -17,3 +17,4 @@ describe('calculateSovereignStrips (Feature 123)', () => {
     expect(report.sovereignSecurity).toContain('ZERO credit and reinvestment risk');
   });
 });
+

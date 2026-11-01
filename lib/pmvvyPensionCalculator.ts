@@ -67,3 +67,4 @@ export function calculatePmvvyPension(input: PmvvyInput): PmvvyReport {
       'Subsidized and 100% guaranteed by Ministry of Finance, Government of India through LIC.',
   };
 }
+

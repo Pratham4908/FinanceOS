@@ -31,3 +31,4 @@ describe("Gratuity Section 4(6) Forfeiture & 7(3A) Penal Interest Safeguard", ()
     expect(report.allowableForfeitureAmountInr).toBe(50000);
   });
 });
+

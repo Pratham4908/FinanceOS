@@ -54,3 +54,4 @@ export function calculateSpecialAllowances10_14(input: SpecialAllowancesInput): 
     regimeApplicability: 'Claimable under Old Tax Regime under Section 10(14) & Rule 2BB.',
   };
 }
+

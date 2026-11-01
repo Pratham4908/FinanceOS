@@ -140,6 +140,66 @@ import { StampDutySection80cCard } from "@/components/StampDutySection80cCard";
 import { Section194rPerksCard } from "@/components/Section194rPerksCard";
 import { IndexFundAlphaDrainCard } from "@/components/IndexFundAlphaDrainCard";
 import { CardBalanceTransferCard } from "@/components/CardBalanceTransferCard";
+import { KvpVsPotdCard } from "@/components/KvpVsPotdCard";
+import { Section194cCard } from "@/components/Section194cCard";
+import { SgbAccruedInterestCard } from "@/components/SgbAccruedInterestCard";
+import { HealthInsuranceNcbCard } from "@/components/HealthInsuranceNcbCard";
+import { EvLoanVsAutoLoanCard } from "@/components/EvLoanVsAutoLoanCard";
+import { PpfBlockExtensionCard } from "@/components/PpfBlockExtensionCard";
+import { CardDccDefenseCard } from "@/components/CardDccDefenseCard";
+import { PordVsBankRdCard } from "@/components/PordVsBankRdCard";
+import { TermInsurancePayoutCard } from "@/components/TermInsurancePayoutCard";
+import { CbdcOfflineCard } from "@/components/CbdcOfflineCard";
+import { Section194jCard } from "@/components/Section194jCard";
+import { GoldMonetizationCard } from "@/components/GoldMonetizationCard";
+import { EpfVpfTaxableCard } from "@/components/EpfVpfTaxableCard";
+import { AffordableHousingStackCard } from "@/components/AffordableHousingStackCard";
+import { CardMccRewardCard } from "@/components/CardMccRewardCard";
+import { StpVolatilityDampenerCard } from "@/components/StpVolatilityDampenerCard";
+import { SeniorCitizen194pPill } from "@/components/SeniorCitizen194pPill";
+import { CashPenalty269stCard } from "@/components/CashPenalty269stCard";
+import { RbiAuctionBiddingCard } from "@/components/RbiAuctionBiddingCard";
+import { InsuranceSection10_10dCard } from "@/components/InsuranceSection10_10dCard";
+import { SgbBudget2024Card } from "@/components/SgbBudget2024Card";
+import { SsyMilestoneCard } from "@/components/SsyMilestoneCard";
+import { Section194iRentCard } from "@/components/Section194iRentCard";
+import { EdliInsuranceCard } from "@/components/EdliInsuranceCard";
+import { ReverseMortgageCard } from "@/components/ReverseMortgageCard";
+import { Section194mCard } from "@/components/Section194mCard";
+import { NscReinvestmentCard } from "@/components/NscReinvestmentCard";
+import { HealthOpdCoverCard } from "@/components/HealthOpdCoverCard";
+import { CorporateNpsCard } from "@/components/CorporateNpsCard";
+import { MfTaxationBudget2024Card } from "@/components/MfTaxationBudget2024Card";
+import { SgbExDateTradingCard } from "@/components/SgbExDateTradingCard";
+import { MedicalExpenditure80dCard } from "@/components/MedicalExpenditure80dCard";
+import { Section194oEcomCard } from "@/components/Section194oEcomCard";
+import { PomisJointLimitCard } from "@/components/PomisJointLimitCard";
+import { VrsTaxExemptionCard } from "@/components/VrsTaxExemptionCard";
+import { ForeignTravelTcsCard } from "@/components/ForeignTravelTcsCard";
+import { PpfLoanArbitrageCard } from "@/components/PpfLoanArbitrageCard";
+import { MwpActInsuranceCard } from "@/components/MwpActInsuranceCard";
+import { Section54fCap10CrCard } from "@/components/Section54fCap10CrCard";
+import { ArbitrageVsLiquidCard } from "@/components/ArbitrageVsLiquidCard";
+import { ScssEnhancedCard } from "@/components/ScssEnhancedCard";
+import { Section194nCashCard } from "@/components/Section194nCashCard";
+import { PpfPartialWithdrawalCard } from "@/components/PpfPartialWithdrawalCard";
+import { NpsTier1Section80ccd1bCard } from "@/components/NpsTier1Section80ccd1bCard";
+import { MotorInsuranceDefenseCard } from "@/components/MotorInsuranceDefenseCard";
+import { MfDividend194kCard } from "@/components/MfDividend194kCard";
+import { Eps95HigherPensionCard } from "@/components/Eps95HigherPensionCard";
+import { Section194iaPropertyCard } from "@/components/Section194iaPropertyCard";
+import { ScssExtensionBlockCard } from "@/components/ScssExtensionBlockCard";
+import { SgrbSecondaryYieldCard } from "@/components/SgrbSecondaryYieldCard";
+import { PotdPrematureCard } from "@/components/PotdPrematureCard";
+import { Section194laCompensationCard } from "@/components/Section194laCompensationCard";
+import { SsyPrematureCard } from "@/components/SsyPrematureCard";
+import { CriticalIllness80ddbCard } from "@/components/CriticalIllness80ddbCard";
+import { Sgb5thYearRbiExitCard } from "@/components/Sgb5thYearRbiExitCard";
+import { Section194eeNssCard } from "@/components/Section194eeNssCard";
+import { Epf5YearContinuousServiceCard } from "@/components/Epf5YearContinuousServiceCard";
+import { SgbNominationCard } from "@/components/SgbNominationCard";
+import { Section194daLifeInsuranceCard } from "@/components/Section194daLifeInsuranceCard";
+import { Form15g15hSentinelCard } from "@/components/Form15g15hSentinelCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -767,6 +827,9 @@ export default function Home() {
             {/* Section 80EE First-Time Home Loan ₹50k Interest Shield (Feature 127) */}
             <Section80eePill compact />
 
+            {/* Section 194P Senior Citizen 75+ ITR Exemption Sentinel (Feature 152) */}
+            <SeniorCitizen194pPill compact />
+
             {/* Stealth Privacy Calculator Disguise Button (Feature 8) */}
             <Pressable
               style={s.stealthToggleBtn}
@@ -1354,6 +1417,301 @@ export default function Home() {
         {/* CREDIT CARD BALANCE TRANSFER APR SENTINEL (Feature 135)      */}
         {/* ============================================================ */}
         <CardBalanceTransferCard />
+
+        {/* ============================================================ */}
+        {/* KVP VS POTD DOUBLING HORIZON ENGINE (Feature 136)            */}
+        {/* ============================================================ */}
+        <KvpVsPotdCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 194C CONTRACTOR TDS RADAR (Feature 137)              */}
+        {/* ============================================================ */}
+        <Section194cCard />
+
+        {/* ============================================================ */}
+        {/* SGB SECONDARY MARKET ACCRUED INTEREST (Feature 138)          */}
+        {/* ============================================================ */}
+        <SgbAccruedInterestCard />
+
+        {/* ============================================================ */}
+        {/* HEALTH INSURANCE NCB PRESERVATION SENTINEL (Feature 139)     */}
+        {/* ============================================================ */}
+        <HealthInsuranceNcbCard />
+
+        {/* ============================================================ */}
+        {/* EV LOAN 80EEB VS STANDARD AUTO LOAN SHIELD (Feature 140)     */}
+        {/* ============================================================ */}
+        <EvLoanVsAutoLoanCard />
+
+        {/* ============================================================ */}
+        {/* PPF 5-YEAR BLOCK EXTENSION OPTIMIZER (Feature 141)           */}
+        {/* ============================================================ */}
+        <PpfBlockExtensionCard />
+
+        {/* ============================================================ */}
+        {/* FOREIGN CARD DCC MARKUP DEFENSE (Feature 142)                */}
+        {/* ============================================================ */}
+        <CardDccDefenseCard />
+
+        {/* ============================================================ */}
+        {/* 5-YEAR POST OFFICE RD VS BANK RD (Feature 143)               */}
+        {/* ============================================================ */}
+        <PordVsBankRdCard />
+
+        {/* ============================================================ */}
+        {/* TERM INSURANCE ESCALATING MONTHLY PAYOUT (Feature 144)       */}
+        {/* ============================================================ */}
+        <TermInsurancePayoutCard />
+
+        {/* ============================================================ */}
+        {/* DIGITAL RUPEE OFFLINE P2P VAULT (Feature 145)                */}
+        {/* ============================================================ */}
+        <CbdcOfflineCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 194J PROFESSIONAL & TECH TDS SENTINEL (Feature 146) */}
+        {/* ============================================================ */}
+        <Section194jCard />
+
+        {/* ============================================================ */}
+        {/* REVAMPED GOLD MONETIZATION SCHEME (R-GMS) (Feature 147)      */}
+        {/* ============================================================ */}
+        <GoldMonetizationCard />
+
+        {/* ============================================================ */}
+        {/* EPF / VPF RULE 9D TAXABLE BUCKET SHIELD (Feature 148)       */}
+        {/* ============================================================ */}
+        <EpfVpfTaxableCard />
+
+        {/* ============================================================ */}
+        {/* AFFORDABLE HOUSING DOUBLE-DEDUCTION STACK (Feature 149)      */}
+        {/* ============================================================ */}
+        <AffordableHousingStackCard />
+
+        {/* ============================================================ */}
+        {/* CARD MCC SURCHARGE & REWARD RADAR (Feature 150)             */}
+        {/* ============================================================ */}
+        <CardMccRewardCard />
+
+        {/* ============================================================ */}
+        {/* STP VOLATILITY DAMPENER & YIELD BUFFER (Feature 151)         */}
+        {/* ============================================================ */}
+        <StpVolatilityDampenerCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 269ST CASH RECEIPT RADAR & 100% PENALTY (Feature 153)*/}
+        {/* ============================================================ */}
+        <CashPenalty269stCard />
+
+        {/* ============================================================ */}
+        {/* RBI RETAIL DIRECT PRIMARY SOVEREIGN AUCTION (Feature 154)   */}
+        {/* ============================================================ */}
+        <RbiAuctionBiddingCard />
+
+        {/* ============================================================ */}
+        {/* LIFE INSURANCE SECTION 10(10D) TAX SENTINEL (Feature 155)    */}
+        {/* ============================================================ */}
+        <InsuranceSection10_10dCard />
+
+        {/* ============================================================ */}
+        {/* SGB BUDGET 2024 TAX RULES MATRIX (Feature 156)              */}
+        {/* ============================================================ */}
+        <SgbBudget2024Card />
+
+        {/* ============================================================ */}
+        {/* SUKANYA SAMRIDDHI 21Y MILESTONE & WITHDRAWAL (Feature 157)  */}
+        {/* ============================================================ */}
+        <SsyMilestoneCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 194-IB / 194-I RENT TDS RADAR (Feature 158)         */}
+        {/* ============================================================ */}
+        <Section194iRentCard />
+
+        {/* ============================================================ */}
+        {/* EPFO EDLI SOVEREIGN LIFE COVER (Feature 159)                */}
+        {/* ============================================================ */}
+        <EdliInsuranceCard />
+
+        {/* ============================================================ */}
+        {/* REVERSE MORTGAGE SECTION 10(43) ANNUITY (Feature 160)       */}
+        {/* ============================================================ */}
+        <ReverseMortgageCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 194M HIGH-VALUE PAYMENT TDS (Feature 161)           */}
+        {/* ============================================================ */}
+        <Section194mCard />
+
+        {/* ============================================================ */}
+        {/* 5Y NSC VIII ISSUE DEEMED REINVESTMENT (Feature 162)         */}
+        {/* ============================================================ */}
+        <NscReinvestmentCard />
+
+        {/* ============================================================ */}
+        {/* HEALTH OPD & DENTAL CASHLESS RADAR (Feature 163)            */}
+        {/* ============================================================ */}
+        <HealthOpdCoverCard />
+
+        {/* ============================================================ */}
+        {/* CORPORATE NPS SECTION 80CCD(2) ARBITRAGE (Feature 164)      */}
+        {/* ============================================================ */}
+        <CorporateNpsCard />
+
+        {/* ============================================================ */}
+        {/* MUTUAL FUND TAX ENGINE POST-BUDGET 2024 (Feature 165)       */}
+        {/* ============================================================ */}
+        <MfTaxationBudget2024Card />
+
+        {/* ============================================================ */}
+        {/* SGB ACCRUED COUPON & EX-DATE TRADING (Feature 166)          */}
+        {/* ============================================================ */}
+        <SgbExDateTradingCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 80D SENIOR MEDICAL BILL SHIELD (Feature 167)         */}
+        {/* ============================================================ */}
+        <MedicalExpenditure80dCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 194-O E-COMMERCE 0.1% TDS RADAR (Feature 168)       */}
+        {/* ============================================================ */}
+        <Section194oEcomCard />
+
+        {/* ============================================================ */}
+        {/* POMIS JOINT ₹15 LAKH CEILING VAULT (Feature 169)            */}
+        {/* ============================================================ */}
+        <PomisJointLimitCard />
+
+        {/* ============================================================ */}
+        {/* VRS SECTION 10(10C) RETIREMENT EXEMPTION (Feature 170)      */}
+        {/* ============================================================ */}
+        <VrsTaxExemptionCard />
+
+        {/* ============================================================ */}
+        {/* FOREIGN TRAVEL TCS SECTION 206C(1G) RADAR (Feature 171)     */}
+        {/* ============================================================ */}
+        <ForeignTravelTcsCard />
+
+        {/* ============================================================ */}
+        {/* PPF LOAN AGAINST DEPOSIT ARBITRAGE (Feature 172)            */}
+        {/* ============================================================ */}
+        <PpfLoanArbitrageCard />
+
+        {/* ============================================================ */}
+        {/* MWP ACT 1874 CREDITOR IMMUNITY SHIELD (Feature 173)         */}
+        {/* ============================================================ */}
+        <MwpActInsuranceCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 54F CAPITAL GAINS ₹10 CR CAP (Feature 174)          */}
+        {/* ============================================================ */}
+        <Section54fCap10CrCard />
+
+        {/* ============================================================ */}
+        {/* ARBITRAGE VS LIQUID FUND TAX SHIELD (Feature 175)           */}
+        {/* ============================================================ */}
+        <ArbitrageVsLiquidCard />
+
+        {/* ============================================================ */}
+        {/* SCSS ENHANCED ₹30 LAKH LIMIT & QUARTERLY YIELD (Feature 176) */}
+        {/* ============================================================ */}
+        <ScssEnhancedCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 194N CASH WITHDRAWAL TDS SENTINEL (Feature 177)      */}
+        {/* ============================================================ */}
+        <Section194nCashCard />
+
+        {/* ============================================================ */}
+        {/* PPF 7TH YEAR PARTIAL WITHDRAWAL LIQUIDITY (Feature 178)     */}
+        {/* ============================================================ */}
+        <PpfPartialWithdrawalCard />
+
+        {/* ============================================================ */}
+        {/* NPS TIER-1 SECTION 80CCD(1B) ₹50K SHIELD (Feature 179)      */}
+        {/* ============================================================ */}
+        <NpsTier1Section80ccd1bCard />
+
+        {/* ============================================================ */}
+        {/* MOTOR VEHICLE THIRD-PARTY MANDATE DEFENSE (Feature 180)     */}
+        {/* ============================================================ */}
+        <MotorInsuranceDefenseCard />
+
+        {/* ============================================================ */}
+        {/* MUTUAL FUND DIVIDEND 194K TDS & SWP SHIELD (Feature 181)    */}
+        {/* ============================================================ */}
+        <MfDividend194kCard />
+
+        {/* ============================================================ */}
+        {/* EPS-95 HIGHER PENSION SUPREME COURT VERDICT (Feature 182)   */}
+        {/* ============================================================ */}
+        <Eps95HigherPensionCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 194-IA PROPERTY PURCHASE 1% TDS (Feature 183)       */}
+        {/* ============================================================ */}
+        <Section194iaPropertyCard />
+
+        {/* ============================================================ */}
+        {/* SCSS 3-YEAR EXTENSION BLOCK OPTIMIZER (Feature 184)         */}
+        {/* ============================================================ */}
+        <ScssExtensionBlockCard />
+
+        {/* ============================================================ */}
+        {/* SOVEREIGN GREEN BONDS SECONDARY GREENIUM (Feature 185)       */}
+        {/* ============================================================ */}
+        <SgrbSecondaryYieldCard />
+
+        {/* ============================================================ */}
+        {/* POTD 5-YR LOCK-IN & PREMATURE PENALTY RULES (Feature 186)    */}
+        {/* ============================================================ */}
+        <PotdPrematureCard />
+
+        {/* ============================================================ */}
+        {/* SEC 194LA LAND ACQUISITION COMPENSATION TDS (Feature 187)    */}
+        {/* ============================================================ */}
+        <Section194laCompensationCard />
+
+        {/* ============================================================ */}
+        {/* SUKANYA SAMRIDDHI PREMATURE CLOSURE RULES (Feature 188)      */}
+        {/* ============================================================ */}
+        <SsyPrematureCard />
+
+        {/* ============================================================ */}
+        {/* SEC 80DDB CRITICAL ILLNESS DEDUCTIONS (Feature 189)          */}
+        {/* ============================================================ */}
+        <CriticalIllness80ddbCard />
+
+        {/* ============================================================ */}
+        {/* SGB 5TH YEAR RBI PREMATURE REDEMPTION EXIT (Feature 190)    */}
+        {/* ============================================================ */}
+        <Sgb5thYearRbiExitCard />
+
+        {/* ============================================================ */}
+        {/* SEC 194EE NSS WITHDRAWAL 20% TDS (Feature 191)               */}
+        {/* ============================================================ */}
+        <Section194eeNssCard />
+
+        {/* ============================================================ */}
+        {/* EPF 5-YEAR CONTINUOUS SERVICE TDS SENTINEL (Feature 192)     */}
+        {/* ============================================================ */}
+        <Epf5YearContinuousServiceCard />
+
+        {/* ============================================================ */}
+        {/* SGB NOMINATION & SUCCESSION TRANSMISSION RULES (Feature 193) */}
+        {/* ============================================================ */}
+        <SgbNominationCard />
+
+        {/* ============================================================ */}
+        {/* SEC 194DA INSURANCE MATURITY 5% NET TDS (Feature 194)        */}
+        {/* ============================================================ */}
+        <Section194daLifeInsuranceCard />
+
+        {/* ============================================================ */}
+        {/* FORM 15G / 15H SENIOR ZERO-TDS SENTINEL (Feature 195)        */}
+        {/* ============================================================ */}
+        <Form15g15hSentinelCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>

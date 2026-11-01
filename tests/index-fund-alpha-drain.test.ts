@@ -18,3 +18,4 @@ describe('calculateAlphaDrain (Feature 134)', () => {
     expect(report.activeUnderperformanceHistoricalPct).toBe(SPIVA_LARGE_CAP_UNDERPERFORMANCE_PCT);
   });
 });
+

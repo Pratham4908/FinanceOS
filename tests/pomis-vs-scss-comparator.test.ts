@@ -29,3 +29,4 @@ describe('comparePomisVsScss (Feature 129)', () => {
     expect(report.pomis.depositAmountInr).toBe(POMIS_MAX_SINGLE_INR);
   });
 });
+

@@ -46,3 +46,4 @@ export function calculateSovereignStrips(input: SovereignStripsInput): Sovereign
     sovereignSecurity: 'Direct Central Government Sovereign Credit with ZERO credit and reinvestment risk.',
   };
 }
+

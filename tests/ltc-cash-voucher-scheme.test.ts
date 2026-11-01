@@ -33,3 +33,4 @@ describe('calculateLtcCashVoucherExemption (Feature 130)', () => {
     expect(report.complianceValidation.digitalPaymentValid).toBe(false);
   });
 });
+

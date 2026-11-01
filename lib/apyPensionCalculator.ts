@@ -63,3 +63,4 @@ export function calculateApyPension(input: ApyInput): ApyReport {
     complianceNotice: notice,
   };
 }
+

@@ -63,3 +63,4 @@ export function calculateFrsbBond(input: FrsbBondInput): FrsbBondReport {
     safetyRating: "100% Sovereign backing by Government of India via RBI Ledger.",
   };
 }
+

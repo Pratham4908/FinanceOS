@@ -19,3 +19,4 @@ describe('calculateSovereignGreenBond (Feature 131)', () => {
     expect(report.sovereignEsgSafety).toContain('Direct Central Government Sovereign Credit');
   });
 });
+
