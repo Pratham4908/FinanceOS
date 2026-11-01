@@ -45,3 +45,4 @@ describe("Feature 11: CardThemeSelectorModal & Theme Palette System", () => {
     expect(rosegold.primaryColor).not.toBe(emerald.primaryColor);
   });
 });
+

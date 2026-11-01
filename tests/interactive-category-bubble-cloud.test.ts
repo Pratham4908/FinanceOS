@@ -62,3 +62,4 @@ describe("Feature 9: InteractiveCategoryBubbleCloud", () => {
     expect(mockBubble.transactions.length).toBe(1);
   });
 });
+

@@ -24,7 +24,7 @@ export interface InteractiveBankCardProps {
   balance: number;
   cardNumberMasked: string; // e.g. "•••• •••• •••• 2025"
   fullAccountNumber?: string; // e.g. "0129 4821 9021 2025"
-  cvv?: string;
+  securityCode?: string;
   expiry?: string;
   theme?: CardThemeId;
   hideBalances?: boolean;
@@ -38,7 +38,7 @@ export function InteractiveBankCard({
   balance,
   cardNumberMasked,
   fullAccountNumber = "4821 9012 3456 2025",
-  cvv = "842",
+  securityCode = "842",
   expiry = "12/28",
   theme = "emerald",
   hideBalances = false,
@@ -48,7 +48,7 @@ export function InteractiveBankCard({
   const [currentTheme, setCurrentTheme] = useState<CardThemeId>(theme);
   const [showThemeModal, setShowThemeModal] = useState(false);
   const [isFlipped, setIsFlipped] = useState(false);
-  const [showCvv, setShowCvv] = useState(false);
+  const [showSecurityCode, setShowCvv] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const cardIdentifier = fullAccountNumber || bankName;
@@ -102,7 +102,7 @@ export function InteractiveBankCard({
     } catch {}
   };
 
-  const toggleCvv = () => {
+  const toggleSecurityCode = () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setShowCvv((prev) => !prev);
   };
@@ -175,6 +175,8 @@ export function InteractiveBankCard({
               <Pressable
                 style={styles.palettePill}
                 hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Customize card skin"
                 onPress={() => {
                   void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                   setShowThemeModal(true);
@@ -194,6 +196,8 @@ export function InteractiveBankCard({
               <Pressable
                 style={styles.flipPill}
                 hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Flip card to back"
                 onPress={flipCard}
               >
                 <Ionicons
@@ -270,6 +274,8 @@ export function InteractiveBankCard({
               <Pressable
                 style={[styles.copyBtn, copied && styles.copyBtnDone]}
                 hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Copy account number"
                 onPress={handleCopyAcc}
               >
                 <Ionicons
@@ -287,12 +293,14 @@ export function InteractiveBankCard({
                 <Text style={styles.sigPanelText}>AUTHORIZED SIGNATURE</Text>
               </View>
               <Pressable
-                style={styles.cvvBox}
+                style={styles.securityCodeBox}
                 hitSlop={8}
-                onPress={toggleCvv}
+                accessibilityRole="button"
+                accessibilityLabel="Toggle security code visibility"
+                onPress={toggleSecurityCode}
               >
-                <Text style={styles.cvvLabel}>CVV</Text>
-                <Text style={styles.cvvValue}>{showCvv ? cvv : "•••"}</Text>
+                <Text style={styles.securityCodeLabel}>CVV</Text>
+                <Text style={styles.securityCodeValue}>{showSecurityCode ? securityCode : "•••"}</Text>
               </Pressable>
             </View>
 
@@ -306,6 +314,8 @@ export function InteractiveBankCard({
                 <Pressable
                   style={styles.transferMiniBtn}
                   hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Transfer funds from this card"
                   onPress={onTransferPress}
                 >
                   <Ionicons name="swap-horizontal" size={13} color="#FFFFFF" />
@@ -315,6 +325,8 @@ export function InteractiveBankCard({
               <Pressable
                 style={styles.flipBackHint}
                 hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Flip card to front"
                 onPress={flipCard}
               >
                 <Ionicons
@@ -541,19 +553,19 @@ const styles = StyleSheet.create({
     color: "#64748B",
     letterSpacing: 0.5,
   },
-  cvvBox: {
+  securityCodeBox: {
     backgroundColor: "#F1F5F9",
     borderRadius: 4,
     paddingHorizontal: 8,
     paddingVertical: 3,
     alignItems: "center",
   },
-  cvvLabel: {
+  securityCodeLabel: {
     fontSize: 7,
     fontWeight: "800",
     color: "#475569",
   },
-  cvvValue: {
+  securityCodeValue: {
     fontSize: 10.5,
     fontWeight: "900",
     color: "#0F172A",

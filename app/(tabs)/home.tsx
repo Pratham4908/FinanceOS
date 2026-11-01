@@ -624,7 +624,7 @@ export default function Home() {
             balance={accounts[0]?.balance ?? 7625.52}
             cardNumberMasked="•••• •••• •••• 2025"
             fullAccountNumber="0129 4821 9021 2025"
-            cvv="842"
+            securityCode="842"
             expiry="12/28"
             theme="emerald"
             hideBalances={hideBalances}
@@ -638,7 +638,7 @@ export default function Home() {
             balance={accounts[1]?.balance ?? 5340.00}
             cardNumberMasked="•••• •••• •••• 4264"
             fullAccountNumber="4264 8812 5590 1920"
-            cvv="391"
+            securityCode="391"
             expiry="09/29"
             theme="titanium"
             hideBalances={hideBalances}

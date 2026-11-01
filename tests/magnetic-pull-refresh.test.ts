@@ -16,3 +16,4 @@ describe("Feature 10: MagneticPullRefresh", () => {
     expect(refreshed).toBe(true);
   });
 });
+

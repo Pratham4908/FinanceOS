@@ -892,3 +892,4 @@ const s = StyleSheet.create({
     color: "#052E16",
   },
 });
+

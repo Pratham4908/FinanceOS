@@ -73,6 +73,8 @@ export function BatchActionToolbar({
             <Pressable
               style={styles.pillBtn}
               hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={isAllSelected ? "Deselect all transactions" : "Select all transactions"}
               onPress={() => handleAction(onToggleSelectAll)}
             >
               <Text style={styles.pillBtnText}>
@@ -84,6 +86,8 @@ export function BatchActionToolbar({
           <Pressable
             style={styles.closeBtn}
             hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel="Cancel selection mode"
             onPress={() => handleAction(onCancel)}
           >
             <Ionicons name="close" size={16} color="#94A3B8" />
@@ -96,6 +100,8 @@ export function BatchActionToolbar({
         {/* Categorize */}
         <Pressable
           style={styles.actionBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Bulk re-categorize selected transactions"
           onPress={() => handleAction(onBulkCategorize)}
         >
           <View style={[styles.actionIconBox, { backgroundColor: "rgba(52, 211, 153, 0.15)" }]}>
@@ -107,6 +113,8 @@ export function BatchActionToolbar({
         {/* Duplicate */}
         <Pressable
           style={styles.actionBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Bulk duplicate selected transactions"
           onPress={() => handleAction(onBulkDuplicate)}
         >
           <View style={[styles.actionIconBox, { backgroundColor: "rgba(56, 189, 248, 0.15)" }]}>
@@ -118,6 +126,8 @@ export function BatchActionToolbar({
         {/* Export */}
         <Pressable
           style={styles.actionBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Bulk export selected transactions to CSV"
           onPress={() => handleAction(onBulkExport)}
         >
           <View style={[styles.actionIconBox, { backgroundColor: "rgba(251, 191, 36, 0.15)" }]}>
@@ -129,6 +139,8 @@ export function BatchActionToolbar({
         {/* Delete */}
         <Pressable
           style={styles.actionBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Bulk delete selected transactions"
           onPress={() => handleAction(onBulkDelete, Haptics.ImpactFeedbackStyle.Medium)}
         >
           <View style={[styles.actionIconBox, { backgroundColor: "rgba(244, 63, 94, 0.15)" }]}>
@@ -228,3 +240,4 @@ const styles = StyleSheet.create({
     color: "#E2E8F0",
   },
 });
+

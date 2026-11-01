@@ -208,7 +208,7 @@ export function CardThemeSelectorModal({
                 Customize metallic luster for {bankName}
               </Text>
             </View>
-            <Pressable style={styles.closeBtn} onPress={onClose}>
+            <Pressable style={styles.closeBtn} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close Card Skin Studio">
               <Ionicons name="close" size={20} color="#94A3B8" />
             </Pressable>
           </View>
@@ -296,6 +296,9 @@ export function CardThemeSelectorModal({
               return (
                 <Pressable
                   key={themeId}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Select ${theme.name} skin: ${theme.subtitle}`}
+                  accessibilityState={{ selected: isSelected }}
                   style={[
                     styles.optionItem,
                     isSelected && styles.optionItemSelected,
@@ -350,7 +353,7 @@ export function CardThemeSelectorModal({
 
           {/* Action Button */}
           <View style={styles.footer}>
-            <Pressable style={styles.applyBtn} onPress={handleApply}>
+            <Pressable style={styles.applyBtn} onPress={handleApply} accessibilityRole="button" accessibilityLabel="Apply Card Skin">
               <Ionicons name="sparkles" size={17} color="#042F2E" />
               <Text style={styles.applyBtnText}>Apply Card Skin</Text>
             </Pressable>
@@ -581,3 +584,4 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
   },
 });
+
