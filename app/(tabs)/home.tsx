@@ -170,6 +170,16 @@ import { NscReinvestmentCard } from "@/components/NscReinvestmentCard";
 import { HealthOpdCoverCard } from "@/components/HealthOpdCoverCard";
 import { CorporateNpsCard } from "@/components/CorporateNpsCard";
 import { MfTaxationBudget2024Card } from "@/components/MfTaxationBudget2024Card";
+import { SgbExDateTradingCard } from "@/components/SgbExDateTradingCard";
+import { MedicalExpenditure80dCard } from "@/components/MedicalExpenditure80dCard";
+import { Section194oEcomCard } from "@/components/Section194oEcomCard";
+import { PomisJointLimitCard } from "@/components/PomisJointLimitCard";
+import { VrsTaxExemptionCard } from "@/components/VrsTaxExemptionCard";
+import { ForeignTravelTcsCard } from "@/components/ForeignTravelTcsCard";
+import { PpfLoanArbitrageCard } from "@/components/PpfLoanArbitrageCard";
+import { MwpActInsuranceCard } from "@/components/MwpActInsuranceCard";
+import { Section54fCap10CrCard } from "@/components/Section54fCap10CrCard";
+import { ArbitrageVsLiquidCard } from "@/components/ArbitrageVsLiquidCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -1532,6 +1542,56 @@ export default function Home() {
         {/* MUTUAL FUND TAX ENGINE POST-BUDGET 2024 (Feature 165)       */}
         {/* ============================================================ */}
         <MfTaxationBudget2024Card />
+
+        {/* ============================================================ */}
+        {/* SGB ACCRUED COUPON & EX-DATE TRADING (Feature 166)          */}
+        {/* ============================================================ */}
+        <SgbExDateTradingCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 80D SENIOR MEDICAL BILL SHIELD (Feature 167)         */}
+        {/* ============================================================ */}
+        <MedicalExpenditure80dCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 194-O E-COMMERCE 0.1% TDS RADAR (Feature 168)       */}
+        {/* ============================================================ */}
+        <Section194oEcomCard />
+
+        {/* ============================================================ */}
+        {/* POMIS JOINT ₹15 LAKH CEILING VAULT (Feature 169)            */}
+        {/* ============================================================ */}
+        <PomisJointLimitCard />
+
+        {/* ============================================================ */}
+        {/* VRS SECTION 10(10C) RETIREMENT EXEMPTION (Feature 170)      */}
+        {/* ============================================================ */}
+        <VrsTaxExemptionCard />
+
+        {/* ============================================================ */}
+        {/* FOREIGN TRAVEL TCS SECTION 206C(1G) RADAR (Feature 171)     */}
+        {/* ============================================================ */}
+        <ForeignTravelTcsCard />
+
+        {/* ============================================================ */}
+        {/* PPF LOAN AGAINST DEPOSIT ARBITRAGE (Feature 172)            */}
+        {/* ============================================================ */}
+        <PpfLoanArbitrageCard />
+
+        {/* ============================================================ */}
+        {/* MWP ACT 1874 CREDITOR IMMUNITY SHIELD (Feature 173)         */}
+        {/* ============================================================ */}
+        <MwpActInsuranceCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 54F CAPITAL GAINS ₹10 CR CAP (Feature 174)          */}
+        {/* ============================================================ */}
+        <Section54fCap10CrCard />
+
+        {/* ============================================================ */}
+        {/* ARBITRAGE VS LIQUID FUND TAX SHIELD (Feature 175)           */}
+        {/* ============================================================ */}
+        <ArbitrageVsLiquidCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
