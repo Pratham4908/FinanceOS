@@ -130,6 +130,16 @@ import { CreditCardChargebackCard } from "@/components/CreditCardChargebackCard"
 import { SovereignStripsCard } from "@/components/SovereignStripsCard";
 import { SpecialAllowancesPill } from "@/components/SpecialAllowancesPill";
 import { BharatBondEtfCard } from "@/components/BharatBondEtfCard";
+import { PmvvyPensionCard } from "@/components/PmvvyPensionCard";
+import { Section80eePill } from "@/components/Section80eePill";
+import { UnlistedSharesTaxCard } from "@/components/UnlistedSharesTaxCard";
+import { PomisVsScssCard } from "@/components/PomisVsScssCard";
+import { LtcCashVoucherCard } from "@/components/LtcCashVoucherCard";
+import { SovereignGreenBondsCard } from "@/components/SovereignGreenBondsCard";
+import { StampDutySection80cCard } from "@/components/StampDutySection80cCard";
+import { Section194rPerksCard } from "@/components/Section194rPerksCard";
+import { IndexFundAlphaDrainCard } from "@/components/IndexFundAlphaDrainCard";
+import { CardBalanceTransferCard } from "@/components/CardBalanceTransferCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -754,6 +764,9 @@ export default function Home() {
             {/* Section 10(14) Children Education & Hostel Allowance Exemption (Feature 124) */}
             <SpecialAllowancesPill compact />
 
+            {/* Section 80EE First-Time Home Loan ₹50k Interest Shield (Feature 127) */}
+            <Section80eePill compact />
+
             {/* Stealth Privacy Calculator Disguise Button (Feature 8) */}
             <Pressable
               style={s.stealthToggleBtn}
@@ -1296,6 +1309,51 @@ export default function Home() {
         {/* BHARAT BOND TARGET MATURITY ETF ENGINE (Feature 125)         */}
         {/* ============================================================ */}
         <BharatBondEtfCard />
+
+        {/* ============================================================ */}
+        {/* PM VAYA VANDANA YOJANA (PMVVY) PENSION (Feature 126)         */}
+        {/* ============================================================ */}
+        <PmvvyPensionCard />
+
+        {/* ============================================================ */}
+        {/* PRE-IPO & UNLISTED EQUITY TAX ENGINE (Feature 128)           */}
+        {/* ============================================================ */}
+        <UnlistedSharesTaxCard />
+
+        {/* ============================================================ */}
+        {/* POMIS VS SCSS COMPARATOR (Feature 129)                       */}
+        {/* ============================================================ */}
+        <PomisVsScssCard />
+
+        {/* ============================================================ */}
+        {/* LTC CASH VOUCHER 3X SPEND SHIELD (Feature 130)               */}
+        {/* ============================================================ */}
+        <LtcCashVoucherCard />
+
+        {/* ============================================================ */}
+        {/* SOVEREIGN GREEN BONDS & GREENIUM ENGINE (Feature 131)        */}
+        {/* ============================================================ */}
+        <SovereignGreenBondsCard />
+
+        {/* ============================================================ */}
+        {/* STAMP DUTY & REGISTRATION 80C CLAIM (Feature 132)            */}
+        {/* ============================================================ */}
+        <StampDutySection80cCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 194R BUSINESS PERKS TDS SENTINEL (Feature 133)       */}
+        {/* ============================================================ */}
+        <Section194rPerksCard />
+
+        {/* ============================================================ */}
+        {/* ACTIVE FUND FEE DRAIN RADAR (Feature 134)                   */}
+        {/* ============================================================ */}
+        <IndexFundAlphaDrainCard />
+
+        {/* ============================================================ */}
+        {/* CREDIT CARD BALANCE TRANSFER APR SENTINEL (Feature 135)      */}
+        {/* ============================================================ */}
+        <CardBalanceTransferCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
