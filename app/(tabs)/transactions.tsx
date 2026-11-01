@@ -23,6 +23,7 @@ import * as Haptics from "expo-haptics";
 import { BatchActionToolbar } from "@/components/BatchActionToolbar";
 import { SwipeableTransactionItem } from "@/components/SwipeableTransactionItem";
 import { SplitExpenseModal } from "@/components/SplitExpenseModal";
+import { ReceiptAttachmentModal } from "@/components/ReceiptAttachmentModal";
 import { TimelineHeatmapView, TimelineResolution } from "@/components/TimelineHeatmapView";
 import { Transaction } from "@/lib/types";
 import {
@@ -100,6 +101,7 @@ export default function Transactions() {
   const [showSmsModal, setShowSmsModal] = useState(false);
   const [smsText, setSmsText] = useState("");
   const [splitTx, setSplitTx] = useState<Transaction | null>(null);
+  const [receiptTx, setReceiptTx] = useState<Transaction | null>(null);
   const [actionToast, setActionToast] = useState<{ message: string; type: "success" | "info" } | null>(null);
   const [timelineResolution, setTimelineResolution] = useState<TimelineResolution>("daily");
   const [selectedHeatmapDate, setSelectedHeatmapDate] = useState<string | null>(null);
@@ -827,6 +829,34 @@ export default function Transactions() {
                   </View>
                 </View>
 
+                {/* Receipt & Notes Attachment Button (Feature 15) */}
+                <Pressable
+                  style={s.receiptAttachmentBtn}
+                  onPress={() => {
+                    const current = selectedTx;
+                    setSelectedTx(null);
+                    setReceiptTx(current);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Attach Receipt or Notes"
+                >
+                  <Ionicons
+                    name={selectedTx.receiptUri ? "receipt" : "receipt-outline"}
+                    size={17}
+                    color="#10B981"
+                  />
+                  <Text style={s.receiptAttachmentBtnText}>
+                    {selectedTx.receiptUri
+                      ? "View Attached Receipt / Invoice"
+                      : "Attach Receipt & Notes"}
+                  </Text>
+                  {selectedTx.tags && selectedTx.tags.length > 0 && (
+                    <View style={s.receiptTagBadge}>
+                      <Text style={s.receiptTagBadgeText}>{selectedTx.tags.length} tags</Text>
+                    </View>
+                  )}
+                </Pressable>
+
                 <Pressable style={s.deleteBtn} onPress={handleDeleteSelected}>
                   <Ionicons name="trash-outline" size={17} color={colors.rose} />
                   <Text style={s.deleteBtnText}>Delete Transaction</Text>
@@ -852,6 +882,13 @@ export default function Transactions() {
         transaction={splitTx}
         onClose={() => setSplitTx(null)}
         onUpdateShare={handleApplySplitShare}
+      />
+
+      {/* RECEIPT ATTACHMENT MODAL (Feature 15) */}
+      <ReceiptAttachmentModal
+        visible={!!receiptTx}
+        transaction={receiptTx}
+        onClose={() => setReceiptTx(null)}
       />
 
       {/* FEATURE 12: BATCH ACTION TOOLBAR */}
@@ -1399,6 +1436,36 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontSize: 13,
     fontWeight: "800",
     color: colors.text,
+  },
+  receiptAttachmentBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    borderRadius: 14,
+    backgroundColor: "rgba(16, 185, 129, 0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(16, 185, 129, 0.3)",
+    marginBottom: 10,
+  },
+  receiptAttachmentBtnText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#10B981",
+  },
+  receiptTagBadge: {
+    backgroundColor: "rgba(16, 185, 129, 0.25)",
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    marginLeft: 4,
+  },
+  receiptTagBadgeText: {
+    fontSize: 10,
+    fontWeight: "800",
+    color: "#10B981",
   },
   deleteBtn: {
     flexDirection: "row",

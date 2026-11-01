@@ -21,6 +21,10 @@ import { signOut } from "@/lib/auth";
 import { useFinanceStore } from "@/lib/store";
 import { BrandLogo } from "@/components/BrandLogo";
 import { AppUpdateModal } from "@/components/AppUpdateModal";
+import { AppIconSelectorModal } from "@/components/AppIconSelectorModal";
+import { AmbientTimeThemeModal } from "@/components/AmbientTimeThemeModal";
+import { useAppIcon } from "@/constants/appIcons";
+import { useAmbientMood } from "@/constants/ambientTheme";
 import {
   checkForAppUpdate,
   CURRENT_APP_VERSION,
@@ -47,6 +51,10 @@ export default function Settings() {
   const [updateChecking, setUpdateChecking] = useState(false);
   const [updateManifest, setUpdateManifest] = useState<AppUpdateManifest | null>(null);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
+  const [showIconModal, setShowIconModal] = useState(false);
+  const [showAmbientModal, setShowAmbientModal] = useState(false);
+  const { activeIconConfig } = useAppIcon();
+  const { activeConfig: activeAmbientConfig, moodSetting } = useAmbientMood();
 
   const handleCheckUpdates = async () => {
     setUpdateChecking(true);
@@ -328,6 +336,46 @@ export default function Settings() {
         })}
       </View>
 
+      {/* Ambient Lighting Studio Tile (Feature 13) */}
+      <View style={{ gap: 8, marginBottom: 14 }}>
+        <Pressable
+          style={s.themeButton}
+          onPress={() => setShowAmbientModal(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Open Ambient Lighting Studio"
+        >
+          <View style={[s.themeIconCircle, { backgroundColor: activeAmbientConfig.glowColor }]}>
+            <Ionicons name={activeAmbientConfig.icon} size={18} color={activeAmbientConfig.primaryAccent} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.themeButtonTextActive}>Ambient Lighting Studio</Text>
+            <Text style={{ fontSize: 11, color: colors.secondary, marginTop: 1 }}>
+              {moodSetting === "auto" ? `Auto: ${activeAmbientConfig.name}` : activeAmbientConfig.name}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.secondary} />
+        </Pressable>
+
+        {/* Bespoke App Icon Switcher Tile (Feature 14) */}
+        <Pressable
+          style={s.themeButton}
+          onPress={() => setShowIconModal(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Open Custom App Icon Switcher"
+        >
+          <View style={[s.themeIconCircle, { backgroundColor: activeIconConfig.primaryColor, borderColor: activeIconConfig.borderColor, borderWidth: 1 }]}>
+            <Text style={{ color: activeIconConfig.letterColor, fontWeight: "900", fontSize: 15 }}>F</Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.themeButtonTextActive}>Bespoke App Icon</Text>
+            <Text style={{ fontSize: 11, color: colors.secondary, marginTop: 1 }}>
+              {activeIconConfig.name} • {activeIconConfig.tag}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.secondary} />
+        </Pressable>
+      </View>
+
       {/* Automated Banking & Live Sync Section */}
       <Text style={[s.sectionHeader, { marginTop: 20 }]}>AUTOMATED BANKING & DATA SYNC</Text>
       <View style={s.syncCard}>
@@ -597,6 +645,8 @@ export default function Settings() {
           </View>
         </View>
       </Modal>
+      <AmbientTimeThemeModal visible={showAmbientModal} onClose={() => setShowAmbientModal(false)} />
+      <AppIconSelectorModal visible={showIconModal} onClose={() => setShowIconModal(false)} />
     </ScrollView>
   );
 }

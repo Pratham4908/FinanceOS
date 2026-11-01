@@ -21,6 +21,8 @@ export type Transaction = {
   category: string;
   merchant?: string;
   note?: string;
+  receiptUri?: string;
+  tags?: string[];
   paymentMethod?: string;
   date: string;
   source: "manual" | "sync" | "demo" | "recurring";

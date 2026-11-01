@@ -110,3 +110,4 @@ export function useAmbientMood() {
     allMoods: AMBIENT_MOODS,
   };
 }
+

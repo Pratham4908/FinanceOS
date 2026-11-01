@@ -246,6 +246,18 @@ export function SwipeableTransactionItem({
               <Text style={s.categoryTag}>{transaction.category}</Text>
               <Text style={s.dotSeparator}>•</Text>
               <Text style={s.methodTag}>{transaction.paymentMethod || "UPI"}</Text>
+              {transaction.receiptUri && (
+                <>
+                  <Text style={s.dotSeparator}>•</Text>
+                  <Ionicons name="receipt" size={12} color="#10B981" />
+                </>
+              )}
+              {transaction.tags && transaction.tags.length > 0 && (
+                <>
+                  <Text style={s.dotSeparator}>•</Text>
+                  <Text style={[s.methodTag, { color: "#38BDF8" }]}>{transaction.tags[0]}</Text>
+                </>
+              )}
             </View>
           </View>
 
