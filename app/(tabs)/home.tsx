@@ -57,6 +57,7 @@ import { BullionVaultCard } from "@/components/BullionVaultCard";
 import { CreditCardGraceOptimizerCard } from "@/components/CreditCardGraceOptimizerCard";
 import { MerchantCashbackScannerCard } from "@/components/MerchantCashbackScannerCard";
 import { PeerCohortBenchmarkCard } from "@/components/PeerCohortBenchmarkCard";
+import { VampireDrainDetectorCard } from "@/components/VampireDrainDetectorCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -838,6 +839,11 @@ export default function Home() {
           investmentValue={metrics.investmentValue}
           totalDebt={metrics.liabilitiesTotal}
         />
+
+        {/* ============================================================ */}
+        {/* RECURRING EXPENSE AUDIT & VAMPIRE DRAIN SENTINEL (Feature 42) */}
+        {/* ============================================================ */}
+        <VampireDrainDetectorCard recurring={recurring} transactions={transactions} />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
