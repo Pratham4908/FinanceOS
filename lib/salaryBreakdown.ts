@@ -129,3 +129,4 @@ export function calculateHikeBenefit(currentCtc: number, hikeAmount: number) {
     inHandRealizationPct,
   };
 }
+

@@ -54,10 +54,16 @@ import { RoundUpVaultCard } from "@/components/RoundUpVaultCard";
 import { EmergencyRunwayCard } from "@/components/EmergencyRunwayCard";
 import { SubscriptionRenewalCard } from "@/components/SubscriptionRenewalCard";
 import { BullionVaultCard } from "@/components/BullionVaultCard";
+import { SgbTrackerCard } from "@/components/SgbTrackerCard";
 import { CreditCardGraceOptimizerCard } from "@/components/CreditCardGraceOptimizerCard";
 import { MerchantCashbackScannerCard } from "@/components/MerchantCashbackScannerCard";
 import { PeerCohortBenchmarkCard } from "@/components/PeerCohortBenchmarkCard";
 import { VampireDrainDetectorCard } from "@/components/VampireDrainDetectorCard";
+import { UpiFraudRadarCard } from "@/components/UpiFraudRadarCard";
+import { BudgetAllocationCard } from "@/components/BudgetAllocationCard";
+import { EpfProjectorCard } from "@/components/EpfProjectorCard";
+import { FdLadderingCard } from "@/components/FdLadderingCard";
+import { InsuranceHlvCard } from "@/components/InsuranceHlvCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -68,6 +74,8 @@ import { FirePill } from "@/components/FirePill";
 import { TaxHarvestPill } from "@/components/TaxHarvestPill";
 import { InflationPill } from "@/components/InflationPill";
 import { SalaryPill } from "@/components/SalaryPill";
+import { LoanPrepaymentPill } from "@/components/LoanPrepaymentPill";
+import { NpsPill } from "@/components/NpsPill";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
 
@@ -634,6 +642,12 @@ export default function Home() {
             {/* Salary Slips & Form 16 / TDS Deduction Intelligence (Feature 44) */}
             <SalaryPill compact annualSalary={metrics.income * 12} />
 
+            {/* Loan Amortization Schedule & Prepayment Accelerator (Feature 48) */}
+            <LoanPrepaymentPill compact totalDebt={metrics.liabilitiesTotal} />
+
+            {/* National Pension System (NPS) Tier-1 Simulator (Feature 51) */}
+            <NpsPill compact />
+
             {/* Stealth Privacy Calculator Disguise Button (Feature 8) */}
             <Pressable
               style={s.stealthToggleBtn}
@@ -828,6 +842,11 @@ export default function Home() {
         <BullionVaultCard />
 
         {/* ============================================================ */}
+        {/* SOVEREIGN GOLD BOND (SGB) TRANCHE TRACKER (Feature 46)        */}
+        {/* ============================================================ */}
+        <SgbTrackerCard />
+
+        {/* ============================================================ */}
         {/* CREDIT CARD GRACE PERIOD & BILLING CYCLE OPTIMIZER (Feature 37) */}
         {/* ============================================================ */}
         <CreditCardGraceOptimizerCard />
@@ -852,6 +871,35 @@ export default function Home() {
         {/* RECURRING EXPENSE AUDIT & VAMPIRE DRAIN SENTINEL (Feature 42) */}
         {/* ============================================================ */}
         <VampireDrainDetectorCard recurring={recurring} transactions={transactions} />
+
+        {/* ============================================================ */}
+        {/* UPI FRAUD RADAR & QR SENTINEL (Feature 45)                   */}
+        {/* ============================================================ */}
+        <UpiFraudRadarCard />
+
+        {/* ============================================================ */}
+        {/* 50/30/20 & ZERO-BASED BUDGET ALLOCATOR (Feature 47)          */}
+        {/* ============================================================ */}
+        <BudgetAllocationCard income={metrics.income} transactions={transactions} />
+
+        {/* ============================================================ */}
+        {/* EPF PASSBOOK & RETIREMENT COMPASS (Feature 49)               */}
+        {/* ============================================================ */}
+        <EpfProjectorCard initialBasicSalary={Math.round((metrics.income || 50000) * 0.4)} />
+
+        {/* ============================================================ */}
+        {/* FIXED DEPOSIT (FD) LADDERING ENGINE (Feature 50)             */}
+        {/* ============================================================ */}
+        <FdLadderingCard initialAmount={metrics.fdValue || 500000} />
+
+        {/* ============================================================ */}
+        {/* INSURANCE HUMAN LIFE VALUE (HLV) SENTINEL (Feature 52)       */}
+        {/* ============================================================ */}
+        <InsuranceHlvCard
+          income={metrics.income * 12}
+          totalDebt={metrics.liabilitiesTotal}
+          liquidAssets={metrics.cash + metrics.investmentValue}
+        />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
