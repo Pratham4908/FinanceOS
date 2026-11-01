@@ -270,6 +270,16 @@ import { PotdTimeDepositCard } from "@/components/PotdTimeDepositCard";
 import { Section206abPenalTdsCard } from "@/components/Section206abPenalTdsCard";
 import { MsscMahilaSammanCard } from "@/components/MsscMahilaSammanCard";
 import { Section194laCompulsoryAcquisitionCard } from "@/components/Section194laCompulsoryAcquisitionCard";
+import { Section54fExemptionCard } from "@/components/Section54fExemptionCard";
+import { Fmv2001StampDutyCapCard } from "@/components/Fmv2001StampDutyCapCard";
+import { ScssVsNscComparisonCard } from "@/components/ScssVsNscComparisonCard";
+import { Section80dMultiGenStackCard } from "@/components/Section80dMultiGenStackCard";
+import { Section194aBankFdThresholdCard } from "@/components/Section194aBankFdThresholdCard";
+import { SgbCapitalLossSetoffCard } from "@/components/SgbCapitalLossSetoffCard";
+import { SsyNriBanClosureCard } from "@/components/SsyNriBanClosureCard";
+import { Section80ggaResearchDonationCard } from "@/components/Section80ggaResearchDonationCard";
+import { Section194eSportsmanTdsCard } from "@/components/Section194eSportsmanTdsCard";
+import { PpfAccountTransferCard } from "@/components/PpfAccountTransferCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -2132,6 +2142,56 @@ export default function Home() {
         {/* LAND ACQUISITION TDS SENTINEL (Feature 265)                  */}
         {/* ============================================================ */}
         <Section194laCompulsoryAcquisitionCard />
+
+        {/* ============================================================ */}
+        {/* SEC 54F CAPITAL GAIN EXEMPTION (Feature 266)                 */}
+        {/* ============================================================ */}
+        <Section54fExemptionCard />
+
+        {/* ============================================================ */}
+        {/* FMV 2001 BASE RESET & SDV CAP (Feature 267)                  */}
+        {/* ============================================================ */}
+        <Fmv2001StampDutyCapCard />
+
+        {/* ============================================================ */}
+        {/* SCSS VS NSC SOVEREIGN COMPARISON (Feature 268)               */}
+        {/* ============================================================ */}
+        <ScssVsNscComparisonCard />
+
+        {/* ============================================================ */}
+        {/* SEC 80D MULTI-GEN HEALTH STACK (Feature 269)                 */}
+        {/* ============================================================ */}
+        <Section80dMultiGenStackCard />
+
+        {/* ============================================================ */}
+        {/* SEC 194A BANK FD TDS SENTINEL (Feature 270)                  */}
+        {/* ============================================================ */}
+        <Section194aBankFdThresholdCard />
+
+        {/* ============================================================ */}
+        {/* SGB SECONDARY CAPITAL LOSS SET-OFF (Feature 271)             */}
+        {/* ============================================================ */}
+        <SgbCapitalLossSetoffCard />
+
+        {/* ============================================================ */}
+        {/* SSY NRI STATUS CHANGE & DEEMED CLOSURE (Feature 272)         */}
+        {/* ============================================================ */}
+        <SsyNriBanClosureCard />
+
+        {/* ============================================================ */}
+        {/* SEC 80GGA SCIENTIFIC RESEARCH 100% (Feature 273)             */}
+        {/* ============================================================ */}
+        <Section80ggaResearchDonationCard />
+
+        {/* ============================================================ */}
+        {/* SEC 194E FOREIGN SPORTSMAN 20% TDS (Feature 274)             */}
+        {/* ============================================================ */}
+        <Section194eSportsmanTdsCard />
+
+        {/* ============================================================ */}
+        {/* PPF POST OFFICE / BANK TRANSFER (Feature 275)                */}
+        {/* ============================================================ */}
+        <PpfAccountTransferCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
