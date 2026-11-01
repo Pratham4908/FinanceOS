@@ -46,3 +46,4 @@ describe("Feature 31: Emergency Fund Runway Depth Meter & Stress-Test Matrix", (
     expect(medScenario?.status).toBe("Vulnerable");
   });
 });
+

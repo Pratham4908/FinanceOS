@@ -47,3 +47,4 @@ describe("Feature 28: Micro-Investing Round-Up Vault", () => {
     expect(result.recentRoundUps.length).toBe(2);
   });
 });
+

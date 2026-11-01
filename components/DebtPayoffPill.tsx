@@ -77,3 +77,4 @@ const styles = StyleSheet.create({
     color: "#F43F5E",
   },
 });
+

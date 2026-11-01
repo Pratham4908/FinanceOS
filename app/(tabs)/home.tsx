@@ -59,6 +59,7 @@ import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloat
 import { TravelModePill } from "@/components/TravelModePill";
 import { DebtPayoffPill } from "@/components/DebtPayoffPill";
 import { StealthPeepShutter } from "@/components/StealthPeepShutter";
+import { IncomeTaxPill } from "@/components/IncomeTaxPill";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
 
@@ -609,6 +610,9 @@ export default function Home() {
 
             {/* Privacy Stealth Peep-Hider (Feature 35) */}
             <StealthPeepShutter />
+
+            {/* Income Tax Old vs New Regime Comparator (Feature 36) */}
+            <IncomeTaxPill compact annualIncome={metrics.income * 12} />
 
             {/* Stealth Privacy Calculator Disguise Button (Feature 8) */}
             <Pressable

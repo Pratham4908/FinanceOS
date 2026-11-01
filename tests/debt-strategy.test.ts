@@ -30,3 +30,4 @@ describe("Feature 34: Interactive Debt Snowball vs. Avalanche Payoff Visualizer"
     expect(result.debtFreeDate).toBe("Debt-Free!");
   });
 });
+

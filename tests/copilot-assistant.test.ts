@@ -46,3 +46,4 @@ describe("Feature 29: AI Financial Copilot Chat & Voice Assistant Drawer", () =>
     expect(sipReply.suggestedAction?.actionKey).toBe("automate_sip");
   });
 });
+

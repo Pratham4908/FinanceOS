@@ -53,3 +53,4 @@ describe("Feature 26: Cash Flow Velocity Predictor & Month-End Balance Forecaste
     expect(forecast.safeToSpendDaily).toBe(3000);
   });
 });
+

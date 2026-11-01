@@ -65,3 +65,4 @@ export function calculateFxMarkup(
     effectiveRate: Math.round(effectiveRate * 100) / 100,
   };
 }
+

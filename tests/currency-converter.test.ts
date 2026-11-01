@@ -41,3 +41,4 @@ describe("Feature 30: Multi-Currency FX Converter & Travel Wallet Mode", () => {
     expect(fallback.code).toBe("INR");
   });
 });
+

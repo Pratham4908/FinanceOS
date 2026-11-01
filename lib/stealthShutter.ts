@@ -21,3 +21,4 @@ export function maskCurrency(
 export function shouldTriggerPeepBlind(tiltDegrees: number, threshold: number = 45): boolean {
   return Math.abs(tiltDegrees) > threshold;
 }
+

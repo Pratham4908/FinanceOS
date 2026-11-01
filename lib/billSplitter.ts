@@ -96,3 +96,4 @@ export function generateShareableSettlementText(
 
   return lines.join("\n");
 }
+

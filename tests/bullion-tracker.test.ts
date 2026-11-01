@@ -32,3 +32,4 @@ describe("Feature 33: Digital Gold & Silver Bullion Vault Tracker", () => {
     expect(portfolio.goldTargetProgressPercent).toBe(66);
   });
 });
+

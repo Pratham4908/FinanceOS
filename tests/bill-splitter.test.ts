@@ -60,3 +60,4 @@ describe("Feature 27: Smart Bill Splitter & Equalizer with UPI Deep-Links", () =
     expect(text).toContain("upi://pay?");
   });
 });
+

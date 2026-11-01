@@ -109,3 +109,4 @@ export function computeEmergencyRunwayReport(params: {
     scenarios,
   };
 }
+

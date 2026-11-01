@@ -24,3 +24,4 @@ describe("Feature 35: Privacy Stealth Peep-Hider & Screen Blind", () => {
     expect(shouldTriggerPeepBlind(15, 45)).toBe(false);
   });
 });
+
