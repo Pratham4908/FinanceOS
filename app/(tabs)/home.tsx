@@ -160,6 +160,16 @@ import { SeniorCitizen194pPill } from "@/components/SeniorCitizen194pPill";
 import { CashPenalty269stCard } from "@/components/CashPenalty269stCard";
 import { RbiAuctionBiddingCard } from "@/components/RbiAuctionBiddingCard";
 import { InsuranceSection10_10dCard } from "@/components/InsuranceSection10_10dCard";
+import { SgbBudget2024Card } from "@/components/SgbBudget2024Card";
+import { SsyMilestoneCard } from "@/components/SsyMilestoneCard";
+import { Section194iRentCard } from "@/components/Section194iRentCard";
+import { EdliInsuranceCard } from "@/components/EdliInsuranceCard";
+import { ReverseMortgageCard } from "@/components/ReverseMortgageCard";
+import { Section194mCard } from "@/components/Section194mCard";
+import { NscReinvestmentCard } from "@/components/NscReinvestmentCard";
+import { HealthOpdCoverCard } from "@/components/HealthOpdCoverCard";
+import { CorporateNpsCard } from "@/components/CorporateNpsCard";
+import { MfTaxationBudget2024Card } from "@/components/MfTaxationBudget2024Card";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -1472,6 +1482,56 @@ export default function Home() {
         {/* LIFE INSURANCE SECTION 10(10D) TAX SENTINEL (Feature 155)    */}
         {/* ============================================================ */}
         <InsuranceSection10_10dCard />
+
+        {/* ============================================================ */}
+        {/* SGB BUDGET 2024 TAX RULES MATRIX (Feature 156)              */}
+        {/* ============================================================ */}
+        <SgbBudget2024Card />
+
+        {/* ============================================================ */}
+        {/* SUKANYA SAMRIDDHI 21Y MILESTONE & WITHDRAWAL (Feature 157)  */}
+        {/* ============================================================ */}
+        <SsyMilestoneCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 194-IB / 194-I RENT TDS RADAR (Feature 158)         */}
+        {/* ============================================================ */}
+        <Section194iRentCard />
+
+        {/* ============================================================ */}
+        {/* EPFO EDLI SOVEREIGN LIFE COVER (Feature 159)                */}
+        {/* ============================================================ */}
+        <EdliInsuranceCard />
+
+        {/* ============================================================ */}
+        {/* REVERSE MORTGAGE SECTION 10(43) ANNUITY (Feature 160)       */}
+        {/* ============================================================ */}
+        <ReverseMortgageCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 194M HIGH-VALUE PAYMENT TDS (Feature 161)           */}
+        {/* ============================================================ */}
+        <Section194mCard />
+
+        {/* ============================================================ */}
+        {/* 5Y NSC VIII ISSUE DEEMED REINVESTMENT (Feature 162)         */}
+        {/* ============================================================ */}
+        <NscReinvestmentCard />
+
+        {/* ============================================================ */}
+        {/* HEALTH OPD & DENTAL CASHLESS RADAR (Feature 163)            */}
+        {/* ============================================================ */}
+        <HealthOpdCoverCard />
+
+        {/* ============================================================ */}
+        {/* CORPORATE NPS SECTION 80CCD(2) ARBITRAGE (Feature 164)      */}
+        {/* ============================================================ */}
+        <CorporateNpsCard />
+
+        {/* ============================================================ */}
+        {/* MUTUAL FUND TAX ENGINE POST-BUDGET 2024 (Feature 165)       */}
+        {/* ============================================================ */}
+        <MfTaxationBudget2024Card />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
