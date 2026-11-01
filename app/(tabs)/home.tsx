@@ -74,6 +74,7 @@ import { TaxHarvestPill } from "@/components/TaxHarvestPill";
 import { InflationPill } from "@/components/InflationPill";
 import { SalaryPill } from "@/components/SalaryPill";
 import { LoanPrepaymentPill } from "@/components/LoanPrepaymentPill";
+import { NpsPill } from "@/components/NpsPill";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
 
@@ -642,6 +643,9 @@ export default function Home() {
 
             {/* Loan Amortization Schedule & Prepayment Accelerator (Feature 48) */}
             <LoanPrepaymentPill compact totalDebt={metrics.liabilitiesTotal} />
+
+            {/* National Pension System (NPS) Tier-1 Simulator (Feature 51) */}
+            <NpsPill compact />
 
             {/* Stealth Privacy Calculator Disguise Button (Feature 8) */}
             <Pressable
