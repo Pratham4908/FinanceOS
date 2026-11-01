@@ -250,6 +250,16 @@ import { SsyDefaultRevivalCard } from "@/components/SsyDefaultRevivalCard";
 import { Section80ccd1bNpsStackCard } from "@/components/Section80ccd1bNpsStackCard";
 import { PpfMaturityExtensionCard } from "@/components/PpfMaturityExtensionCard";
 import { Section194iaRuralLandCard } from "@/components/Section194iaRuralLandCard";
+import { SsyMultiGirlChildCard } from "@/components/SsyMultiGirlChildCard";
+import { SgbItrScheduleDisclosureCard } from "@/components/SgbItrScheduleDisclosureCard";
+import { ScssSection194aTdsFloorCard } from "@/components/ScssSection194aTdsFloorCard";
+import { Section80dSeniorMedicalExpenseCard } from "@/components/Section80dSeniorMedicalExpenseCard";
+import { Section194iaForm26qbLateFeeCard } from "@/components/Section194iaForm26qbLateFeeCard";
+import { SgbGiftToNonRelativeCard } from "@/components/SgbGiftToNonRelativeCard";
+import { PomisUnclaimedInterestCard } from "@/components/PomisUnclaimedInterestCard";
+import { CorporateNpsSection80ccd2Card } from "@/components/CorporateNpsSection80ccd2Card";
+import { Section194oEcommerceCard } from "@/components/Section194oEcommerceCard";
+import { PpfLoanFacilityCard } from "@/components/PpfLoanFacilityCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -2012,6 +2022,56 @@ export default function Home() {
         {/* SEC 194-IA RURAL AGRI LAND EXEMPTION (Feature 245)           */}
         {/* ============================================================ */}
         <Section194iaRuralLandCard />
+
+        {/* ============================================================ */}
+        {/* SSY MULTI-GIRL CHILD 80C STACK (Feature 246)                 */}
+        {/* ============================================================ */}
+        <SsyMultiGirlChildCard />
+
+        {/* ============================================================ */}
+        {/* SGB ITR SCHEDULE DISCLOSURE SENTINEL (Feature 247)           */}
+        {/* ============================================================ */}
+        <SgbItrScheduleDisclosureCard />
+
+        {/* ============================================================ */}
+        {/* SCSS SEC 194A ₹50,000 TDS FLOOR (Feature 248)                */}
+        {/* ============================================================ */}
+        <ScssSection194aTdsFloorCard />
+
+        {/* ============================================================ */}
+        {/* SEC 80D SENIOR CITIZEN MEDICAL EXPENSE (Feature 249)         */}
+        {/* ============================================================ */}
+        <Section80dSeniorMedicalExpenseCard />
+
+        {/* ============================================================ */}
+        {/* SEC 194-IA 30-DAY FORM 26QB LATE FEE (Feature 250)           */}
+        {/* ============================================================ */}
+        <Section194iaForm26qbLateFeeCard />
+
+        {/* ============================================================ */}
+        {/* SGB GIFT TO NON-RELATIVE TAX TRIGGER (Feature 251)           */}
+        {/* ============================================================ */}
+        <SgbGiftToNonRelativeCard />
+
+        {/* ============================================================ */}
+        {/* POMIS UNCLAIMED INTEREST RULE 5(2) (Feature 252)             */}
+        {/* ============================================================ */}
+        <PomisUnclaimedInterestCard />
+
+        {/* ============================================================ */}
+        {/* CORPORATE NPS 14% SEC 80CCD(2) SHIELD (Feature 253)          */}
+        {/* ============================================================ */}
+        <CorporateNpsSection80ccd2Card />
+
+        {/* ============================================================ */}
+        {/* SEC 194-O E-COMMERCE 0.1% TDS SENTINEL (Feature 254)         */}
+        {/* ============================================================ */}
+        <Section194oEcommerceCard />
+
+        {/* ============================================================ */}
+        {/* PPF LOAN FACILITY & INTEREST ENGINE (Feature 255)            */}
+        {/* ============================================================ */}
+        <PpfLoanFacilityCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
