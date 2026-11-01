@@ -64,6 +64,7 @@ import { DebtPayoffPill } from "@/components/DebtPayoffPill";
 import { StealthPeepShutter } from "@/components/StealthPeepShutter";
 import { IncomeTaxPill } from "@/components/IncomeTaxPill";
 import { FirePill } from "@/components/FirePill";
+import { TaxHarvestPill } from "@/components/TaxHarvestPill";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
 
@@ -620,6 +621,9 @@ export default function Home() {
 
             {/* Net Worth Velocity & Milestone Projection / FIRE Calculator (Feature 38) */}
             <FirePill compact currentNetWorth={metrics.investmentValue} monthlyExpense={metrics.expenses} />
+
+            {/* Tax-Loss Harvesting Engine & Capital Gains Ledger (Feature 41) */}
+            <TaxHarvestPill compact holdings={holdings} />
 
             {/* Stealth Privacy Calculator Disguise Button (Feature 8) */}
             <Pressable
