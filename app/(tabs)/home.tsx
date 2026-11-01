@@ -190,6 +190,16 @@ import { Eps95HigherPensionCard } from "@/components/Eps95HigherPensionCard";
 import { Section194iaPropertyCard } from "@/components/Section194iaPropertyCard";
 import { ScssExtensionBlockCard } from "@/components/ScssExtensionBlockCard";
 import { SgrbSecondaryYieldCard } from "@/components/SgrbSecondaryYieldCard";
+import { PotdPrematureCard } from "@/components/PotdPrematureCard";
+import { Section194laCompensationCard } from "@/components/Section194laCompensationCard";
+import { SsyPrematureCard } from "@/components/SsyPrematureCard";
+import { CriticalIllness80ddbCard } from "@/components/CriticalIllness80ddbCard";
+import { Sgb5thYearRbiExitCard } from "@/components/Sgb5thYearRbiExitCard";
+import { Section194eeNssCard } from "@/components/Section194eeNssCard";
+import { Epf5YearContinuousServiceCard } from "@/components/Epf5YearContinuousServiceCard";
+import { SgbNominationCard } from "@/components/SgbNominationCard";
+import { Section194daLifeInsuranceCard } from "@/components/Section194daLifeInsuranceCard";
+import { Form15g15hSentinelCard } from "@/components/Form15g15hSentinelCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -1652,6 +1662,56 @@ export default function Home() {
         {/* SOVEREIGN GREEN BONDS SECONDARY GREENIUM (Feature 185)       */}
         {/* ============================================================ */}
         <SgrbSecondaryYieldCard />
+
+        {/* ============================================================ */}
+        {/* POTD 5-YR LOCK-IN & PREMATURE PENALTY RULES (Feature 186)    */}
+        {/* ============================================================ */}
+        <PotdPrematureCard />
+
+        {/* ============================================================ */}
+        {/* SEC 194LA LAND ACQUISITION COMPENSATION TDS (Feature 187)    */}
+        {/* ============================================================ */}
+        <Section194laCompensationCard />
+
+        {/* ============================================================ */}
+        {/* SUKANYA SAMRIDDHI PREMATURE CLOSURE RULES (Feature 188)      */}
+        {/* ============================================================ */}
+        <SsyPrematureCard />
+
+        {/* ============================================================ */}
+        {/* SEC 80DDB CRITICAL ILLNESS DEDUCTIONS (Feature 189)          */}
+        {/* ============================================================ */}
+        <CriticalIllness80ddbCard />
+
+        {/* ============================================================ */}
+        {/* SGB 5TH YEAR RBI PREMATURE REDEMPTION EXIT (Feature 190)    */}
+        {/* ============================================================ */}
+        <Sgb5thYearRbiExitCard />
+
+        {/* ============================================================ */}
+        {/* SEC 194EE NSS WITHDRAWAL 20% TDS (Feature 191)               */}
+        {/* ============================================================ */}
+        <Section194eeNssCard />
+
+        {/* ============================================================ */}
+        {/* EPF 5-YEAR CONTINUOUS SERVICE TDS SENTINEL (Feature 192)     */}
+        {/* ============================================================ */}
+        <Epf5YearContinuousServiceCard />
+
+        {/* ============================================================ */}
+        {/* SGB NOMINATION & SUCCESSION TRANSMISSION RULES (Feature 193) */}
+        {/* ============================================================ */}
+        <SgbNominationCard />
+
+        {/* ============================================================ */}
+        {/* SEC 194DA INSURANCE MATURITY 5% NET TDS (Feature 194)        */}
+        {/* ============================================================ */}
+        <Section194daLifeInsuranceCard />
+
+        {/* ============================================================ */}
+        {/* FORM 15G / 15H SENIOR ZERO-TDS SENTINEL (Feature 195)        */}
+        {/* ============================================================ */}
+        <Form15g15hSentinelCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
