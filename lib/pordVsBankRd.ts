@@ -77,3 +77,4 @@ export function comparePordVsBankRd(input: PordVsBankRdInput): PordVsBankRdRepor
       'PORD features zero counter TDS deductions and provides a 50% liquidity loan after 12 months at PORD rate + 2%. 100% Sovereign backing.',
   };
 }
+

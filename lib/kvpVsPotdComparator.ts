@@ -62,3 +62,4 @@ export function compareKvpVsPotd(input: KvpVsPotdInput): KvpVsPotdReport {
         : `KVP offers guaranteed doubling of ₹${kvpMaturity.toLocaleString('en-IN')} with no reinvestment rate risk.`,
   };
 }
+

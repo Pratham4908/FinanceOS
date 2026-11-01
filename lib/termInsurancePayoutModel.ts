@@ -66,3 +66,4 @@ export function modelTermInsurancePayout(input: TermInsurancePayoutInput): TermI
     protectionVerdict: `Delivers ₹${upfrontLumpSum.toLocaleString('en-IN')} upfront debt-clearance cash + guaranteed ₹${initialMonthly.toLocaleString('en-IN')}/mo rising to ₹${terminalMonthly.toLocaleString('en-IN')}/mo over ${tenureYears} years. Eliminates reinvestment risks for dependents.`,
   };
 }
+

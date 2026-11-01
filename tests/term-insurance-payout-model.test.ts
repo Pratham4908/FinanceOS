@@ -18,3 +18,4 @@ describe('modelTermInsurancePayout (Feature 144)', () => {
     expect(report.protectionVerdict).toContain('upfront debt-clearance cash');
   });
 });
+

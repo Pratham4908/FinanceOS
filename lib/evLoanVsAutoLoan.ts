@@ -76,3 +76,4 @@ export function compareEvLoanVsStandardAutoLoan(input: EvLoanVsAutoInput): EvLoa
     verdict: `EV delivers ₹${total5YearAdvantage.toLocaleString('en-IN')} total 5-year financial lead: ₹${cumulativeTaxSaved.toLocaleString('en-IN')} from Section 80EEB tax shields + ₹${cumulativeFuelSavings.toLocaleString('en-IN')} in fuel operational savings!`,
   };
 }
+

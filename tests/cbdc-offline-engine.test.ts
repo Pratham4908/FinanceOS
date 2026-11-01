@@ -29,3 +29,4 @@ describe('processCbdcOfflineTransfer (Feature 145)', () => {
     expect(report.securityProtocolGuidance).toContain('exceeds single transaction threshold');
   });
 });
+

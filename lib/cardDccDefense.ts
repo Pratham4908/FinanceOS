@@ -59,3 +59,4 @@ export function calculateDccDefense(input: DccDefenseInput): DccDefenseReport {
     recommendation: `ALWAYS PAY IN LOCAL CURRENCY! Choosing INR at POS costs ₹${totalDccCost.toLocaleString('en-IN')} vs ₹${totalLocalCurrencyCost.toLocaleString('en-IN')}, bleeding an extra ₹${lossInr.toLocaleString('en-IN')} (+${ripOffPct}% penalty) to hidden markups.`,
   };
 }
+

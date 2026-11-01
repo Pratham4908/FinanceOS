@@ -18,3 +18,4 @@ describe('calculateDccDefense (Feature 142)', () => {
     expect(report.recommendation).toContain('ALWAYS PAY IN LOCAL CURRENCY');
   });
 });
+

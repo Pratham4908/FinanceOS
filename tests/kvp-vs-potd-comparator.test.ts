@@ -21,3 +21,4 @@ describe('compareKvpVsPotd (Feature 136)', () => {
     expect(report.sovereignSafetyRating).toContain('100% Central Government Sovereign Guarantee');
   });
 });
+

@@ -150,6 +150,16 @@ import { CardDccDefenseCard } from "@/components/CardDccDefenseCard";
 import { PordVsBankRdCard } from "@/components/PordVsBankRdCard";
 import { TermInsurancePayoutCard } from "@/components/TermInsurancePayoutCard";
 import { CbdcOfflineCard } from "@/components/CbdcOfflineCard";
+import { Section194jCard } from "@/components/Section194jCard";
+import { GoldMonetizationCard } from "@/components/GoldMonetizationCard";
+import { EpfVpfTaxableCard } from "@/components/EpfVpfTaxableCard";
+import { AffordableHousingStackCard } from "@/components/AffordableHousingStackCard";
+import { CardMccRewardCard } from "@/components/CardMccRewardCard";
+import { StpVolatilityDampenerCard } from "@/components/StpVolatilityDampenerCard";
+import { SeniorCitizen194pPill } from "@/components/SeniorCitizen194pPill";
+import { CashPenalty269stCard } from "@/components/CashPenalty269stCard";
+import { RbiAuctionBiddingCard } from "@/components/RbiAuctionBiddingCard";
+import { InsuranceSection10_10dCard } from "@/components/InsuranceSection10_10dCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -776,6 +786,9 @@ export default function Home() {
 
             {/* Section 80EE First-Time Home Loan ₹50k Interest Shield (Feature 127) */}
             <Section80eePill compact />
+
+            {/* Section 194P Senior Citizen 75+ ITR Exemption Sentinel (Feature 152) */}
+            <SeniorCitizen194pPill compact />
 
             {/* Stealth Privacy Calculator Disguise Button (Feature 8) */}
             <Pressable
@@ -1414,6 +1427,51 @@ export default function Home() {
         {/* DIGITAL RUPEE OFFLINE P2P VAULT (Feature 145)                */}
         {/* ============================================================ */}
         <CbdcOfflineCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 194J PROFESSIONAL & TECH TDS SENTINEL (Feature 146) */}
+        {/* ============================================================ */}
+        <Section194jCard />
+
+        {/* ============================================================ */}
+        {/* REVAMPED GOLD MONETIZATION SCHEME (R-GMS) (Feature 147)      */}
+        {/* ============================================================ */}
+        <GoldMonetizationCard />
+
+        {/* ============================================================ */}
+        {/* EPF / VPF RULE 9D TAXABLE BUCKET SHIELD (Feature 148)       */}
+        {/* ============================================================ */}
+        <EpfVpfTaxableCard />
+
+        {/* ============================================================ */}
+        {/* AFFORDABLE HOUSING DOUBLE-DEDUCTION STACK (Feature 149)      */}
+        {/* ============================================================ */}
+        <AffordableHousingStackCard />
+
+        {/* ============================================================ */}
+        {/* CARD MCC SURCHARGE & REWARD RADAR (Feature 150)             */}
+        {/* ============================================================ */}
+        <CardMccRewardCard />
+
+        {/* ============================================================ */}
+        {/* STP VOLATILITY DAMPENER & YIELD BUFFER (Feature 151)         */}
+        {/* ============================================================ */}
+        <StpVolatilityDampenerCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 269ST CASH RECEIPT RADAR & 100% PENALTY (Feature 153)*/}
+        {/* ============================================================ */}
+        <CashPenalty269stCard />
+
+        {/* ============================================================ */}
+        {/* RBI RETAIL DIRECT PRIMARY SOVEREIGN AUCTION (Feature 154)   */}
+        {/* ============================================================ */}
+        <RbiAuctionBiddingCard />
+
+        {/* ============================================================ */}
+        {/* LIFE INSURANCE SECTION 10(10D) TAX SENTINEL (Feature 155)    */}
+        {/* ============================================================ */}
+        <InsuranceSection10_10dCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
