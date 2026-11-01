@@ -44,3 +44,4 @@ describe("Feature 19: Interactive Habit Checklist with Haptic Checkmarks", () =>
     });
   });
 });
+

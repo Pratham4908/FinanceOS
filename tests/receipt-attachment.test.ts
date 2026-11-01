@@ -47,3 +47,4 @@ describe("Feature 15: Interactive Receipt & Note Attachment", () => {
     expect(cleanAlready).toBe("#business");
   });
 });
+

@@ -122,3 +122,4 @@ export function useTrophyBadges() {
     totalCount: badges.length,
   };
 }
+

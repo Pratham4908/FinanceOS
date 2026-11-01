@@ -48,3 +48,4 @@ describe("Feature 14: Custom App Icon Switcher", () => {
     });
   });
 });
+
