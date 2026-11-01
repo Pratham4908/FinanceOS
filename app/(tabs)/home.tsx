@@ -51,6 +51,7 @@ import { SocialSavingsArenaCard } from "@/components/SocialSavingsArenaCard";
 import { SpendingLeakRadarCard } from "@/components/SpendingLeakRadarCard";
 import { CashflowForecastCard } from "@/components/CashflowForecastCard";
 import { RoundUpVaultCard } from "@/components/RoundUpVaultCard";
+import { EmergencyRunwayCard } from "@/components/EmergencyRunwayCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -773,6 +774,14 @@ export default function Home() {
         {/* MICRO-INVESTING ROUND-UP VAULT (Feature 28)                  */}
         {/* ============================================================ */}
         <RoundUpVaultCard transactions={transactions} />
+
+        {/* ============================================================ */}
+        {/* EMERGENCY RUNWAY DEPTH METER (Feature 31)                    */}
+        {/* ============================================================ */}
+        <EmergencyRunwayCard
+          liquidCash={metrics.cash}
+          essentialExpenses={Math.round(metrics.expenses * 0.7)}
+        />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
