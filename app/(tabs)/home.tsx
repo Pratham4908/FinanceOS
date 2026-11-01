@@ -69,6 +69,9 @@ import { CreditCardRewardValuationCard } from "@/components/CreditCardRewardValu
 import { HealthInsuranceTopUpCard } from "@/components/HealthInsuranceTopUpCard";
 import { FuelArbitrageCard } from "@/components/FuelArbitrageCard";
 import { ScssCard } from "@/components/ScssCard";
+import { PostalSavingsSuiteCard } from "@/components/PostalSavingsSuiteCard";
+import { HighYieldSavingsCard } from "@/components/HighYieldSavingsCard";
+import { OverdraftArbitrageCard } from "@/components/OverdraftArbitrageCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -942,6 +945,21 @@ export default function Home() {
         {/* SENIOR CITIZEN SAVINGS SCHEME (SCSS) VAULT (Feature 60)      */}
         {/* ============================================================ */}
         <ScssCard />
+
+        {/* ============================================================ */}
+        {/* POSTAL SAVINGS SUITE (POMIS, NSC, KVP) (Features 61, 62, 63) */}
+        {/* ============================================================ */}
+        <PostalSavingsSuiteCard />
+
+        {/* ============================================================ */}
+        {/* HIGH-YIELD SAVINGS RADAR & TIER OPTIMIZER (Feature 64)       */}
+        {/* ============================================================ */}
+        <HighYieldSavingsCard />
+
+        {/* ============================================================ */}
+        {/* OVERDRAFT VS PREMATURE FD LIQUIDATION (Feature 65)           */}
+        {/* ============================================================ */}
+        <OverdraftArbitrageCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
