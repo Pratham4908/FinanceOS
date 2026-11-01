@@ -41,6 +41,7 @@ import { MagneticPullRefresh } from "@/components/MagneticPullRefresh";
 import { AppUpdateModal } from "@/components/AppUpdateModal";
 import { AmbientMoodPill } from "@/components/AmbientMoodPill";
 import { StreakWheelPill } from "@/components/StreakWheelPill";
+import { ScratchCardPill } from "@/components/ScratchCardPill";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
 
@@ -556,6 +557,9 @@ export default function Home() {
 
             {/* Daily Discipline Streak Wheel (Feature 16) */}
             <StreakWheelPill compact />
+
+            {/* Mystery Milestone Scratch Cards (Feature 17) */}
+            <ScratchCardPill compact />
 
             {/* Stealth Privacy Calculator Disguise Button (Feature 8) */}
             <Pressable
