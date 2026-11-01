@@ -120,6 +120,16 @@ import { BankLockerInsuranceCard } from "@/components/BankLockerInsuranceCard";
 import { StipendTaxExemptionCard } from "@/components/StipendTaxExemptionCard";
 import { Section80ggaPill } from "@/components/Section80ggaPill";
 import { CardLoungeSpendCard } from "@/components/CardLoungeSpendCard";
+import { GratuityLegalSafeguardCard } from "@/components/GratuityLegalSafeguardCard";
+import { ApyPensionCard } from "@/components/ApyPensionCard";
+import { PotdVsTaxSaverFdCard } from "@/components/PotdVsTaxSaverFdCard";
+import { MsscCard } from "@/components/MsscCard";
+import { PreventiveCheckup80dCard } from "@/components/PreventiveCheckup80dCard";
+import { FrsbRbiBondCard } from "@/components/FrsbRbiBondCard";
+import { CreditCardChargebackCard } from "@/components/CreditCardChargebackCard";
+import { SovereignStripsCard } from "@/components/SovereignStripsCard";
+import { SpecialAllowancesPill } from "@/components/SpecialAllowancesPill";
+import { BharatBondEtfCard } from "@/components/BharatBondEtfCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -741,6 +751,9 @@ export default function Home() {
             {/* Section 80GGA Scientific Research & Rural Development 100% Shield (Feature 114) */}
             <Section80ggaPill compact />
 
+            {/* Section 10(14) Children Education & Hostel Allowance Exemption (Feature 124) */}
+            <SpecialAllowancesPill compact />
+
             {/* Stealth Privacy Calculator Disguise Button (Feature 8) */}
             <Pressable
               style={s.stealthToggleBtn}
@@ -1238,6 +1251,51 @@ export default function Home() {
         {/* CARD AIRPORT LOUNGE QUARTERLY SPEND TRACKER (Feature 115)     */}
         {/* ============================================================ */}
         <CardLoungeSpendCard />
+
+        {/* ============================================================ */}
+        {/* GRATUITY LEGAL SAFEGUARD CALCULATOR (Feature 116)            */}
+        {/* ============================================================ */}
+        <GratuityLegalSafeguardCard />
+
+        {/* ============================================================ */}
+        {/* ATAL PENSION YOJANA (APY) CALCULATOR (Feature 117)           */}
+        {/* ============================================================ */}
+        <ApyPensionCard />
+
+        {/* ============================================================ */}
+        {/* 5Y POTD VS BANK TAX SAVER FD COMPARATOR (Feature 118)        */}
+        {/* ============================================================ */}
+        <PotdVsTaxSaverFdCard />
+
+        {/* ============================================================ */}
+        {/* MAHILA SAMMAN CERTIFICATE (MSSC) (Feature 119)               */}
+        {/* ============================================================ */}
+        <MsscCard />
+
+        {/* ============================================================ */}
+        {/* 80D PREVENTIVE HEALTH CHECKUP SHIELD (Feature 120)          */}
+        {/* ============================================================ */}
+        <PreventiveCheckup80dCard />
+
+        {/* ============================================================ */}
+        {/* RBI FLOATING RATE SAVINGS BONDS (FRSB) (Feature 121)         */}
+        {/* ============================================================ */}
+        <FrsbRbiBondCard />
+
+        {/* ============================================================ */}
+        {/* RBI CREDIT CARD FRAUD CHARGEBACK SENTINEL (Feature 122)      */}
+        {/* ============================================================ */}
+        <CreditCardChargebackCard />
+
+        {/* ============================================================ */}
+        {/* SOVEREIGN STRIPS ZERO-COUPON YIELD ENGINE (Feature 123)     */}
+        {/* ============================================================ */}
+        <SovereignStripsCard />
+
+        {/* ============================================================ */}
+        {/* BHARAT BOND TARGET MATURITY ETF ENGINE (Feature 125)         */}
+        {/* ============================================================ */}
+        <BharatBondEtfCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
