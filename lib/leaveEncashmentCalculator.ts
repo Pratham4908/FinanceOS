@@ -73,3 +73,4 @@ export function calculateLeaveEncashment(input: LeaveEncashmentInput): LeaveEnca
     taxSavedInr: taxSaved,
   };
 }
+

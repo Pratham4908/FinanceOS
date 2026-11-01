@@ -32,3 +32,4 @@ describe("Feature 73: Freelance Multi-Currency Inward Remittance & FIRC / Forex 
     expect(PURPOSE_CODES["P1007"]).toBeDefined();
   });
 });
+

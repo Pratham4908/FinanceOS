@@ -53,3 +53,4 @@ export function LeaveEncashmentPill({ compact = false }: LeaveEncashmentPillProp
 }
 
 export default LeaveEncashmentPill;
+

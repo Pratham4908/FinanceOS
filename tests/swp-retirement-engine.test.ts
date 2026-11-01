@@ -28,3 +28,4 @@ describe("Mutual Fund SWP vs Fixed Deposit Retirement Engine", () => {
     expect(report.isCorpusSustainable).toBe(false);
   });
 });
+

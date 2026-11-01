@@ -53,3 +53,4 @@ export function TaxGainHarvestingPill({ compact = false }: TaxGainHarvestingPill
 }
 
 export default TaxGainHarvestingPill;
+

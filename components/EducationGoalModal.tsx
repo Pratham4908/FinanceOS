@@ -344,3 +344,4 @@ export function EducationGoalModal({ visible, onClose }: EducationGoalModalProps
     </Modal>
   );
 }
+

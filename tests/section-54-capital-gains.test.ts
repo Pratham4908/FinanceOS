@@ -33,3 +33,4 @@ describe("Section 54 / 54F Capital Gains Reinvestment Shield", () => {
     expect(report.taxableCapitalGainsInr).toBe(2000000);
   });
 });
+

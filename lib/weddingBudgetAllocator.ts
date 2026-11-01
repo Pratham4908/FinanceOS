@@ -104,3 +104,4 @@ export function calculateWeddingBudget(config: WeddingBudgetConfig): WeddingBudg
     budgetTierClassification: tier,
   };
 }
+

@@ -74,3 +74,4 @@ export function calculateForexRemittance(config: RemittanceConfig): ForexRemitta
     purposeCodeDescription: `${code} - ${purposeDesc}`,
   };
 }
+

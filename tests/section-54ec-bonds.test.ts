@@ -28,3 +28,4 @@ describe("Section 54EC Capital Gains Bonds vs Equity Opportunity Cost", () => {
     expect(report.immediateTaxSavedAt12_5PctInr).toBe(0);
   });
 });
+

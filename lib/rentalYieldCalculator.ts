@@ -95,3 +95,4 @@ export function calculateRentalYield(config: PropertyInvestmentConfig): RentalYi
     yieldVerdict: verdict,
   };
 }
+

@@ -28,3 +28,4 @@ describe("Advance Tax Installment & Section 234B/234C Forecaster", () => {
     expect(report.installments[0].cumulativeTargetPct).toBe(100);
   });
 });
+

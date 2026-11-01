@@ -84,3 +84,4 @@ export function calculateSwpRetirementPlan(input: SwpPlanInput): SwpRetirementRe
     yearlyDepletionTimeline,
   };
 }
+

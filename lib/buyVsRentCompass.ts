@@ -100,3 +100,4 @@ export function calculateBuyVsRentCompass(input: BuyVsRentInput): BuyVsRentRepor
     financialInsight: insight,
   };
 }
+

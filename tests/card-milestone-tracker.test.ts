@@ -32,3 +32,4 @@ describe("Feature 81: Credit Card Annual Spend Milestones & Fee Waiver Sentinel"
     expect(report.statusVerdict).toBe("Fee Waiver Achieved! 🏆");
   });
 });
+

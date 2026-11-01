@@ -36,3 +36,4 @@ describe("Feature 70: Wedding & Lifecycle Milestone Event Budget Allocator", () 
     expect(report.costPerGuestInr).toBe(30000);
   });
 });
+

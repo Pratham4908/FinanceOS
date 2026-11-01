@@ -53,3 +53,4 @@ export function Section80eeaPill({ compact = false }: Section80eeaPillProps) {
 }
 
 export default Section80eeaPill;
+

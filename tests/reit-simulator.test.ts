@@ -27,3 +27,4 @@ describe("Feature 67: Real Estate REITs vs Physical Property Simulator", () => {
     expect(nexus?.distributionYieldPct).toBeGreaterThan(7.0);
   });
 });
+

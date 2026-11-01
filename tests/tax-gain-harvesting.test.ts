@@ -47,3 +47,4 @@ describe("Feature 85: Capital Gains Tax Harvesting & ₹1.25 Lakh Exemption Util
     expect(report.directTaxSavedAt12_5PctInr).toBe(9375); // 12.5% of 75k
   });
 });
+

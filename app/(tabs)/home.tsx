@@ -100,6 +100,46 @@ import { BuyVsRentCompassCard } from "@/components/BuyVsRentCompassCard";
 import { SgbRbiRedemptionCard } from "@/components/SgbRbiRedemptionCard";
 import { AdvanceTaxForecasterCard } from "@/components/AdvanceTaxForecasterCard";
 import { CreditScoreHealthCard } from "@/components/CreditScoreHealthCard";
+import { NpsSection80ccdCard } from "@/components/NpsSection80ccdCard";
+import { DividendTaxTrackerCard } from "@/components/DividendTaxTrackerCard";
+import { SftTransactionRadarCard } from "@/components/SftTransactionRadarCard";
+import { EvSection80eebCard } from "@/components/EvSection80eebCard";
+import { CenturyTripleComparisonCard } from "@/components/CenturyTripleComparisonCard";
+import { FinancialMasteryDashboardCard } from "@/components/FinancialMasteryDashboardCard";
+import { CriticalIllness80ddbPill } from "@/components/CriticalIllness80ddbPill";
+import { P2pLendingCard } from "@/components/P2pLendingCard";
+import { CorporateFdCard } from "@/components/CorporateFdCard";
+import { TollFuelSurchargeCard } from "@/components/TollFuelSurchargeCard";
+import { DisabilityTaxShieldPill } from "@/components/DisabilityTaxShieldPill";
+import { SgbTaxArbitrageCard } from "@/components/SgbTaxArbitrageCard";
+import { CbdcDigitalRupeeCard } from "@/components/CbdcDigitalRupeeCard";
+import { Charity80gCard } from "@/components/Charity80gCard";
+import { FnoTaxAuditCard } from "@/components/FnoTaxAuditCard";
+import { CryptoTaxSentinelCard } from "@/components/CryptoTaxSentinelCard";
+import { BankLockerInsuranceCard } from "@/components/BankLockerInsuranceCard";
+import { StipendTaxExemptionCard } from "@/components/StipendTaxExemptionCard";
+import { Section80ggaPill } from "@/components/Section80ggaPill";
+import { CardLoungeSpendCard } from "@/components/CardLoungeSpendCard";
+import { GratuityLegalSafeguardCard } from "@/components/GratuityLegalSafeguardCard";
+import { ApyPensionCard } from "@/components/ApyPensionCard";
+import { PotdVsTaxSaverFdCard } from "@/components/PotdVsTaxSaverFdCard";
+import { MsscCard } from "@/components/MsscCard";
+import { PreventiveCheckup80dCard } from "@/components/PreventiveCheckup80dCard";
+import { FrsbRbiBondCard } from "@/components/FrsbRbiBondCard";
+import { CreditCardChargebackCard } from "@/components/CreditCardChargebackCard";
+import { SovereignStripsCard } from "@/components/SovereignStripsCard";
+import { SpecialAllowancesPill } from "@/components/SpecialAllowancesPill";
+import { BharatBondEtfCard } from "@/components/BharatBondEtfCard";
+import { PmvvyPensionCard } from "@/components/PmvvyPensionCard";
+import { Section80eePill } from "@/components/Section80eePill";
+import { UnlistedSharesTaxCard } from "@/components/UnlistedSharesTaxCard";
+import { PomisVsScssCard } from "@/components/PomisVsScssCard";
+import { LtcCashVoucherCard } from "@/components/LtcCashVoucherCard";
+import { SovereignGreenBondsCard } from "@/components/SovereignGreenBondsCard";
+import { StampDutySection80cCard } from "@/components/StampDutySection80cCard";
+import { Section194rPerksCard } from "@/components/Section194rPerksCard";
+import { IndexFundAlphaDrainCard } from "@/components/IndexFundAlphaDrainCard";
+import { CardBalanceTransferCard } from "@/components/CardBalanceTransferCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -712,6 +752,21 @@ export default function Home() {
             {/* Section 80EEA Affordable Housing Extra ₹1.5L Shield (Feature 88) */}
             <Section80eeaPill compact />
 
+            {/* Section 80DDB Critical Illness Medical Deduction Shield (Feature 102) */}
+            <CriticalIllness80ddbPill compact />
+
+            {/* Section 80U / 80DD Disability & Dependent Care Tax Shield (Feature 106) */}
+            <DisabilityTaxShieldPill compact />
+
+            {/* Section 80GGA Scientific Research & Rural Development 100% Shield (Feature 114) */}
+            <Section80ggaPill compact />
+
+            {/* Section 10(14) Children Education & Hostel Allowance Exemption (Feature 124) */}
+            <SpecialAllowancesPill compact />
+
+            {/* Section 80EE First-Time Home Loan ₹50k Interest Shield (Feature 127) */}
+            <Section80eePill compact />
+
             {/* Stealth Privacy Calculator Disguise Button (Feature 8) */}
             <Pressable
               style={s.stealthToggleBtn}
@@ -1124,6 +1179,181 @@ export default function Home() {
         {/* CREDIT SCORE HEALTH & CUR UTILIZATION SENTINEL (Feature 95)   */}
         {/* ============================================================ */}
         <CreditScoreHealthCard />
+
+        {/* ============================================================ */}
+        {/* NPS SECTION 80CCD(1B) ADDITIONAL ₹50k TAX SHIELD (Feature 96) */}
+        {/* ============================================================ */}
+        <NpsSection80ccdCard />
+
+        {/* ============================================================ */}
+        {/* DIVIDEND TAX & SECTION 194 TDS SENTINEL (Feature 97)          */}
+        {/* ============================================================ */}
+        <DividendTaxTrackerCard />
+
+        {/* ============================================================ */}
+        {/* HIGH-VALUE SFT & AIS INCOME TAX RADAR (Feature 98)            */}
+        {/* ============================================================ */}
+        <SftTransactionRadarCard />
+
+        {/* ============================================================ */}
+        {/* EV LOAN SECTION 80EEB ₹1.5L INTEREST SHIELD (Feature 99)      */}
+        {/* ============================================================ */}
+        <EvSection80eebCard />
+
+        {/* ============================================================ */}
+        {/* CENTURY TRIPLE WEALTH: SSY VS PPF VS EQUITY (Feature 100)     */}
+        {/* ============================================================ */}
+        <CenturyTripleComparisonCard />
+
+        {/* ============================================================ */}
+        {/* FINANCIAL FREEDOM MASTERY - 101 FEATURES DASHBOARD (Feature 101)*/}
+        {/* ============================================================ */}
+        <FinancialMasteryDashboardCard />
+
+        {/* ============================================================ */}
+        {/* P2P LENDING RISK-ADJUSTED ARBITRAGE & NPA SHIELD (Feature 103)*/}
+        {/* ============================================================ */}
+        <P2pLendingCard />
+
+        {/* ============================================================ */}
+        {/* CORPORATE FD VS BANK FD SPREAD & CREDIT RISK (Feature 104)    */}
+        {/* ============================================================ */}
+        <CorporateFdCard />
+
+        {/* ============================================================ */}
+        {/* FASTAG TOLL & FUEL SURCHARGE WAIVER TRACKER (Feature 105)     */}
+        {/* ============================================================ */}
+        <TollFuelSurchargeCard />
+
+        {/* ============================================================ */}
+        {/* SGB CAPITAL GAINS TAX ARBITRAGE (Feature 107)                 */}
+        {/* ============================================================ */}
+        <SgbTaxArbitrageCard />
+
+        {/* ============================================================ */}
+        {/* DIGITAL RUPEE (e₹ - CBDC) WALLET PARITY (Feature 108)         */}
+        {/* ============================================================ */}
+        <CbdcDigitalRupeeCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 80G CHARITABLE DONATIONS RADAR (Feature 109)          */}
+        {/* ============================================================ */}
+        <Charity80gCard />
+
+        {/* ============================================================ */}
+        {/* F&O TURNOVER & SECTION 44AB AUDIT SENTINEL (Feature 110)      */}
+        {/* ============================================================ */}
+        <FnoTaxAuditCard />
+
+        {/* ============================================================ */}
+        {/* CRYPTO 31.2% FLAT TAX & SECTION 194S TDS (Feature 111)        */}
+        {/* ============================================================ */}
+        <CryptoTaxSentinelCard />
+
+        {/* ============================================================ */}
+        {/* BANK LOCKER 100x LIABILITY & INSURANCE GAP RADAR (Feature 112)*/}
+        {/* ============================================================ */}
+        <BankLockerInsuranceCard />
+
+        {/* ============================================================ */}
+        {/* APPRENTICESHIP / INTERNSHIP STIPEND SEC 10(16) (Feature 113)  */}
+        {/* ============================================================ */}
+        <StipendTaxExemptionCard />
+
+        {/* ============================================================ */}
+        {/* CARD AIRPORT LOUNGE QUARTERLY SPEND TRACKER (Feature 115)     */}
+        {/* ============================================================ */}
+        <CardLoungeSpendCard />
+
+        {/* ============================================================ */}
+        {/* GRATUITY LEGAL SAFEGUARD CALCULATOR (Feature 116)            */}
+        {/* ============================================================ */}
+        <GratuityLegalSafeguardCard />
+
+        {/* ============================================================ */}
+        {/* ATAL PENSION YOJANA (APY) CALCULATOR (Feature 117)           */}
+        {/* ============================================================ */}
+        <ApyPensionCard />
+
+        {/* ============================================================ */}
+        {/* 5Y POTD VS BANK TAX SAVER FD COMPARATOR (Feature 118)        */}
+        {/* ============================================================ */}
+        <PotdVsTaxSaverFdCard />
+
+        {/* ============================================================ */}
+        {/* MAHILA SAMMAN CERTIFICATE (MSSC) (Feature 119)               */}
+        {/* ============================================================ */}
+        <MsscCard />
+
+        {/* ============================================================ */}
+        {/* 80D PREVENTIVE HEALTH CHECKUP SHIELD (Feature 120)          */}
+        {/* ============================================================ */}
+        <PreventiveCheckup80dCard />
+
+        {/* ============================================================ */}
+        {/* RBI FLOATING RATE SAVINGS BONDS (FRSB) (Feature 121)         */}
+        {/* ============================================================ */}
+        <FrsbRbiBondCard />
+
+        {/* ============================================================ */}
+        {/* RBI CREDIT CARD FRAUD CHARGEBACK SENTINEL (Feature 122)      */}
+        {/* ============================================================ */}
+        <CreditCardChargebackCard />
+
+        {/* ============================================================ */}
+        {/* SOVEREIGN STRIPS ZERO-COUPON YIELD ENGINE (Feature 123)     */}
+        {/* ============================================================ */}
+        <SovereignStripsCard />
+
+        {/* ============================================================ */}
+        {/* BHARAT BOND TARGET MATURITY ETF ENGINE (Feature 125)         */}
+        {/* ============================================================ */}
+        <BharatBondEtfCard />
+
+        {/* ============================================================ */}
+        {/* PM VAYA VANDANA YOJANA (PMVVY) PENSION (Feature 126)         */}
+        {/* ============================================================ */}
+        <PmvvyPensionCard />
+
+        {/* ============================================================ */}
+        {/* PRE-IPO & UNLISTED EQUITY TAX ENGINE (Feature 128)           */}
+        {/* ============================================================ */}
+        <UnlistedSharesTaxCard />
+
+        {/* ============================================================ */}
+        {/* POMIS VS SCSS COMPARATOR (Feature 129)                       */}
+        {/* ============================================================ */}
+        <PomisVsScssCard />
+
+        {/* ============================================================ */}
+        {/* LTC CASH VOUCHER 3X SPEND SHIELD (Feature 130)               */}
+        {/* ============================================================ */}
+        <LtcCashVoucherCard />
+
+        {/* ============================================================ */}
+        {/* SOVEREIGN GREEN BONDS & GREENIUM ENGINE (Feature 131)        */}
+        {/* ============================================================ */}
+        <SovereignGreenBondsCard />
+
+        {/* ============================================================ */}
+        {/* STAMP DUTY & REGISTRATION 80C CLAIM (Feature 132)            */}
+        {/* ============================================================ */}
+        <StampDutySection80cCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 194R BUSINESS PERKS TDS SENTINEL (Feature 133)       */}
+        {/* ============================================================ */}
+        <Section194rPerksCard />
+
+        {/* ============================================================ */}
+        {/* ACTIVE FUND FEE DRAIN RADAR (Feature 134)                   */}
+        {/* ============================================================ */}
+        <IndexFundAlphaDrainCard />
+
+        {/* ============================================================ */}
+        {/* CREDIT CARD BALANCE TRANSFER APR SENTINEL (Feature 135)      */}
+        {/* ============================================================ */}
+        <CardBalanceTransferCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>

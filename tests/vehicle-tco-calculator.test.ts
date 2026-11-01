@@ -27,3 +27,4 @@ describe("Feature 69: Vehicle Depreciation & 5-Year Total Cost of Ownership (TCO
     expect(ev.totalCostOfOwnershipInr).toBeLessThan(petrol.totalCostOfOwnershipInr);
   });
 });
+
