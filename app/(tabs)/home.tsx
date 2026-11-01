@@ -54,6 +54,7 @@ import { RoundUpVaultCard } from "@/components/RoundUpVaultCard";
 import { EmergencyRunwayCard } from "@/components/EmergencyRunwayCard";
 import { SubscriptionRenewalCard } from "@/components/SubscriptionRenewalCard";
 import { BullionVaultCard } from "@/components/BullionVaultCard";
+import { SgbTrackerCard } from "@/components/SgbTrackerCard";
 import { CreditCardGraceOptimizerCard } from "@/components/CreditCardGraceOptimizerCard";
 import { MerchantCashbackScannerCard } from "@/components/MerchantCashbackScannerCard";
 import { PeerCohortBenchmarkCard } from "@/components/PeerCohortBenchmarkCard";
@@ -827,6 +828,11 @@ export default function Home() {
         {/* DIGITAL GOLD & BULLION VAULT (Feature 33)                    */}
         {/* ============================================================ */}
         <BullionVaultCard />
+
+        {/* ============================================================ */}
+        {/* SOVEREIGN GOLD BOND (SGB) TRANCHE TRACKER (Feature 46)        */}
+        {/* ============================================================ */}
+        <SgbTrackerCard />
 
         {/* ============================================================ */}
         {/* CREDIT CARD GRACE PERIOD & BILLING CYCLE OPTIMIZER (Feature 37) */}
