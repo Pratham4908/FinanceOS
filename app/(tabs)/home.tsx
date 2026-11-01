@@ -67,6 +67,7 @@ import { IncomeTaxPill } from "@/components/IncomeTaxPill";
 import { FirePill } from "@/components/FirePill";
 import { TaxHarvestPill } from "@/components/TaxHarvestPill";
 import { InflationPill } from "@/components/InflationPill";
+import { SalaryPill } from "@/components/SalaryPill";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
 
@@ -629,6 +630,9 @@ export default function Home() {
 
             {/* Real-Time Inflation Purchasing Power Erosion Simulator (Feature 43) */}
             <InflationPill compact cashBalance={metrics.cash} />
+
+            {/* Salary Slips & Form 16 / TDS Deduction Intelligence (Feature 44) */}
+            <SalaryPill compact annualSalary={metrics.income * 12} />
 
             {/* Stealth Privacy Calculator Disguise Button (Feature 8) */}
             <Pressable
