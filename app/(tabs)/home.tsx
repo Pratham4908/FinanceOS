@@ -44,6 +44,7 @@ import { StreakWheelPill } from "@/components/StreakWheelPill";
 import { ScratchCardPill } from "@/components/ScratchCardPill";
 import { SaverXpPill } from "@/components/SaverXpPill";
 import { DailyHabitChecklistCard } from "@/components/DailyHabitChecklistCard";
+import { BadgeShowcaseShelf } from "@/components/BadgeShowcaseShelf";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
 
@@ -708,6 +709,11 @@ export default function Home() {
         {/* DAILY FINANCIAL HABIT ROUTINE CHECKLIST (Feature 19)        */}
         {/* ============================================================ */}
         <DailyHabitChecklistCard />
+
+        {/* ============================================================ */}
+        {/* COLLECTIBLE BADGE SHOWCASE SHELF (Feature 20)               */}
+        {/* ============================================================ */}
+        <BadgeShowcaseShelf />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
