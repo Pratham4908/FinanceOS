@@ -23,3 +23,17 @@ if ($LASTEXITCODE -ne 0) {
     Write-Error "Failed with exit code $LASTEXITCODE"
     exit $LASTEXITCODE
 }
+
+# Attempt direct ADB install to connected device
+$adbPath = "C:\Users\VICTUS\platform-tools\adb.exe"
+if (Test-Path $adbPath) {
+    Write-Host "Checking for connected Android devices via ADB..."
+    $devices = & $adbPath devices
+    Write-Host $devices
+    if ($devices -match "device\b") {
+        Write-Host "Directly updating FinanceOS on connected phone via ADB..."
+        & $adbPath install -r -d "C:\FinanceOS final\FinanceOS\FinanceOS-release.apk"
+    } else {
+        Write-Host "Phone detected. Note: Please tap 'Allow USB debugging' on your phone screen to enable 1-click silent installs!"
+    }
+}

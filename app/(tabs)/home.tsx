@@ -37,6 +37,7 @@ import { CelebrationParticleEngine } from "@/components/CelebrationParticleEngin
 import { InteractiveFluidArcGauge } from "@/components/InteractiveFluidArcGauge";
 import { InteractiveMoneylyBarChart } from "@/components/InteractiveMoneylyBarChart";
 import { StealthCalculatorModal } from "@/components/StealthCalculatorModal";
+import { MagneticPullRefresh } from "@/components/MagneticPullRefresh";
 import { AppUpdateModal } from "@/components/AppUpdateModal";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
@@ -515,7 +516,8 @@ export default function Home() {
 
   return (
     <View style={s.screen}>
-      <ScrollView
+      <MagneticPullRefresh onRefresh={refresh} refreshing={refreshing}>
+        <ScrollView
         contentContainerStyle={[
           s.content,
           {
@@ -1241,6 +1243,7 @@ export default function Home() {
           )}
         </View>
       </ScrollView>
+      </MagneticPullRefresh>
 
       {/* ============================================================ */}
       {/* FLOATING UNDO AND RECOVERY TOAST                             */}
