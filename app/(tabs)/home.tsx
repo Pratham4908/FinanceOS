@@ -64,6 +64,42 @@ import { BudgetAllocationCard } from "@/components/BudgetAllocationCard";
 import { EpfProjectorCard } from "@/components/EpfProjectorCard";
 import { FdLadderingCard } from "@/components/FdLadderingCard";
 import { InsuranceHlvCard } from "@/components/InsuranceHlvCard";
+import { PpfCalculatorCard } from "@/components/PpfCalculatorCard";
+import { CreditCardRewardValuationCard } from "@/components/CreditCardRewardValuationCard";
+import { HealthInsuranceTopUpCard } from "@/components/HealthInsuranceTopUpCard";
+import { FuelArbitrageCard } from "@/components/FuelArbitrageCard";
+import { ScssCard } from "@/components/ScssCard";
+import { PostalSavingsSuiteCard } from "@/components/PostalSavingsSuiteCard";
+import { HighYieldSavingsCard } from "@/components/HighYieldSavingsCard";
+import { OverdraftArbitrageCard } from "@/components/OverdraftArbitrageCard";
+import { RealEstateReitCard } from "@/components/RealEstateReitCard";
+import { SolarSuryaGharCard } from "@/components/SolarSuryaGharCard";
+import { VehicleTcoCard } from "@/components/VehicleTcoCard";
+import { WeddingBudgetAllocatorCard } from "@/components/WeddingBudgetAllocatorCard";
+import { NoCostEmiCard } from "@/components/NoCostEmiCard";
+import { ForexInwardRemittanceCard } from "@/components/ForexInwardRemittanceCard";
+import { GoldComparisonCard } from "@/components/GoldComparisonCard";
+import { HomeLoanTransferCard } from "@/components/HomeLoanTransferCard";
+import { IpoGmpRadarCard } from "@/components/IpoGmpRadarCard";
+import { SgbSecondaryArbitrageCard } from "@/components/SgbSecondaryArbitrageCard";
+import { DirectVsRegularMfCard } from "@/components/DirectVsRegularMfCard";
+import { SsyVsMfCard } from "@/components/SsyVsMfCard";
+import { CardMilestoneTrackerCard } from "@/components/CardMilestoneTrackerCard";
+import { GstThresholdCard } from "@/components/GstThresholdCard";
+import { SipStepUpAcceleratorCard } from "@/components/SipStepUpAcceleratorCard";
+import { LeaveEncashmentPill } from "@/components/LeaveEncashmentPill";
+import { Form15SentinelPill } from "@/components/Form15SentinelPill";
+import { TaxGainHarvestingPill } from "@/components/TaxGainHarvestingPill";
+import { RdCalculatorCard } from "@/components/RdCalculatorCard";
+import { CreditCardCashAdvanceCard } from "@/components/CreditCardCashAdvanceCard";
+import { Section80eeaPill } from "@/components/Section80eeaPill";
+import { Section54CapitalGainsCard } from "@/components/Section54CapitalGainsCard";
+import { Section54ecBondsCard } from "@/components/Section54ecBondsCard";
+import { SwpRetirementCard } from "@/components/SwpRetirementCard";
+import { BuyVsRentCompassCard } from "@/components/BuyVsRentCompassCard";
+import { SgbRbiRedemptionCard } from "@/components/SgbRbiRedemptionCard";
+import { AdvanceTaxForecasterCard } from "@/components/AdvanceTaxForecasterCard";
+import { CreditScoreHealthCard } from "@/components/CreditScoreHealthCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -76,6 +112,10 @@ import { InflationPill } from "@/components/InflationPill";
 import { SalaryPill } from "@/components/SalaryPill";
 import { LoanPrepaymentPill } from "@/components/LoanPrepaymentPill";
 import { NpsPill } from "@/components/NpsPill";
+import { SsyPill } from "@/components/SsyPill";
+import { PresumptiveTaxPill } from "@/components/PresumptiveTaxPill";
+import { GratuityPill } from "@/components/GratuityPill";
+import { EducationGoalPill } from "@/components/EducationGoalPill";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
 
@@ -648,6 +688,30 @@ export default function Home() {
             {/* National Pension System (NPS) Tier-1 Simulator (Feature 51) */}
             <NpsPill compact />
 
+            {/* Sukanya Samriddhi Yojana (SSY) Vault & Compounding Matrix (Feature 53) */}
+            <SsyPill compact />
+
+            {/* Section 44ADA Presumptive Tax Calculator (Feature 57) */}
+            <PresumptiveTaxPill compact />
+
+            {/* Gratuity Terminal Separation Benefit Engine (Feature 59) */}
+            <GratuityPill compact />
+
+            {/* College & Higher Education Inflation Projector (Feature 71) */}
+            <EducationGoalPill compact />
+
+            {/* Leave Encashment Tax Exemption (Feature 79) */}
+            <LeaveEncashmentPill compact />
+
+            {/* Form 15G / 15H FD TDS Sentinel (Feature 82) */}
+            <Form15SentinelPill compact />
+
+            {/* Section 112A LTCG Tax Gain Harvesting (Feature 85) */}
+            <TaxGainHarvestingPill compact />
+
+            {/* Section 80EEA Affordable Housing Extra ₹1.5L Shield (Feature 88) */}
+            <Section80eeaPill compact />
+
             {/* Stealth Privacy Calculator Disguise Button (Feature 8) */}
             <Pressable
               style={s.stealthToggleBtn}
@@ -900,6 +964,166 @@ export default function Home() {
           totalDebt={metrics.liabilitiesTotal}
           liquidAssets={metrics.cash + metrics.investmentValue}
         />
+
+        {/* ============================================================ */}
+        {/* PUBLIC PROVIDENT FUND (PPF) 15-YR EEE VAULT (Feature 54)     */}
+        {/* ============================================================ */}
+        <PpfCalculatorCard />
+
+        {/* ============================================================ */}
+        {/* REWARD POINTS TO MILES & LUXURY HOTELS (Feature 55)          */}
+        {/* ============================================================ */}
+        <CreditCardRewardValuationCard />
+
+        {/* ============================================================ */}
+        {/* HEALTH INSURANCE SUPER TOP-UP OPTIMIZER (Feature 56)        */}
+        {/* ============================================================ */}
+        <HealthInsuranceTopUpCard />
+
+        {/* ============================================================ */}
+        {/* EV VS PETROL FUEL RUNNING COST ARBITRAGE (Feature 58)        */}
+        {/* ============================================================ */}
+        <FuelArbitrageCard />
+
+        {/* ============================================================ */}
+        {/* SENIOR CITIZEN SAVINGS SCHEME (SCSS) VAULT (Feature 60)      */}
+        {/* ============================================================ */}
+        <ScssCard />
+
+        {/* ============================================================ */}
+        {/* POSTAL SAVINGS SUITE (POMIS, NSC, KVP) (Features 61, 62, 63) */}
+        {/* ============================================================ */}
+        <PostalSavingsSuiteCard />
+
+        {/* ============================================================ */}
+        {/* HIGH-YIELD SAVINGS RADAR & TIER OPTIMIZER (Feature 64)       */}
+        {/* ============================================================ */}
+        <HighYieldSavingsCard />
+
+        {/* ============================================================ */}
+        {/* OVERDRAFT VS PREMATURE FD LIQUIDATION (Feature 65)           */}
+        {/* ============================================================ */}
+        <OverdraftArbitrageCard />
+
+        {/* ============================================================ */}
+        {/* REAL ESTATE YIELD & REIT SIMULATOR (Features 66 & 67)        */}
+        {/* ============================================================ */}
+        <RealEstateReitCard />
+
+        {/* ============================================================ */}
+        {/* PM SURYA GHAR ROOFTOP SOLAR ROI (Feature 68)                 */}
+        {/* ============================================================ */}
+        <SolarSuryaGharCard />
+
+        {/* ============================================================ */}
+        {/* VEHICLE DEPRECIATION & 5-YR TCO (Feature 69)                 */}
+        {/* ============================================================ */}
+        <VehicleTcoCard />
+
+        {/* ============================================================ */}
+        {/* WEDDING & MILESTONE BUDGET ALLOCATOR (Feature 70)             */}
+        {/* ============================================================ */}
+        <WeddingBudgetAllocatorCard />
+
+        {/* ============================================================ */}
+        {/* NO-COST EMI TRAP & GST OVERHEAD RADAR (Feature 72)           */}
+        {/* ============================================================ */}
+        <NoCostEmiCard />
+
+        {/* ============================================================ */}
+        {/* INWARD FOREX & FIRC REMITTANCE SENTINEL (Feature 73)         */}
+        {/* ============================================================ */}
+        <ForexInwardRemittanceCard />
+
+        {/* ============================================================ */}
+        {/* PHYSICAL VS DIGITAL VS ETF VS SGB GOLD COMPASS (Feature 74)  */}
+        {/* ============================================================ */}
+        <GoldComparisonCard />
+
+        {/* ============================================================ */}
+        {/* HOME LOAN BALANCE TRANSFER & REFINANCING (Feature 75)        */}
+        {/* ============================================================ */}
+        <HomeLoanTransferCard />
+
+        {/* ============================================================ */}
+        {/* IPO LISTING GAIN & GREY MARKET PREMIUM (GMP) (Feature 76)     */}
+        {/* ============================================================ */}
+        <IpoGmpRadarCard />
+
+        {/* ============================================================ */}
+        {/* SGB SECONDARY MARKET ARBITRAGE & YTM CALCULATOR (Feature 77)  */}
+        {/* ============================================================ */}
+        <SgbSecondaryArbitrageCard />
+
+        {/* ============================================================ */}
+        {/* DIRECT VS REGULAR MUTUAL FUND COMMISSION RADAR (Feature 78)  */}
+        {/* ============================================================ */}
+        <DirectVsRegularMfCard />
+
+        {/* ============================================================ */}
+        {/* SSY VS MUTUAL FUND 21-YEAR WEALTH COMPARATOR (Feature 80)     */}
+        {/* ============================================================ */}
+        <SsyVsMfCard />
+
+        {/* ============================================================ */}
+        {/* CREDIT CARD MILESTONE & ANNUAL FEE REVERSAL (Feature 81)      */}
+        {/* ============================================================ */}
+        <CardMilestoneTrackerCard />
+
+        {/* ============================================================ */}
+        {/* GST COMPOSITION & REGISTRATION THRESHOLD RADAR (Feature 83)   */}
+        {/* ============================================================ */}
+        <GstThresholdCard />
+
+        {/* ============================================================ */}
+        {/* STEP-UP SIP ACCELERATOR & TIME-TO-CROREPATHI (Feature 84)    */}
+        {/* ============================================================ */}
+        <SipStepUpAcceleratorCard />
+
+        {/* ============================================================ */}
+        {/* RECURRING DEPOSIT (RD) QUARTERLY COMPOUNDING & TDS (Feature 86)*/}
+        {/* ============================================================ */}
+        <RdCalculatorCard />
+
+        {/* ============================================================ */}
+        {/* CREDIT CARD CASH ADVANCE & ATM WITHDRAWAL TRAP (Feature 87)   */}
+        {/* ============================================================ */}
+        <CreditCardCashAdvanceCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 54 / 54F RESIDENTIAL REINVESTMENT EXEMPTION (Feature 89)*/}
+        {/* ============================================================ */}
+        <Section54CapitalGainsCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 54EC REC / PFC / NHAI 5-YEAR BONDS (Feature 90)       */}
+        {/* ============================================================ */}
+        <Section54ecBondsCard />
+
+        {/* ============================================================ */}
+        {/* MUTUAL FUND SWP RETIREMENT PENSION ENGINE (Feature 91)        */}
+        {/* ============================================================ */}
+        <SwpRetirementCard />
+
+        {/* ============================================================ */}
+        {/* BUY VS RENT 20-YEAR FINANCIAL FEASIBILITY COMPASS (Feature 92) */}
+        {/* ============================================================ */}
+        <BuyVsRentCompassCard />
+
+        {/* ============================================================ */}
+        {/* SGB PREMATURE RBI REDEMPTION WINDOW CALENDAR (Feature 93)     */}
+        {/* ============================================================ */}
+        <SgbRbiRedemptionCard />
+
+        {/* ============================================================ */}
+        {/* ADVANCE TAX INSTALLMENT & SECTION 234B/C SHIELD (Feature 94)  */}
+        {/* ============================================================ */}
+        <AdvanceTaxForecasterCard />
+
+        {/* ============================================================ */}
+        {/* CREDIT SCORE HEALTH & CUR UTILIZATION SENTINEL (Feature 95)   */}
+        {/* ============================================================ */}
+        <CreditScoreHealthCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>

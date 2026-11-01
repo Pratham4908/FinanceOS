@@ -35,3 +35,4 @@ describe("Feature 49: EPF Passbook & 8.25% Interest Compounding Projector", () =
     expect(report.finalCorpusAtRetirement).toBeGreaterThan(5000000); // > 50L
   });
 });
+

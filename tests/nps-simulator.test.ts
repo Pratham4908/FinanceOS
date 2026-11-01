@@ -33,3 +33,4 @@ describe("Feature 51: National Pension System (NPS) Tier-1 Simulator", () => {
     expect(report.annuityCorpus).toBeCloseTo(report.totalMaturityCorpus * 0.4, -2);
   });
 });
+
