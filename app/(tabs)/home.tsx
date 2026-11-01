@@ -180,6 +180,16 @@ import { PpfLoanArbitrageCard } from "@/components/PpfLoanArbitrageCard";
 import { MwpActInsuranceCard } from "@/components/MwpActInsuranceCard";
 import { Section54fCap10CrCard } from "@/components/Section54fCap10CrCard";
 import { ArbitrageVsLiquidCard } from "@/components/ArbitrageVsLiquidCard";
+import { ScssEnhancedCard } from "@/components/ScssEnhancedCard";
+import { Section194nCashCard } from "@/components/Section194nCashCard";
+import { PpfPartialWithdrawalCard } from "@/components/PpfPartialWithdrawalCard";
+import { NpsTier1Section80ccd1bCard } from "@/components/NpsTier1Section80ccd1bCard";
+import { MotorInsuranceDefenseCard } from "@/components/MotorInsuranceDefenseCard";
+import { MfDividend194kCard } from "@/components/MfDividend194kCard";
+import { Eps95HigherPensionCard } from "@/components/Eps95HigherPensionCard";
+import { Section194iaPropertyCard } from "@/components/Section194iaPropertyCard";
+import { ScssExtensionBlockCard } from "@/components/ScssExtensionBlockCard";
+import { SgrbSecondaryYieldCard } from "@/components/SgrbSecondaryYieldCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -1592,6 +1602,56 @@ export default function Home() {
         {/* ARBITRAGE VS LIQUID FUND TAX SHIELD (Feature 175)           */}
         {/* ============================================================ */}
         <ArbitrageVsLiquidCard />
+
+        {/* ============================================================ */}
+        {/* SCSS ENHANCED ₹30 LAKH LIMIT & QUARTERLY YIELD (Feature 176) */}
+        {/* ============================================================ */}
+        <ScssEnhancedCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 194N CASH WITHDRAWAL TDS SENTINEL (Feature 177)      */}
+        {/* ============================================================ */}
+        <Section194nCashCard />
+
+        {/* ============================================================ */}
+        {/* PPF 7TH YEAR PARTIAL WITHDRAWAL LIQUIDITY (Feature 178)     */}
+        {/* ============================================================ */}
+        <PpfPartialWithdrawalCard />
+
+        {/* ============================================================ */}
+        {/* NPS TIER-1 SECTION 80CCD(1B) ₹50K SHIELD (Feature 179)      */}
+        {/* ============================================================ */}
+        <NpsTier1Section80ccd1bCard />
+
+        {/* ============================================================ */}
+        {/* MOTOR VEHICLE THIRD-PARTY MANDATE DEFENSE (Feature 180)     */}
+        {/* ============================================================ */}
+        <MotorInsuranceDefenseCard />
+
+        {/* ============================================================ */}
+        {/* MUTUAL FUND DIVIDEND 194K TDS & SWP SHIELD (Feature 181)    */}
+        {/* ============================================================ */}
+        <MfDividend194kCard />
+
+        {/* ============================================================ */}
+        {/* EPS-95 HIGHER PENSION SUPREME COURT VERDICT (Feature 182)   */}
+        {/* ============================================================ */}
+        <Eps95HigherPensionCard />
+
+        {/* ============================================================ */}
+        {/* SECTION 194-IA PROPERTY PURCHASE 1% TDS (Feature 183)       */}
+        {/* ============================================================ */}
+        <Section194iaPropertyCard />
+
+        {/* ============================================================ */}
+        {/* SCSS 3-YEAR EXTENSION BLOCK OPTIMIZER (Feature 184)         */}
+        {/* ============================================================ */}
+        <ScssExtensionBlockCard />
+
+        {/* ============================================================ */}
+        {/* SOVEREIGN GREEN BONDS SECONDARY GREENIUM (Feature 185)       */}
+        {/* ============================================================ */}
+        <SgrbSecondaryYieldCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
