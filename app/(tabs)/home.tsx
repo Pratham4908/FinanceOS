@@ -57,6 +57,7 @@ import { BullionVaultCard } from "@/components/BullionVaultCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
+import { DebtPayoffPill } from "@/components/DebtPayoffPill";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
 
@@ -601,6 +602,9 @@ export default function Home() {
 
             {/* Multi-Currency FX Converter & Travel Mode (Feature 30) */}
             <TravelModePill compact />
+
+            {/* Debt Snowball vs Avalanche Accelerator (Feature 34) */}
+            <DebtPayoffPill compact />
 
             {/* Stealth Privacy Calculator Disguise Button (Feature 8) */}
             <Pressable
