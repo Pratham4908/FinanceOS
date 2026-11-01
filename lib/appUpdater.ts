@@ -1,0 +1,188 @@
+import { Platform } from "react-native";
+import * as FileSystem from "expo-file-system";
+import * as IntentLauncher from "expo-intent-launcher";
+import * as Linking from "expo-linking";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+export const CURRENT_APP_VERSION = "1.0.0";
+export const CURRENT_APP_BUILD = 1001;
+
+const DISMISSED_UPDATE_KEY = "financeos_dismissed_update_version";
+
+export interface AppUpdateManifest {
+  version: string;
+  versionCode: number;
+  releaseDate: string;
+  title: string;
+  changelog: string[];
+  apkUrl: string;
+  directDownloadUrl?: string;
+  releaseNotes?: string;
+  mandatory?: boolean;
+}
+
+export interface CheckUpdateResult {
+  updateAvailable: boolean;
+  isMandatory: boolean;
+  manifest: AppUpdateManifest | null;
+  currentVersion: string;
+  currentBuild: number;
+}
+
+const UPDATE_MANIFEST_ENDPOINTS = [
+  "https://cdn.jsdelivr.net/gh/Pratham4908/FinanceOS@master/app-version.json",
+  "https://raw.githubusercontent.com/Pratham4908/FinanceOS/master/app-version.json",
+  "https://raw.githubusercontent.com/Pratham4908/FinanceOS/main/app-version.json",
+];
+
+/**
+ * Checks remote endpoints for a newer build of FinancesOS
+ */
+export async function checkForAppUpdate(ignoreDismissed = false): Promise<CheckUpdateResult> {
+  let manifest: AppUpdateManifest | null = null;
+
+  for (const url of UPDATE_MANIFEST_ENDPOINTS) {
+    try {
+      const cacheBuster = `?_cb=${Date.now()}`;
+      const res = await fetch(url + cacheBuster, {
+        headers: { "Cache-Control": "no-cache" },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.versionCode) {
+          manifest = data as AppUpdateManifest;
+          break;
+        }
+      }
+    } catch {
+      // Try next endpoint
+    }
+  }
+
+  if (!manifest) {
+    return {
+      updateAvailable: false,
+      isMandatory: false,
+      manifest: null,
+      currentVersion: CURRENT_APP_VERSION,
+      currentBuild: CURRENT_APP_BUILD,
+    };
+  }
+
+  const updateAvailable = manifest.versionCode > CURRENT_APP_BUILD;
+
+  if (!updateAvailable) {
+    return {
+      updateAvailable: false,
+      isMandatory: false,
+      manifest,
+      currentVersion: CURRENT_APP_VERSION,
+      currentBuild: CURRENT_APP_BUILD,
+    };
+  }
+
+  // Check if dismissed previously
+  if (!ignoreDismissed && !manifest.mandatory) {
+    try {
+      const dismissed = await AsyncStorage.getItem(DISMISSED_UPDATE_KEY);
+      if (dismissed === String(manifest.versionCode)) {
+        return {
+          updateAvailable: false,
+          isMandatory: false,
+          manifest,
+          currentVersion: CURRENT_APP_VERSION,
+          currentBuild: CURRENT_APP_BUILD,
+        };
+      }
+    } catch {}
+  }
+
+  return {
+    updateAvailable: true,
+    isMandatory: !!manifest.mandatory,
+    manifest,
+    currentVersion: CURRENT_APP_VERSION,
+    currentBuild: CURRENT_APP_BUILD,
+  };
+}
+
+/**
+ * Dismisses a specific update build number so user isn't pestered every launch
+ */
+export async function dismissUpdate(versionCode: number): Promise<void> {
+  try {
+    await AsyncStorage.setItem(DISMISSED_UPDATE_KEY, String(versionCode));
+  } catch {}
+}
+
+/**
+ * Downloads and installs the APK directly on Android device
+ */
+export async function downloadAndInstallApk(
+  apkUrl: string,
+  onProgress?: (progressPercent: number) => void
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    if (Platform.OS !== "android") {
+      // For web or iOS, open direct download link in browser
+      await Linking.openURL(apkUrl);
+      return { success: true };
+    }
+
+    const downloadDir = FileSystem.cacheDirectory || FileSystem.documentDirectory;
+    const targetFileUri = `${downloadDir}FinanceOS-update.apk`;
+
+    // Delete older cached update APK if present
+    const fileInfo = await FileSystem.getInfoAsync(targetFileUri);
+    if (fileInfo.exists) {
+      await FileSystem.deleteAsync(targetFileUri, { idempotent: true });
+    }
+
+    const downloadResumable = FileSystem.createDownloadResumable(
+      apkUrl,
+      targetFileUri,
+      {},
+      (downloadProgress) => {
+        if (downloadProgress.totalBytesExpectedToWrite > 0 && onProgress) {
+          const progress = Math.min(
+            100,
+            Math.round(
+              (downloadProgress.totalBytesWritten /
+                downloadProgress.totalBytesExpectedToWrite) *
+                100
+            )
+          );
+          onProgress(progress);
+        }
+      }
+    );
+
+    const downloadResult = await downloadResumable.downloadAsync();
+    if (!downloadResult || !downloadResult.uri) {
+      throw new Error("Download completed without valid file URI.");
+    }
+
+    // Convert file:// to content:// URI so Android PackageInstaller can access it
+    const contentUri = await FileSystem.getContentUriAsync(downloadResult.uri);
+
+    // Launch Android Package Installer intent directly
+    await IntentLauncher.startActivityAsync("android.intent.action.VIEW", {
+      data: contentUri,
+      flags: 1, // FLAG_GRANT_READ_URI_PERMISSION
+      type: "application/vnd.android.package-archive",
+    });
+
+    return { success: true };
+  } catch (err: any) {
+    // If native package intent fails, fallback to opening URL in device browser
+    try {
+      await Linking.openURL(apkUrl);
+      return { success: true };
+    } catch (fallbackErr: any) {
+      return {
+        success: false,
+        error: err?.message || fallbackErr?.message || "Failed to launch installer",
+      };
+    }
+  }
+}

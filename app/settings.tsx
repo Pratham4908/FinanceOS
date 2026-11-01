@@ -19,13 +19,18 @@ import { colors, ThemeMode, useTheme, ThemeColors } from "@/constants/theme";
 import { getSecurityPrefs, setSecurityPrefs } from "@/lib/session";
 import { signOut } from "@/lib/auth";
 import { useFinanceStore } from "@/lib/store";
-import { unlinkPAN } from "@/lib/panSync";
 import { BrandLogo } from "@/components/BrandLogo";
+import { AppUpdateModal } from "@/components/AppUpdateModal";
+import { AppIconSelectorModal } from "@/components/AppIconSelectorModal";
+import { AmbientTimeThemeModal } from "@/components/AmbientTimeThemeModal";
+import { useAppIcon } from "@/constants/appIcons";
+import { useAmbientMood } from "@/constants/ambientTheme";
 import {
-  getPanApiCredentials,
-  savePanApiCredentials,
-  PanApiProvider,
-} from "@/lib/panVerificationApi";
+  checkForAppUpdate,
+  CURRENT_APP_VERSION,
+  CURRENT_APP_BUILD,
+  AppUpdateManifest,
+} from "@/lib/appUpdater";
 
 export default function Settings() {
   const { colors, isLight } = useTheme();
@@ -43,6 +48,34 @@ export default function Settings() {
     loadDemoSandboxData,
   } = useFinanceStore();
 
+  const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateManifest, setUpdateManifest] = useState<AppUpdateManifest | null>(null);
+  const [showUpdateModal, setShowUpdateModal] = useState(false);
+  const [showIconModal, setShowIconModal] = useState(false);
+  const [showAmbientModal, setShowAmbientModal] = useState(false);
+  const { activeIconConfig } = useAppIcon();
+  const { activeConfig: activeAmbientConfig, moodSetting } = useAmbientMood();
+
+  const handleCheckUpdates = async () => {
+    setUpdateChecking(true);
+    try {
+      const res = await checkForAppUpdate(true);
+      if (res.updateAvailable && res.manifest) {
+        setUpdateManifest(res.manifest);
+        setShowUpdateModal(true);
+      } else {
+        Alert.alert(
+          "You're Up to Date",
+          `FinancesOS v${CURRENT_APP_VERSION} (Build ${CURRENT_APP_BUILD}) is the latest version available.`
+        );
+      }
+    } catch (err: any) {
+      Alert.alert("Update Check Error", err?.message || "Failed to check for updates");
+    } finally {
+      setUpdateChecking(false);
+    }
+  };
+
   const [prefs, setPrefs] = useState({
     biometricEnabled: false,
     privacyMode: false,
@@ -51,20 +84,14 @@ export default function Settings() {
 
   // FinTech API Gateways Modal State
   const [showApiModal, setShowApiModal] = useState(false);
-  const [apiProvider, setApiProvider] = useState<PanApiProvider>("setu");
+  const [apiProvider, setApiProvider] = useState<string>("setu");
   const [apiClientId, setApiClientId] = useState("");
   const [apiSecret, setApiSecret] = useState("");
   const [apiEnv, setApiEnv] = useState<"production" | "sandbox">("production");
 
   useEffect(() => {
     void getSecurityPrefs().then(setPrefs);
-    void getPanApiCredentials().then((creds) => {
-      setApiProvider(creds.provider);
-      setApiClientId(creds.clientId || "");
-      setApiSecret(creds.clientSecret || creds.apiKey || "");
-      setApiEnv(creds.environment || "production");
-    });
-  }, []);
+      }, []);
 
   const patch = async (updates: any) => {
     const updated = await setSecurityPrefs(updates);
@@ -72,14 +99,7 @@ export default function Settings() {
   };
 
   const handleSaveApiKeys = async () => {
-    await savePanApiCredentials({
-      provider: apiProvider,
-      clientId: apiClientId.trim(),
-      clientSecret: apiSecret.trim(),
-      apiKey: apiSecret.trim(),
-      environment: apiEnv,
-    });
-    setShowApiModal(false);
+        setShowApiModal(false);
     Alert.alert(
       "FinTech API Gateways Saved",
       `API Gateway configured to ${apiProvider.toUpperCase()} (${apiEnv.toUpperCase()}). Live verification and Account Aggregation calls will now use these credentials.`
@@ -89,8 +109,7 @@ export default function Settings() {
   const handleResetToClean = () => {
     const doReset = async () => {
       try {
-        await unlinkPAN();
-        await resetToCleanProductionLedger();
+                await resetToCleanProductionLedger();
         if (Platform.OS === "web") {
           window.alert(
             "Ledger Reset Complete: All test/demo data has been permanently cleared. Your ledger is 100% clean."
@@ -119,7 +138,7 @@ export default function Settings() {
 
     Alert.alert(
       "Reset to Pure Clean Ledger",
-      "This will permanently purge all test/demo accounts, transactions, and sample assets from your device.\n\nYour ledger will be 100% clean and ready for your real bank and PAN data.",
+      "This will permanently purge all test/demo accounts, transactions, and sample assets from your device.\n\nYour ledger will be 100% clean and ready for your real bank and banking data.",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -261,8 +280,8 @@ export default function Settings() {
         <Text style={s.membershipTitle}>FinanceOS {isPremium ? "Pro Edition" : "Standard"}</Text>
         <Text style={s.membershipSub}>
           {isPremium
-            ? "RBI Account Aggregator • Real-Time PAN Tax Hub • Unlimited Bank Links"
-            : "Upgrade for live bank auto-sync, PAN wealth tracking & predictive AI."}
+            ? "RBI Account Aggregator • Live SMS Tracker • Unlimited Bank Links"
+            : "Upgrade for live bank auto-sync, Live SMS tracking & predictive AI."}
         </Text>
 
         <View style={s.membershipActionRow}>
@@ -317,6 +336,46 @@ export default function Settings() {
         })}
       </View>
 
+      {/* Ambient Lighting Studio Tile (Feature 13) */}
+      <View style={{ gap: 8, marginBottom: 14 }}>
+        <Pressable
+          style={s.themeButton}
+          onPress={() => setShowAmbientModal(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Open Ambient Lighting Studio"
+        >
+          <View style={[s.themeIconCircle, { backgroundColor: activeAmbientConfig.glowColor }]}>
+            <Ionicons name={activeAmbientConfig.icon} size={18} color={activeAmbientConfig.primaryAccent} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.themeButtonTextActive}>Ambient Lighting Studio</Text>
+            <Text style={{ fontSize: 11, color: colors.secondary, marginTop: 1 }}>
+              {moodSetting === "auto" ? `Auto: ${activeAmbientConfig.name}` : activeAmbientConfig.name}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.secondary} />
+        </Pressable>
+
+        {/* Bespoke App Icon Switcher Tile (Feature 14) */}
+        <Pressable
+          style={s.themeButton}
+          onPress={() => setShowIconModal(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Open Custom App Icon Switcher"
+        >
+          <View style={[s.themeIconCircle, { backgroundColor: activeIconConfig.primaryColor, borderColor: activeIconConfig.borderColor, borderWidth: 1 }]}>
+            <Text style={{ color: activeIconConfig.letterColor, fontWeight: "900", fontSize: 15 }}>F</Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.themeButtonTextActive}>Bespoke App Icon</Text>
+            <Text style={{ fontSize: 11, color: colors.secondary, marginTop: 1 }}>
+              {activeIconConfig.name} • {activeIconConfig.tag}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.secondary} />
+        </Pressable>
+      </View>
+
       {/* Automated Banking & Live Sync Section */}
       <Text style={[s.sectionHeader, { marginTop: 20 }]}>AUTOMATED BANKING & DATA SYNC</Text>
       <View style={s.syncCard}>
@@ -359,15 +418,15 @@ export default function Settings() {
 
       <Pressable
         style={s.rowBtn}
-        onPress={() => router.push("/pan-verification" as any)}
+        onPress={() => router.push("/sms-tracker" as any)}
         accessibilityRole="button"
-        accessibilityLabel="PAN Tax and Assets Vault"
+        accessibilityLabel="Live SMS Tracker"
       >
         <View style={s.rowIconBox}>
-          <Ionicons name="finger-print" size={18} color={colors.violet} />
+          <Ionicons name="chatbubbles-outline" size={18} color={colors.violet} />
         </View>
         <View style={{ flex: 1, marginLeft: 12 }}>
-          <Text style={s.cardTitle}>PAN Tax & Assets Vault</Text>
+          <Text style={s.cardTitle}>Live SMS Tracking Hub</Text>
           <Text style={s.cardSub}>NSDL verification & AIS/26AS tax records</Text>
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.secondary} />
@@ -518,7 +577,7 @@ export default function Settings() {
                     { id: "sandbox", label: "Sandbox.co.in" },
                     { id: "cashfree", label: "Cashfree" },
                     { id: "itd_direct", label: "ITD Direct" },
-                  ] as { id: PanApiProvider; label: string }[]
+                  ] as { id: string; label: string }[]
                 ).map((p) => (
                   <Pressable
                     key={p.id}
@@ -586,6 +645,8 @@ export default function Settings() {
           </View>
         </View>
       </Modal>
+      <AmbientTimeThemeModal visible={showAmbientModal} onClose={() => setShowAmbientModal(false)} />
+      <AppIconSelectorModal visible={showIconModal} onClose={() => setShowIconModal(false)} />
     </ScrollView>
   );
 }

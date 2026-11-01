@@ -570,15 +570,15 @@ export default function Accounts(){
 
                 <Pressable
                   style={s.emptyButtonSecondary}
-                  onPress={()=>router.push("/pan-verification")}
+                  onPress={()=>router.push("/sms-tracker")}
                 >
                   <Ionicons
-                    name="finger-print"
+                    name="chatbubbles-outline"
                     size={17}
                     color={colors.primary}
                   />
                   <Text style={s.emptyButtonSecondaryText}>
-                    Verify PAN Card (Auto-Sync)
+                    Live SMS & Statement Sync
                   </Text>
                 </Pressable>
 

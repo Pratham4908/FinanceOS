@@ -17,6 +17,7 @@ import {formatINR} from "@/lib/finance";
 import {useFinanceStore} from "@/lib/store";
 import {Goal} from "@/lib/types";
 import {getGoalInsight} from "@/lib/goalInsights";
+import * as Haptics from "expo-haptics";
 
 export default function Goals(){
   const { colors, isLight } = useTheme();
@@ -43,6 +44,11 @@ export default function Goals(){
   const [amountMode,setAmountMode]=useState<"add"|"remove">("add");
   const [amountGoal,setAmountGoal]=useState<Goal|null>(null);
   const [amountValue,setAmountValue]=useState("");
+  const [celebrationGoal, setCelebrationGoal] = useState<{
+    goalName: string;
+    milestone: number;
+    target: number;
+  } | null>(null);
 
   const totalTarget=useMemo(
     ()=>goals.reduce((sum,g)=>sum+g.target,0),
@@ -192,11 +198,31 @@ export default function Goals(){
       return;
     }
 
+    const prevPct = Math.floor((amountGoal.current / amountGoal.target) * 100);
+    const nextPct = Math.floor((next / amountGoal.target) * 100);
+
     updateGoal(amountGoal.id,{
       current:next
     });
 
     closeAmountModal();
+
+    if (amountMode === "add") {
+      const milestones = [100, 75, 50, 25];
+      const crossed = milestones.find((m) => prevPct < m && nextPct >= m);
+      if (crossed) {
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        setCelebrationGoal({
+          goalName: amountGoal.name,
+          milestone: crossed,
+          target: amountGoal.target,
+        });
+      } else {
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      }
+    } else {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    }
   };
 
   const confirmDelete=(goal:Goal)=>{
@@ -367,6 +393,29 @@ export default function Goals(){
                 />
               </View>
 
+              {/* Milestone Indicator Badge */}
+              {percentage >= 100 ? (
+                <View style={s.milestone100Badge}>
+                  <Ionicons name="trophy" size={13} color="#FBBF24" />
+                  <Text style={s.milestone100Text}>🏆 Milestone: Goal Fully Achieved!</Text>
+                </View>
+              ) : percentage >= 75 ? (
+                <View style={s.milestone75Badge}>
+                  <Ionicons name="flame" size={13} color="#F97316" />
+                  <Text style={s.milestone75Text}>🔥 Final Stretch: 75% Milestone Reached</Text>
+                </View>
+              ) : percentage >= 50 ? (
+                <View style={s.milestone50Badge}>
+                  <Ionicons name="flash" size={13} color="#10B981" />
+                  <Text style={s.milestone50Text}>⚡ Halfway Mark: 50% Funded</Text>
+                </View>
+              ) : percentage >= 25 ? (
+                <View style={s.milestone25Badge}>
+                  <Ionicons name="leaf" size={13} color="#34D399" />
+                  <Text style={s.milestone25Text}>🌱 Strong Start: 25% Achieved</Text>
+                </View>
+              ) : null}
+
               <View style={s.statusRow}>
 
                 <View
@@ -447,6 +496,15 @@ export default function Goals(){
                 </View>
 
               </View>
+
+              {/* Quick Deposit / Top Up Action */}
+              <Pressable
+                style={s.quickDepositBtn}
+                onPress={() => openAmountModal(goal, "add")}
+              >
+                <Ionicons name="sparkles" size={15} color="#052e16" />
+                <Text style={s.quickDepositBtnText}>Deposit to Goal</Text>
+              </Pressable>
 
               <View style={s.actions}>
 
@@ -711,6 +769,45 @@ export default function Goals(){
 
         </View>
       )}
+
+      {/* Savings Goal Milestone Celebration Modal */}
+      <Modal
+        visible={!!celebrationGoal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCelebrationGoal(null)}
+      >
+        <View style={s.celebrationOverlay}>
+          <View style={s.celebrationCard}>
+            <View style={s.celebrationIconCircle}>
+              <Ionicons
+                name={celebrationGoal?.milestone === 100 ? "trophy" : "sparkles"}
+                size={38}
+                color={celebrationGoal?.milestone === 100 ? "#FBBF24" : "#10B981"}
+              />
+            </View>
+            <Text style={s.celebrationTitle}>
+              {celebrationGoal?.milestone === 100
+                ? "GOAL ACHIEVED!"
+                : `${celebrationGoal?.milestone}% MILESTONE!`}
+            </Text>
+            <Text style={s.celebrationSub}>
+              {celebrationGoal?.milestone === 100
+                ? `Incredible! You reached 100% of your ${celebrationGoal.goalName} target (${formatINR(celebrationGoal.target)}). Your financial discipline is paying off!`
+                : `Tremendous progress! You crossed the ${celebrationGoal?.milestone}% milestone for ${celebrationGoal?.goalName}. Keep the momentum going!`}
+            </Text>
+
+            <Pressable
+              style={s.celebrationPrimaryBtn}
+              onPress={() => setCelebrationGoal(null)}
+            >
+              <Text style={s.celebrationPrimaryBtnText}>
+                {celebrationGoal?.milestone === 100 ? "Celebrate & Reallocate Leftover" : "Keep Building"}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
 
     </View>
   );
@@ -1118,6 +1215,164 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   saveText:{
     color:"#fff",
     fontWeight:"900"
-  }
+  },
+
+  // Milestone Badges
+  milestone100Badge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "rgba(251, 191, 36, 0.15)",
+    borderColor: "rgba(251, 191, 36, 0.4)",
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    marginTop: 8,
+    alignSelf: "flex-start",
+  },
+  milestone100Text: {
+    fontSize: 11,
+    fontWeight: "900",
+    color: "#FBBF24",
+    letterSpacing: 0.3,
+  },
+  milestone75Badge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "rgba(249, 115, 22, 0.12)",
+    borderColor: "rgba(249, 115, 22, 0.35)",
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    marginTop: 8,
+    alignSelf: "flex-start",
+  },
+  milestone75Text: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "#FB923C",
+  },
+  milestone50Badge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "rgba(16, 185, 129, 0.12)",
+    borderColor: "rgba(16, 185, 129, 0.35)",
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    marginTop: 8,
+    alignSelf: "flex-start",
+  },
+  milestone50Text: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "#34D399",
+  },
+  milestone25Badge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "rgba(16, 185, 129, 0.08)",
+    borderColor: "rgba(16, 185, 129, 0.2)",
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    marginTop: 8,
+    alignSelf: "flex-start",
+  },
+  milestone25Text: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: colors.primary,
+  },
+
+  // Quick Deposit Action
+  quickDepositBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: colors.primary,
+    paddingVertical: 12,
+    borderRadius: 14,
+    marginTop: 12,
+    marginBottom: 6,
+  },
+  quickDepositBtnText: {
+    fontSize: 13,
+    fontWeight: "900",
+    color: "#052e16",
+    letterSpacing: 0.3,
+  },
+
+  // Celebration Modal Styles
+  celebrationOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.8)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 24,
+  },
+  celebrationCard: {
+    width: "100%",
+    maxWidth: 380,
+    backgroundColor: "#0B130E",
+    borderColor: "rgba(16, 185, 129, 0.35)",
+    borderWidth: 1.5,
+    borderRadius: 24,
+    padding: 24,
+    alignItems: "center",
+    shadowColor: "#10B981",
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.35,
+    shadowRadius: 20,
+    elevation: 12,
+  },
+  celebrationIconCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: "rgba(251, 191, 36, 0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(251, 191, 36, 0.3)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 16,
+  },
+  celebrationTitle: {
+    fontSize: 20,
+    fontWeight: "900",
+    color: "#FBBF24",
+    letterSpacing: 0.5,
+    textAlign: "center",
+    marginBottom: 8,
+  },
+  celebrationSub: {
+    fontSize: 13,
+    color: "#A7F3D0",
+    textAlign: "center",
+    lineHeight: 19,
+    marginBottom: 20,
+  },
+  celebrationPrimaryBtn: {
+    width: "100%",
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  celebrationPrimaryBtnText: {
+    fontSize: 13.5,
+    fontWeight: "900",
+    color: "#052e16",
+    letterSpacing: 0.4,
+  },
 
 });

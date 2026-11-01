@@ -4,7 +4,7 @@
  * Clean architectural export hierarchy:
  * 1. Domain Types & Models
  * 2. State Management (Zustand Store & Hydration)
- * 3. Fintech & Real Banking Ingestion (RBI AA, PAN, SMS, Statement)
+ * 3. SMS Live Financial Tracking Engine (Real Bank SMS, UPI Alerts & Auto-Sync)
  * 4. Financial Calculations & Intelligence (Net Worth, Budget, XIRR, Insights)
  * 5. Device Security & Biometric Sovereignty
  * 6. Cloud Synchronization & Auth Infrastructure
@@ -46,41 +46,19 @@ export type { GoalInsight, GoalStatus } from "./goalInsights";
 export { xirr } from "./xirr";
 export type { CashFlow } from "./xirr";
 
-// 4. Fintech Ingestion & Real Banking Services (100% Zero Mock Data)
-export {
-  validatePAN,
-  getLinkedPANData,
-  saveLinkedPANData,
-  unlinkPAN,
-  calculateTaxMetrics,
-  computeLiveLedgerMetrics,
-  parseAISData,
-  verifyAndSyncPAN,
-} from "./panSync";
-export type { TaxMetrics, AISRecord, PANVerificationData } from "./panSync";
-
-export {
-  SUPPORTED_FIPS,
-  initiateAAConsent,
-  authorizeAndFetchAA,
-} from "./accountAggregator";
-export type { DiscoveredAccount } from "./accountAggregator";
-
-export { executeBankAutoSync } from "./bankAutoSync";
-export type { SyncResult } from "./bankAutoSync";
-
-export {
-  parseBankStatement,
-  importParsedStatement,
-} from "./statementParser";
-export type { ParsedStatementResult } from "./statementParser";
-
+// 4. Live SMS Tracking Engine (Real Indian Banking & UPI Transactions)
 export {
   parseFinancialSMS,
+  parseMultipleSMS,
+  checkClipboardForFinancialSMS,
+  resetClipboardCache,
   importParsedSMSAlert,
+  importBatchSMSAlerts,
+  classifyIndianNarration,
+  SAMPLE_INDIAN_SMS_PRESETS,
   SAMPLE_INDIAN_SMS_ALERTS,
 } from "./smsTracker";
-export type { ParsedSMSAlert } from "./smsTracker";
+export type { ParsedSMSAlert, BankSMSPreset } from "./smsTracker";
 
 // 5. Security & Biometrics
 export {

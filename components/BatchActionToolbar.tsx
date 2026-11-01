@@ -1,0 +1,243 @@
+import React, { useEffect, useRef } from "react";
+import {
+  Animated,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import * as Haptics from "expo-haptics";
+import { Ionicons } from "@expo/vector-icons";
+import { formatINR } from "@/lib/finance";
+
+export interface BatchActionToolbarProps {
+  selectedCount: number;
+  totalAmount: number;
+  isAllSelected?: boolean;
+  onToggleSelectAll?: () => void;
+  onBulkCategorize: () => void;
+  onBulkDuplicate: () => void;
+  onBulkExport: () => void;
+  onBulkDelete: () => void;
+  onCancel: () => void;
+}
+
+export function BatchActionToolbar({
+  selectedCount,
+  totalAmount,
+  isAllSelected = false,
+  onToggleSelectAll,
+  onBulkCategorize,
+  onBulkDuplicate,
+  onBulkExport,
+  onBulkDelete,
+  onCancel,
+}: BatchActionToolbarProps) {
+  const slideAnim = useRef(new Animated.Value(100)).current;
+
+  useEffect(() => {
+    Animated.spring(slideAnim, {
+      toValue: 0,
+      friction: 8,
+      tension: 50,
+      useNativeDriver: Platform.OS !== "web",
+    }).start();
+  }, [slideAnim]);
+
+  const handleAction = (callback: () => void, feedback = Haptics.ImpactFeedbackStyle.Light) => {
+    void Haptics.impactAsync(feedback);
+    callback();
+  };
+
+  return (
+    <Animated.View
+      style={[
+        styles.container,
+        {
+          transform: [{ translateY: slideAnim }],
+        },
+      ]}
+    >
+      {/* Top Meta Header: Count & Selected Total */}
+      <View style={styles.metaRow}>
+        <View style={styles.countBadge}>
+          <Ionicons name="checkbox-outline" size={14} color="#34D399" />
+          <Text style={styles.countText}>
+            {selectedCount} Selected • {formatINR(totalAmount)}
+          </Text>
+        </View>
+
+        <View style={styles.metaActions}>
+          {onToggleSelectAll && (
+            <Pressable
+              style={styles.pillBtn}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={isAllSelected ? "Deselect all transactions" : "Select all transactions"}
+              onPress={() => handleAction(onToggleSelectAll)}
+            >
+              <Text style={styles.pillBtnText}>
+                {isAllSelected ? "Deselect All" : "Select All"}
+              </Text>
+            </Pressable>
+          )}
+
+          <Pressable
+            style={styles.closeBtn}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel="Cancel selection mode"
+            onPress={() => handleAction(onCancel)}
+          >
+            <Ionicons name="close" size={16} color="#94A3B8" />
+          </Pressable>
+        </View>
+      </View>
+
+      {/* Main Action Buttons Grid */}
+      <View style={styles.actionsRow}>
+        {/* Categorize */}
+        <Pressable
+          style={styles.actionBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Bulk re-categorize selected transactions"
+          onPress={() => handleAction(onBulkCategorize)}
+        >
+          <View style={[styles.actionIconBox, { backgroundColor: "rgba(52, 211, 153, 0.15)" }]}>
+            <Ionicons name="pricetag-outline" size={18} color="#34D399" />
+          </View>
+          <Text style={styles.actionLabel}>Category</Text>
+        </Pressable>
+
+        {/* Duplicate */}
+        <Pressable
+          style={styles.actionBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Bulk duplicate selected transactions"
+          onPress={() => handleAction(onBulkDuplicate)}
+        >
+          <View style={[styles.actionIconBox, { backgroundColor: "rgba(56, 189, 248, 0.15)" }]}>
+            <Ionicons name="copy-outline" size={18} color="#38BDF8" />
+          </View>
+          <Text style={styles.actionLabel}>Duplicate</Text>
+        </Pressable>
+
+        {/* Export */}
+        <Pressable
+          style={styles.actionBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Bulk export selected transactions to CSV"
+          onPress={() => handleAction(onBulkExport)}
+        >
+          <View style={[styles.actionIconBox, { backgroundColor: "rgba(251, 191, 36, 0.15)" }]}>
+            <Ionicons name="share-outline" size={18} color="#FBBF24" />
+          </View>
+          <Text style={styles.actionLabel}>Export</Text>
+        </Pressable>
+
+        {/* Delete */}
+        <Pressable
+          style={styles.actionBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Bulk delete selected transactions"
+          onPress={() => handleAction(onBulkDelete, Haptics.ImpactFeedbackStyle.Medium)}
+        >
+          <View style={[styles.actionIconBox, { backgroundColor: "rgba(244, 63, 94, 0.15)" }]}>
+            <Ionicons name="trash-outline" size={18} color="#FB7185" />
+          </View>
+          <Text style={[styles.actionLabel, { color: "#FB7185" }]}>Delete</Text>
+        </Pressable>
+      </View>
+    </Animated.View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    position: "absolute",
+    bottom: 24,
+    left: 16,
+    right: 16,
+    backgroundColor: "#0F172A",
+    borderRadius: 22,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 14,
+    borderWidth: 1.5,
+    borderColor: "rgba(52, 211, 153, 0.35)",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.5,
+    shadowRadius: 18,
+    elevation: 12,
+    zIndex: 999,
+  },
+  metaRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 10,
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(255, 255, 255, 0.08)",
+  },
+  countBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  countText: {
+    fontSize: 12.5,
+    fontWeight: "800",
+    color: "#F8FAFC",
+    letterSpacing: 0.2,
+  },
+  metaActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  pillBtn: {
+    backgroundColor: "rgba(255, 255, 255, 0.08)",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  pillBtnText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#CBD5E1",
+  },
+  closeBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: "rgba(255, 255, 255, 0.08)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  actionsRow: {
+    flexDirection: "row",
+    justifyContent: "space-around",
+    alignItems: "center",
+  },
+  actionBtn: {
+    alignItems: "center",
+    paddingHorizontal: 8,
+  },
+  actionIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 4,
+  },
+  actionLabel: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#E2E8F0",
+  },
+});
+

@@ -16,10 +16,24 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, useTheme, ThemeColors } from "@/constants/theme";
 import { formatINR } from "@/lib/finance";
+import { createId } from "@/lib/id";
 import { useFinanceStore } from "@/lib/store";
+import * as Clipboard from "expo-clipboard";
+import * as Haptics from "expo-haptics";
+import { BatchActionToolbar } from "@/components/BatchActionToolbar";
+import { SwipeableTransactionItem } from "@/components/SwipeableTransactionItem";
+import { SplitExpenseModal } from "@/components/SplitExpenseModal";
+import { ReceiptAttachmentModal } from "@/components/ReceiptAttachmentModal";
+import { TimelineHeatmapView, TimelineResolution } from "@/components/TimelineHeatmapView";
 import { Transaction } from "@/lib/types";
-import { parseBankStatement, importParsedStatement } from "@/lib/statementParser";
-import { parseFinancialSMS, importParsedSMSAlert, SAMPLE_INDIAN_SMS_ALERTS } from "@/lib/smsTracker";
+import {
+  parseFinancialSMS,
+  parseMultipleSMS,
+  importParsedSMSAlert,
+  importBatchSMSAlerts,
+  checkClipboardForFinancialSMS,
+  SAMPLE_INDIAN_SMS_PRESETS,
+} from "@/lib/smsTracker";
 
 const expenseCategories = [
   "Food",
@@ -68,6 +82,7 @@ export default function Transactions() {
   const {
     transactions,
     accounts,
+    addTransaction,
     addIncome,
     addExpense,
     addTransfer,
@@ -83,10 +98,207 @@ export default function Transactions() {
   // Modals
   const [showForm, setShowForm] = useState(false);
   const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
-  const [showStatementModal, setShowStatementModal] = useState(false);
-  const [stmtText, setStmtText] = useState("");
   const [showSmsModal, setShowSmsModal] = useState(false);
   const [smsText, setSmsText] = useState("");
+  const [splitTx, setSplitTx] = useState<Transaction | null>(null);
+  const [receiptTx, setReceiptTx] = useState<Transaction | null>(null);
+  const [actionToast, setActionToast] = useState<{ message: string; type: "success" | "info" } | null>(null);
+  const [timelineResolution, setTimelineResolution] = useState<TimelineResolution>("daily");
+  const [selectedHeatmapDate, setSelectedHeatmapDate] = useState<string | null>(null);
+  const [selectedHeatmapWeek, setSelectedHeatmapWeek] = useState<string | null>(null);
+
+  // Feature 12: Quick Multi-Select Batch Actions
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [showBulkCategoryModal, setShowBulkCategoryModal] = useState(false);
+
+  const isSelectionMode = selectedIds.size > 0;
+
+  const handleToggleSelect = (tx: Transaction) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(tx.id)) {
+        next.delete(tx.id);
+      } else {
+        next.add(tx.id);
+      }
+      return next;
+    });
+  };
+
+  const handleLongPress = (tx: Transaction) => {
+    setSelectedIds(new Set([tx.id]));
+  };
+
+  const handleToggleSelectAll = () => {
+    if (selectedIds.size === filtered.length && filtered.length > 0) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(filtered.map((t) => t.id)));
+    }
+  };
+
+  const handleCancelSelection = () => {
+    setSelectedIds(new Set());
+  };
+
+  const selectedTransactions = useMemo(() => {
+    return transactions.filter((t) => selectedIds.has(t.id));
+  }, [transactions, selectedIds]);
+
+  const selectedTotalAmount = useMemo(() => {
+    return selectedTransactions.reduce((acc, t) => acc + t.amount, 0);
+  }, [selectedTransactions]);
+
+  const handleBulkDuplicate = async () => {
+    if (selectedTransactions.length === 0) return;
+    try {
+      for (const tx of selectedTransactions) {
+        const newTx: Transaction = {
+          ...tx,
+          id: createId(),
+          merchant: tx.merchant ? `${tx.merchant} (Copy)` : undefined,
+          date: new Date().toISOString(),
+          source: "manual",
+        };
+        await addTransaction(newTx);
+      }
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setActionToast({
+        message: `Duplicated ${selectedTransactions.length} transactions 🎉`,
+        type: "success",
+      });
+      setSelectedIds(new Set());
+      setTimeout(() => setActionToast(null), 3500);
+    } catch {
+      Alert.alert("Error", "Could not duplicate selected transactions.");
+    }
+  };
+
+  const handleBulkExport = async () => {
+    if (selectedTransactions.length === 0) return;
+    try {
+      const csvLines = [
+        "Date,Merchant,Category,Type,PaymentMethod,Amount",
+        ...selectedTransactions.map(
+          (t) =>
+            `"${t.date}","${t.merchant || ""}","${t.category}","${t.type}","${t.paymentMethod || ""}","${t.amount}"`
+        ),
+      ];
+      await Clipboard.setStringAsync(csvLines.join("\n"));
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setActionToast({
+        message: `Exported ${selectedTransactions.length} transactions to Clipboard 📋`,
+        type: "success",
+      });
+      setTimeout(() => setActionToast(null), 3500);
+    } catch {
+      Alert.alert("Error", "Could not export transactions to clipboard.");
+    }
+  };
+
+  const handleBulkDelete = () => {
+    if (selectedTransactions.length === 0) return;
+    Alert.alert(
+      "Delete Selected Transactions?",
+      `Are you sure you want to permanently delete ${selectedTransactions.length} transaction(s) totaling ${formatINR(selectedTotalAmount)}?`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              for (const tx of selectedTransactions) {
+                await deleteTransaction(tx.id);
+              }
+              void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+              setActionToast({
+                message: `Deleted ${selectedTransactions.length} transactions 🗑️`,
+                type: "info",
+              });
+              setSelectedIds(new Set());
+              setTimeout(() => setActionToast(null), 3500);
+            } catch {
+              Alert.alert("Error", "Could not delete selected transactions.");
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleBulkCategorizeApply = async (newCategory: string) => {
+    setShowBulkCategoryModal(false);
+    if (selectedTransactions.length === 0) return;
+    try {
+      for (const tx of selectedTransactions) {
+        await updateTransaction(tx.id, { category: newCategory });
+      }
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setActionToast({
+        message: `Updated ${selectedTransactions.length} transactions to ${newCategory} 🏷️`,
+        type: "success",
+      });
+      setSelectedIds(new Set());
+      setTimeout(() => setActionToast(null), 3500);
+    } catch {
+      Alert.alert("Error", "Could not update transaction categories.");
+    }
+  };
+
+  const handleDuplicate = async (tx: Transaction) => {
+    try {
+      const newTx: Transaction = {
+        ...tx,
+        id: createId(),
+        merchant: tx.merchant ? `${tx.merchant} (Copy)` : undefined,
+        date: new Date().toISOString(),
+        source: "manual",
+      };
+      await addTransaction(newTx);
+      setActionToast({
+        message: `Duplicated ₹${tx.amount} (${tx.merchant || tx.category}) 🎉`,
+        type: "success",
+      });
+      setTimeout(() => setActionToast(null), 3500);
+    } catch {
+      Alert.alert("Error", "Could not duplicate transaction.");
+    }
+  };
+
+  const handleSplit = (tx: Transaction) => {
+    setSplitTx(tx);
+  };
+
+  const handleApplySplitShare = async (newShare: number) => {
+    if (!splitTx) return;
+    try {
+      await updateTransaction(splitTx.id, {
+        amount: newShare,
+        note: (splitTx.note ? splitTx.note + " • " : "") + `Split share (Original: ₹${splitTx.amount})`,
+      });
+      setActionToast({
+        message: `Adjusted to your share: ₹${newShare} ⚖️`,
+        type: "success",
+      });
+      setTimeout(() => setActionToast(null), 3500);
+    } catch {
+      Alert.alert("Error", "Could not update transaction share.");
+    }
+  };
+
+  const handleDeleteSwipe = async (tx: Transaction) => {
+    try {
+      await deleteTransaction(tx.id);
+      setActionToast({
+        message: `Deleted ${tx.merchant || tx.category || "Transaction"} 🗑️`,
+        type: "info",
+      });
+      setTimeout(() => setActionToast(null), 3500);
+    } catch {
+      Alert.alert("Error", "Could not delete transaction.");
+    }
+  };
 
   // Form State
   const [type, setType] = useState<"expense" | "income">("expense");
@@ -120,6 +332,19 @@ export default function Transactions() {
         )
           return false;
 
+        if (selectedHeatmapDate) {
+          const d = new Date(t.date);
+          const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+          if (key !== selectedHeatmapDate) return false;
+        }
+
+        if (selectedHeatmapWeek) {
+          const d = new Date(t.date);
+          const firstJan = new Date(d.getFullYear(), 0, 1);
+          const weekNum = Math.ceil(((d.getTime() - firstJan.getTime()) / 86400000 + firstJan.getDay() + 1) / 7);
+          if (`W${weekNum}` !== selectedHeatmapWeek) return false;
+        }
+
         if (q) {
           const matchMerchant = (t.merchant || "").toLowerCase().includes(q);
           const matchCategory = (t.category || "").toLowerCase().includes(q);
@@ -130,7 +355,7 @@ export default function Transactions() {
         return true;
       })
       .sort((a, b) => +new Date(b.date) - +new Date(a.date));
-  }, [transactions, search, filterType]);
+  }, [transactions, search, filterType, selectedHeatmapDate, selectedHeatmapWeek]);
 
   const summary = useMemo(() => {
     const expenses = filtered
@@ -241,9 +466,18 @@ export default function Transactions() {
           <View style={s.topActions}>
             <Pressable
               style={s.iconActionBtn}
-              onPress={() => setShowStatementModal(true)}
+              onPress={async () => {
+                const clip = await checkClipboardForFinancialSMS();
+                if (clip) {
+                  await importParsedSMSAlert(clip);
+                  Alert.alert("SMS Synced", "Logged " + clip.merchant + " (" + formatINR(clip.amount) + ") from clipboard!");
+                  await refresh();
+                } else {
+                  Alert.alert("Clipboard Scan", "No unrecorded bank SMS detected on clipboard.");
+                }
+              }}
             >
-              <Ionicons name="document-text-outline" size={18} color={colors.primary} />
+              <Ionicons name="clipboard-outline" size={18} color={colors.primary} />
             </Pressable>
             <Pressable
               style={s.iconActionBtn}
@@ -251,6 +485,27 @@ export default function Transactions() {
             >
               <Ionicons name="chatbubble-outline" size={18} color={colors.gold} />
             </Pressable>
+            {/* Multi-Select Toggle Button */}
+            <Pressable
+              style={[
+                s.iconActionBtn,
+                isSelectionMode && { backgroundColor: "rgba(16, 185, 129, 0.2)", borderColor: colors.primary },
+              ]}
+              onPress={() => {
+                if (isSelectionMode) {
+                  setSelectedIds(new Set());
+                } else if (filtered.length > 0) {
+                  setSelectedIds(new Set([filtered[0].id]));
+                }
+              }}
+            >
+              <Ionicons
+                name={isSelectionMode ? "checkmark-done" : "checkbox-outline"}
+                size={18}
+                color={colors.primary}
+              />
+            </Pressable>
+
             <Pressable
               style={s.primaryAddBtn}
               onPress={() => {
@@ -305,6 +560,14 @@ export default function Transactions() {
           })}
         </ScrollView>
 
+        {/* Swipe Interaction Helper */}
+        <View style={s.swipeHintBanner}>
+          <Ionicons name="swap-horizontal" size={13} color="#10B981" />
+          <Text style={s.swipeHintText}>
+            Swipe right to Duplicate • Swipe left to Split or Delete
+          </Text>
+        </View>
+
         {/* Summary Ribbon */}
         <View style={s.summaryRibbon}>
           <Text style={s.summaryItem}>
@@ -337,7 +600,7 @@ export default function Transactions() {
             <Ionicons name="receipt-outline" size={44} color={colors.muted} />
             <Text style={s.emptyTitle}>No matching transactions</Text>
             <Text style={s.emptySub}>
-              {search ? "Try searching for a different term" : "Import a statement or add transactions"}
+              {search ? "Try searching for a different term" : "Sync bank SMS alerts or add transactions"}
             </Text>
           </View>
         ) : (
@@ -354,48 +617,17 @@ export default function Transactions() {
                   <Text style={s.dateDivider}>{formatDateHeader(t.date)}</Text>
                 )}
 
-                <Pressable
-                  style={({ pressed }) => [s.txCard, pressed && s.cardPressed]}
-                  onPress={() => setSelectedTx(t)}
-                >
-                  <View
-                    style={[
-                      s.txIconBox,
-                      {
-                        backgroundColor: isIncome
-                          ? "rgba(16, 185, 129, 0.12)"
-                          : "rgba(255, 255, 255, 0.05)",
-                      },
-                    ]}
-                  >
-                    <Ionicons
-                      name={getMerchantIcon(t.merchant, t.category) as any}
-                      size={20}
-                      color={isIncome ? colors.green : colors.text}
-                    />
-                  </View>
-
-                  <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
-                    <Text style={s.txMerchant} numberOfLines={1}>
-                      {t.merchant || t.category || "Transaction"}
-                    </Text>
-                    <View style={s.txMeta}>
-                      <Text style={s.txCatBadge}>{t.category}</Text>
-                      <Text style={s.txMethodBadge}>{t.paymentMethod || "UPI"}</Text>
-                    </View>
-                  </View>
-
-                  <Text
-                    style={[
-                      s.txAmount,
-                      { color: isIncome ? colors.green : colors.text },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {isIncome ? "+" : "-"}
-                    {formatINR(t.amount)}
-                  </Text>
-                </Pressable>
+                <SwipeableTransactionItem
+                  transaction={t}
+                  onPress={(tx) => setSelectedTx(tx)}
+                  onDuplicate={handleDuplicate}
+                  onSplit={handleSplit}
+                  onDelete={handleDeleteSwipe}
+                  selectionMode={isSelectionMode}
+                  isSelected={selectedIds.has(t.id)}
+                  onLongPress={handleLongPress}
+                  onToggleSelect={handleToggleSelect}
+                />
               </View>
             );
           })
@@ -597,6 +829,34 @@ export default function Transactions() {
                   </View>
                 </View>
 
+                {/* Receipt & Notes Attachment Button (Feature 15) */}
+                <Pressable
+                  style={s.receiptAttachmentBtn}
+                  onPress={() => {
+                    const current = selectedTx;
+                    setSelectedTx(null);
+                    setReceiptTx(current);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Attach Receipt or Notes"
+                >
+                  <Ionicons
+                    name={selectedTx.receiptUri ? "receipt" : "receipt-outline"}
+                    size={17}
+                    color="#10B981"
+                  />
+                  <Text style={s.receiptAttachmentBtnText}>
+                    {selectedTx.receiptUri
+                      ? "View Attached Receipt / Invoice"
+                      : "Attach Receipt & Notes"}
+                  </Text>
+                  {selectedTx.tags && selectedTx.tags.length > 0 && (
+                    <View style={s.receiptTagBadge}>
+                      <Text style={s.receiptTagBadgeText}>{selectedTx.tags.length} tags</Text>
+                    </View>
+                  )}
+                </Pressable>
+
                 <Pressable style={s.deleteBtn} onPress={handleDeleteSelected}>
                   <Ionicons name="trash-outline" size={17} color={colors.rose} />
                   <Text style={s.deleteBtnText}>Delete Transaction</Text>
@@ -614,60 +874,92 @@ export default function Transactions() {
         </View>
       </Modal>
 
-      {/* STATEMENT PARSER QUICK MODAL */}
+      
+
+      {/* SPLIT EXPENSE MODAL */}
+      <SplitExpenseModal
+        visible={!!splitTx}
+        transaction={splitTx}
+        onClose={() => setSplitTx(null)}
+        onUpdateShare={handleApplySplitShare}
+      />
+
+      {/* RECEIPT ATTACHMENT MODAL (Feature 15) */}
+      <ReceiptAttachmentModal
+        visible={!!receiptTx}
+        transaction={receiptTx}
+        onClose={() => setReceiptTx(null)}
+      />
+
+      {/* FEATURE 12: BATCH ACTION TOOLBAR */}
+      {isSelectionMode && (
+        <BatchActionToolbar
+          selectedCount={selectedIds.size}
+          totalAmount={selectedTotalAmount}
+          isAllSelected={selectedIds.size === filtered.length && filtered.length > 0}
+          onToggleSelectAll={handleToggleSelectAll}
+          onBulkCategorize={() => setShowBulkCategoryModal(true)}
+          onBulkDuplicate={handleBulkDuplicate}
+          onBulkExport={handleBulkExport}
+          onBulkDelete={handleBulkDelete}
+          onCancel={handleCancelSelection}
+        />
+      )}
+
+      {/* BULK CATEGORIZE MODAL */}
       <Modal
-        visible={showStatementModal}
-        animationType="slide"
+        visible={showBulkCategoryModal}
         transparent
-        onRequestClose={() => setShowStatementModal(false)}
+        animationType="slide"
+        onRequestClose={() => setShowBulkCategoryModal(false)}
       >
         <View style={s.modalOverlay}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowStatementModal(false)} />
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setShowBulkCategoryModal(false)}
+          />
           <View style={s.modalSheet}>
             <View style={s.modalHandle} />
             <View style={s.modalHeader}>
-              <Text style={s.modalTitle}>Import Bank Statement</Text>
+              <Text style={s.modalTitle}>Bulk Re-Categorize</Text>
               <Pressable
-                onPress={() => setShowStatementModal(false)}
+                onPress={() => setShowBulkCategoryModal(false)}
                 style={s.modalCloseBtn}
               >
-                <Ionicons name="close" size={20} color={colors.secondary} />
+                <Ionicons name="close" size={20} color={colors.text} />
               </Pressable>
             </View>
-
-            <Text style={s.inputLabel}>Paste CSV rows or statement extract</Text>
-            <TextInput
-              style={[s.inputBox, { height: 110, textAlignVertical: "top" }]}
-              multiline
-              value={stmtText}
-              onChangeText={setStmtText}
-              placeholder="15/10/2026, Swiggy Food, 450.00, 0.00&#10;16/10/2026, Salary Credit, 0.00, 145000.00"
-              placeholderTextColor={colors.muted}
-            />
-
-            <Pressable
-              style={s.primaryModalBtn}
-              onPress={async () => {
-                if (!stmtText.trim()) return;
-                const result = parseBankStatement(stmtText);
-                const { importedCount } = await importParsedStatement(
-                  accounts[0]?.id || "a1",
-                  result.transactions
-                );
-                Alert.alert(
-                  "Import Success",
-                  `Parsed & synced ${importedCount} transactions from ${result.detectedBank}.`
-                );
-                setShowStatementModal(false);
-                setStmtText("");
-                await refresh();
-              }}
-            >
-              <Text style={s.primaryModalBtnText}>Parse & Import to Cloud</Text>
-            </Pressable>
+            <Text style={[s.inputLabel, { marginBottom: 12 }]}>
+              Choose category for {selectedTransactions.length} selected transactions:
+            </Text>
+            <ScrollView style={{ maxHeight: 280 }} showsVerticalScrollIndicator={false}>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingBottom: 24 }}>
+                {expenseCategories.map((cat) => (
+                  <Pressable
+                    key={cat}
+                    style={s.catChip}
+                    onPress={() => handleBulkCategorizeApply(cat)}
+                  >
+                    <Text style={s.catChipText}>{cat}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </ScrollView>
           </View>
         </View>
       </Modal>
+
+      {/* FLOATING ACTION TOAST */}
+      {actionToast && (
+        <View style={s.actionToast}>
+          <Ionicons
+            name={actionToast.type === "success" ? "checkmark-circle" : "information-circle"}
+            size={16}
+            color={actionToast.type === "success" ? "#10B981" : "#38BDF8"}
+          />
+          <Text style={s.actionToastText}>{actionToast.message}</Text>
+        </View>
+      )}
 
       {/* SMS AUTO-TRACKER QUICK MODAL */}
       <Modal
@@ -688,13 +980,13 @@ export default function Transactions() {
             </View>
 
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
-              {SAMPLE_INDIAN_SMS_ALERTS.map((sample, idx) => (
+              {SAMPLE_INDIAN_SMS_PRESETS.map((preset, idx) => (
                 <Pressable
                   key={idx}
                   style={s.chip}
-                  onPress={() => setSmsText(sample)}
+                  onPress={() => setSmsText(preset.text)}
                 >
-                  <Text style={s.chipText}>{sample.substring(0, 26)}...</Text>
+                  <Text style={s.chipText}>{preset.bank}: {preset.type === "income" ? "+" : "-"}{formatINR(preset.expectedAmount)}</Text>
                 </Pressable>
               ))}
             </ScrollView>
@@ -711,13 +1003,27 @@ export default function Transactions() {
             <Pressable
               style={s.primaryModalBtn}
               onPress={async () => {
+                if (!smsText.trim()) return;
+                const batch = parseMultipleSMS(smsText);
+                if (batch.length > 1) {
+                  const { importedCount, duplicateCount } = await importBatchSMSAlerts(batch);
+                  Alert.alert("Batch Complete", "Synced " + importedCount + " SMS transactions into your ledger" + (duplicateCount > 0 ? " (" + duplicateCount + " duplicates skipped)" : "") + ".");
+                  setShowSmsModal(false);
+                  setSmsText("");
+                  await refresh();
+                  return;
+                }
                 const alertData = parseFinancialSMS(smsText);
                 if (!alertData) {
                   Alert.alert("Parsing Error", "Could not detect a transactional bank SMS.");
                   return;
                 }
-                await importParsedSMSAlert(alertData);
-                Alert.alert("Imported", `Recorded ${alertData.merchant} of ${formatINR(alertData.amount)}.`);
+                const res = await importParsedSMSAlert(alertData);
+                if (res.isDuplicate) {
+                  Alert.alert("Duplicate Skipped", "This transaction has already been recorded in your ledger.");
+                } else {
+                  Alert.alert("Imported", "Recorded " + alertData.merchant + " of " + formatINR(alertData.amount) + ".");
+                }
                 setShowSmsModal(false);
                 setSmsText("");
                 await refresh();
@@ -745,6 +1051,49 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     backgroundColor: colors.background,
     borderBottomWidth: 1,
     borderBottomColor: "rgba(255, 255, 255, 0.08)",
+  },
+  swipeHintBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: "rgba(16, 185, 129, 0.08)",
+    borderWidth: 1,
+    borderColor: "rgba(16, 185, 129, 0.18)",
+    paddingVertical: 5,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    marginBottom: 8,
+  },
+  swipeHintText: {
+    fontSize: 10.5,
+    fontWeight: "700",
+    color: "#34D399",
+  },
+  actionToast: {
+    position: "absolute",
+    bottom: 24,
+    alignSelf: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#1E293B",
+    borderWidth: 1,
+    borderColor: "#10B981",
+    paddingVertical: 10,
+    paddingHorizontal: 18,
+    borderRadius: 14,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    elevation: 9,
+    zIndex: 999,
+  },
+  actionToastText: {
+    fontSize: 12.5,
+    fontWeight: "800",
+    color: "#FFFFFF",
   },
   headerTop: {
     flexDirection: "row",
@@ -1087,6 +1436,36 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontSize: 13,
     fontWeight: "800",
     color: colors.text,
+  },
+  receiptAttachmentBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    borderRadius: 14,
+    backgroundColor: "rgba(16, 185, 129, 0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(16, 185, 129, 0.3)",
+    marginBottom: 10,
+  },
+  receiptAttachmentBtnText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#10B981",
+  },
+  receiptTagBadge: {
+    backgroundColor: "rgba(16, 185, 129, 0.25)",
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    marginLeft: 4,
+  },
+  receiptTagBadgeText: {
+    fontSize: 10,
+    fontWeight: "800",
+    color: "#10B981",
   },
   deleteBtn: {
     flexDirection: "row",

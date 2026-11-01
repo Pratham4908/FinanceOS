@@ -1,0 +1,18 @@
+{
+  "version": "1.0.1",
+  "versionCode": 1002,
+  "releaseDate": "2026-10-31",
+  "minRequiredVersion": "1.0.0",
+  "title": "FinancesOS Major Update",
+  "changelog": [
+    "Living Net Worth smooth counter & animations",
+    "Live Indian Bank SMS Tracker & instant clipboard sync",
+    "Upcoming Payments & Bill Reminders hub",
+    "1-Tap Privacy Eye & Neutral Account Transfers",
+    "Satisfying haptic feedback & instant undo recovery"
+  ],
+  "apkUrl": "https://raw.githubusercontent.com/Pratham4908/FinanceOS/master/FinanceOS-release.apk",
+  "directDownloadUrl": "https://github.com/Pratham4908/FinanceOS/releases/latest/download/FinanceOS-release.apk",
+  "releaseNotes": "Performance improvements, extraordinary animations, and live SMS transaction tracking.",
+  "mandatory": false
+}

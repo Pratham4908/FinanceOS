@@ -368,23 +368,23 @@ export default function Connections(){
 
       </View>
 
-      {/* Direct PAN Verification Banner */}
+      {/* Live SMS Bank Tracker Banner */}
       <Pressable
         style={s.panBanner}
-        onPress={() => router.push("/pan-verification")}
+        onPress={() => router.push("/sms-tracker")}
       >
         <View style={s.panBannerIcon}>
-          <Ionicons name="finger-print" size={24} color={colors.primary} />
+          <Ionicons name="chatbubbles" size={24} color={colors.primary} />
         </View>
         <View style={{ flex: 1 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <Text style={s.panBannerTitle}>Direct PAN Verification</Text>
+            <Text style={s.panBannerTitle}>Live SMS Bank Tracker</Text>
             <View style={s.panNewBadge}>
-              <Text style={s.panNewBadgeText}>AUTO-SYNC</Text>
+              <Text style={s.panNewBadgeText}>LIVE SYNC</Text>
             </View>
           </View>
           <Text style={s.panBannerDesc}>
-            Auto-sync all banks, FDs, Demat investments, and loan liabilities via PAN
+            Instant bank SMS extraction, clipboard auto-sync & multi-account tracking
           </Text>
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.primary} />

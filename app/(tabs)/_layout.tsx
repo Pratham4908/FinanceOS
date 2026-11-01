@@ -1,14 +1,19 @@
-import { Tabs } from "expo-router";
+import { Tabs, router } from "expo-router";
+import { useState } from "react";
+import { RadialSpeedDial } from "@/components/RadialSpeedDial";
 import { Ionicons } from "@expo/vector-icons";
-import { Platform } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/constants/theme";
+import * as Haptics from "expo-haptics";
 
 export default function TabsLayout() {
   const { colors, themeMode } = useTheme();
   const insets = useSafeAreaInsets();
+  const [showSpeedDial, setShowSpeedDial] = useState(false);
 
   return (
+    <>
     <Tabs
       key={themeMode}
       screenOptions={{
@@ -47,21 +52,8 @@ export default function TabsLayout() {
           title: "Home",
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
-              name={focused ? "flash" : "flash-outline"}
-              size={22}
-              color={color}
-            />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="accounts"
-        options={{
-          title: "Accounts",
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons
-              name={focused ? "wallet" : "wallet-outline"}
-              size={22}
+              name={focused ? "home" : "home-outline"}
+              size={21}
               color={color}
             />
           ),
@@ -74,40 +66,99 @@ export default function TabsLayout() {
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? "receipt" : "receipt-outline"}
-              size={22}
+              size={21}
               color={color}
             />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="ai"
+        options={{
+          title: "AI Coach",
+          tabBarButton: () => (
+            <Pressable
+              onPress={() => {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+                setShowSpeedDial(true);
+              }}
+              style={{
+                top: -16,
+                justifyContent: "center",
+                alignItems: "center",
+              }}
+            >
+              <View
+                style={{
+                  width: 54,
+                  height: 54,
+                  borderRadius: 27,
+                  backgroundColor: colors.primary,
+                  justifyContent: "center",
+                  alignItems: "center",
+                  shadowColor: colors.primary,
+                  shadowOffset: { width: 0, height: 6 },
+                  shadowOpacity: 0.6,
+                  shadowRadius: 10,
+                  elevation: 9,
+                  borderWidth: 3,
+                  borderColor: colors.backgroundElevated,
+                }}
+              >
+                <Ionicons name="add" size={30} color="#052e16" />
+              </View>
+              <Text style={{ fontSize: 9.5, fontWeight: "900", color: colors.primary, marginTop: 2 }}>
+                Quick Action
+              </Text>
+            </Pressable>
           ),
         }}
       />
       <Tabs.Screen
         name="assets"
         options={{
-          title: "Wealth",
+          title: "Invest",
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
-              name={focused ? "pie-chart" : "pie-chart-outline"}
-              size={22}
+              name={focused ? "trending-up" : "trending-up-outline"}
+              size={21}
               color={color}
             />
           ),
         }}
       />
       <Tabs.Screen
-        name="more"
+        name="analytics"
         options={{
-          title: "Hub",
+          title: "Insights",
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
-              name={focused ? "apps" : "apps-outline"}
-              size={22}
+              name={focused ? "stats-chart" : "stats-chart-outline"}
+              size={21}
               color={color}
             />
           ),
         }}
       />
-      <Tabs.Screen name="analytics" options={{ href: null }} />
+      <Tabs.Screen name="accounts" options={{ href: null }} />
+      <Tabs.Screen name="more" options={{ href: null }} />
     </Tabs>
+      <RadialSpeedDial
+        visible={showSpeedDial}
+        onClose={() => setShowSpeedDial(false)}
+        onSelectAction={(action) => {
+          setShowSpeedDial(false);
+          if (action === "ai") {
+            router.push("/copilot" as any);
+          } else if (action === "sms") {
+            router.push("/sms-tracker" as any);
+          } else if (action === "expense" || action === "income") {
+            router.push("/(tabs)/transactions" as any);
+          } else if (action === "transfer") {
+            router.push("/(tabs)/home" as any);
+          }
+        }}
+      />
+    </>
   );
 }
-
