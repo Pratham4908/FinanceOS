@@ -49,6 +49,7 @@ import { NoSpendCalendarHeatmapCard } from "@/components/NoSpendCalendarHeatmapC
 import { WellnessRadarModal } from "@/components/WellnessRadarModal";
 import { SocialSavingsArenaCard } from "@/components/SocialSavingsArenaCard";
 import { SpendingLeakRadarCard } from "@/components/SpendingLeakRadarCard";
+import { CashflowForecastCard } from "@/components/CashflowForecastCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
@@ -742,6 +743,14 @@ export default function Home() {
         {/* SPENDING LEAK RADAR & DEDUCTION SENTINEL (Feature 24)        */}
         {/* ============================================================ */}
         <SpendingLeakRadarCard />
+
+        {/* ============================================================ */}
+        {/* CASH FLOW VELOCITY & MONTH-END FORECASTER (Feature 26)       */}
+        {/* ============================================================ */}
+        <CashflowForecastCard
+          currentCash={metrics.cash}
+          monthlyExpensesSoFar={metrics.expenses}
+        />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>

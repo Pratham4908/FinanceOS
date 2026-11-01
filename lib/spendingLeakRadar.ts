@@ -91,3 +91,4 @@ export function resolveSpendingLeak(
 ): SpendingLeakItem[] {
   return leaks.map((l) => (l.id === leakId ? { ...l, isResolved: true } : l));
 }
+

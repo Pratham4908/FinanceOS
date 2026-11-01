@@ -53,3 +53,4 @@ describe("Feature 21: No-Spend Challenge Calendar Heatmap", () => {
     expect(data.totalSavedEstimate).toBe(data.noSpendDaysCount * 1200);
   });
 });
+

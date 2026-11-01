@@ -42,3 +42,4 @@ describe("Feature 25: Weekly Financial Wrap-Up Story Cards", () => {
     expect(wrap.slides[0].accentColor).toBe("#F59E0B");
   });
 });
+

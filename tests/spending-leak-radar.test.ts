@@ -37,3 +37,4 @@ describe("Feature 24: Spending Leak Radar & Stealth Deduction Scanner", () => {
     expect(scan.annualPotentialSavings).toBe(0);
   });
 });
+
