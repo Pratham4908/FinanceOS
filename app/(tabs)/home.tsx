@@ -220,6 +220,16 @@ import { PomisPrematureCard } from "@/components/PomisPrematureCard";
 import { PoliticalContributionCard } from "@/components/PoliticalContributionCard";
 import { SgbLoanCollateralCard } from "@/components/SgbLoanCollateralCard";
 import { Section194iaJointPartiesCard } from "@/components/Section194iaJointPartiesCard";
+import { ScssDefenceRetireeCard } from "@/components/ScssDefenceRetireeCard";
+import { Section194iaIncidentalCard } from "@/components/Section194iaIncidentalCard";
+import { SgbSecondaryHoldingCard } from "@/components/SgbSecondaryHoldingCard";
+import { SsyNriStatusCard } from "@/components/SsyNriStatusCard";
+import { RoyaltyDeduction80qqb80rrbCard } from "@/components/RoyaltyDeduction80qqb80rrbCard";
+import { Section194baOnlineGamingCard } from "@/components/Section194baOnlineGamingCard";
+import { PomisJointTransferCard } from "@/components/PomisJointTransferCard";
+import { StampDutyRegistration80cCard } from "@/components/StampDutyRegistration80cCard";
+import { SgbTrancheCalendarCard } from "@/components/SgbTrancheCalendarCard";
+import { Section206c1hGoodsTcsCard } from "@/components/Section206c1hGoodsTcsCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -1832,6 +1842,56 @@ export default function Home() {
         {/* SEC 194-IA JOINT PARTIES ALLOCATION (Feature 215)            */}
         {/* ============================================================ */}
         <Section194iaJointPartiesCard />
+
+        {/* ============================================================ */}
+        {/* SCSS DEFENCE RETIREE AGE 50 RULE (Feature 216)                */}
+        {/* ============================================================ */}
+        <ScssDefenceRetireeCard />
+
+        {/* ============================================================ */}
+        {/* SEC 194-IA INCIDENTAL COST AGGREGATOR (Feature 217)          */}
+        {/* ============================================================ */}
+        <Section194iaIncidentalCard />
+
+        {/* ============================================================ */}
+        {/* SGB SECONDARY MARKET 1Y HOLDING LTCG (Feature 218)           */}
+        {/* ============================================================ */}
+        <SgbSecondaryHoldingCard />
+
+        {/* ============================================================ */}
+        {/* SSY NRI STATUS LOSS & DEEMED CLOSURE (Feature 219)           */}
+        {/* ============================================================ */}
+        <SsyNriStatusCard />
+
+        {/* ============================================================ */}
+        {/* SEC 80QQB & 80RRB ROYALTY DEDUCTION (Feature 220)            */}
+        {/* ============================================================ */}
+        <RoyaltyDeduction80qqb80rrbCard />
+
+        {/* ============================================================ */}
+        {/* SEC 194BA ONLINE GAMING 30% TDS (Feature 221)                */}
+        {/* ============================================================ */}
+        <Section194baOnlineGamingCard />
+
+        {/* ============================================================ */}
+        {/* POMIS SINGLE TO JOINT CONVERSION (Feature 222)               */}
+        {/* ============================================================ */}
+        <PomisJointTransferCard />
+
+        {/* ============================================================ */}
+        {/* SEC 80C STAMP DUTY & 5Y CLAWBACK (Feature 223)               */}
+        {/* ============================================================ */}
+        <StampDutyRegistration80cCard />
+
+        {/* ============================================================ */}
+        {/* SGB TRANCHE RBI EXIT CALENDAR (Feature 224)                  */}
+        {/* ============================================================ */}
+        <SgbTrancheCalendarCard />
+
+        {/* ============================================================ */}
+        {/* SEC 206C(1H) GOODS TCS SENTINEL (Feature 225)                */}
+        {/* ============================================================ */}
+        <Section206c1hGoodsTcsCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
