@@ -46,6 +46,7 @@ import { SaverXpPill } from "@/components/SaverXpPill";
 import { DailyHabitChecklistCard } from "@/components/DailyHabitChecklistCard";
 import { BadgeShowcaseShelf } from "@/components/BadgeShowcaseShelf";
 import { NoSpendCalendarHeatmapCard } from "@/components/NoSpendCalendarHeatmapCard";
+import { WellnessRadarModal } from "@/components/WellnessRadarModal";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
 
@@ -154,6 +155,7 @@ export default function Home() {
   const [updateManifest, setUpdateManifest] = useState<AppUpdateManifest | null>(null);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
   const [showStealthCalculator, setShowStealthCalculator] = useState(false);
+  const [showWellnessRadar, setShowWellnessRadar] = useState(false);
 
   // Visual Mockup Interactive States
   const [weeklyTab, setWeeklyTab] = useState<"expense" | "income">("expense");
@@ -548,12 +550,16 @@ export default function Home() {
           <View style={{ flex: 1 }}>
             <Text style={s.greetingText}>{greeting}, Alex</Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4, flexWrap: "wrap" }}>
-              <View style={s.wellnessPill}>
+              <Pressable
+                onPress={() => setShowWellnessRadar(true)}
+                style={({ pressed }) => [s.wellnessPill, pressed && { opacity: 0.8 }]}
+              >
                 <View style={s.wellnessDot} />
                 <Text style={s.wellnessText}>
                   Financial Wellness Score: <Text style={{ color: "#34D399", fontWeight: "900" }}>{metrics.wellnessScore}/100</Text>
                 </Text>
-              </View>
+                <Ionicons name="sparkles" size={11} color="#34D399" style={{ marginLeft: 4 }} />
+              </Pressable>
               {/* Saver Level Up XP System (Feature 18) */}
               <SaverXpPill compact />
             </View>
@@ -1775,6 +1781,18 @@ export default function Home() {
         visible={showUpdateModal}
         manifest={updateManifest}
         onClose={() => setShowUpdateModal(false)}
+      />
+
+      <WellnessRadarModal
+        visible={showWellnessRadar}
+        onClose={() => setShowWellnessRadar(false)}
+        monthlyIncome={metrics.income}
+        monthlySavings={metrics.savings}
+        totalDebt={metrics.creditDebt}
+        liquidCash={metrics.cash}
+        monthlyExpenses={metrics.expenses}
+        isOverBudget={metrics.isOverBudget}
+        investmentTotal={metrics.investmentValue}
       />
     </View>
   );
