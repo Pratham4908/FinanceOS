@@ -106,3 +106,4 @@ export function calculatePresumptiveTax(config: PresumptiveTaxConfig): Presumpti
     penalInterestSection234CPerMonthIfDelayed: penalInterest,
   };
 }
+

@@ -31,3 +31,4 @@ describe("Feature 60: Senior Citizen Savings Scheme (SCSS) Quarterly Dividend Ma
     expect(reportUnder.depositAmount).toBe(1000);
   });
 });
+

@@ -36,3 +36,4 @@ describe("Feature 57: Section 44ADA Freelance / Professional Presumptive Taxatio
     expect(report.grossReceipts).toBe(MAX_44ADA_LIMIT);
   });
 });
+

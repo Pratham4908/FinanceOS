@@ -28,3 +28,4 @@ describe("Feature 61: Post Office Monthly Income Scheme (POMIS) Cash Flow Engine
     expect(report.monthlyPayoutInr).toBe(5550); // (9L * 7.4%) / 12
   });
 });
+

@@ -84,3 +84,4 @@ export function calculateSsyProjection(params: SsyParameters): SsyReport {
     timeline,
   };
 }
+

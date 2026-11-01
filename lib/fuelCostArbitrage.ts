@@ -75,3 +75,4 @@ export function calculateFuelArbitrage(config: CommuteConfig): FuelArbitrageRepo
     annualCo2SavedKg,
   };
 }
+

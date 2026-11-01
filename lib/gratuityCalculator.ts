@@ -61,3 +61,4 @@ export function calculateGratuity(input: GratuityInput): GratuityReport {
       : `(15 × ₹${basic.toLocaleString("en-IN")} × ${effectiveYears} yrs) ÷ 30 days`,
   };
 }
+

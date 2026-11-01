@@ -72,6 +72,14 @@ import { ScssCard } from "@/components/ScssCard";
 import { PostalSavingsSuiteCard } from "@/components/PostalSavingsSuiteCard";
 import { HighYieldSavingsCard } from "@/components/HighYieldSavingsCard";
 import { OverdraftArbitrageCard } from "@/components/OverdraftArbitrageCard";
+import { RealEstateReitCard } from "@/components/RealEstateReitCard";
+import { SolarSuryaGharCard } from "@/components/SolarSuryaGharCard";
+import { VehicleTcoCard } from "@/components/VehicleTcoCard";
+import { WeddingBudgetAllocatorCard } from "@/components/WeddingBudgetAllocatorCard";
+import { NoCostEmiCard } from "@/components/NoCostEmiCard";
+import { ForexInwardRemittanceCard } from "@/components/ForexInwardRemittanceCard";
+import { GoldComparisonCard } from "@/components/GoldComparisonCard";
+import { HomeLoanTransferCard } from "@/components/HomeLoanTransferCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -87,6 +95,7 @@ import { NpsPill } from "@/components/NpsPill";
 import { SsyPill } from "@/components/SsyPill";
 import { PresumptiveTaxPill } from "@/components/PresumptiveTaxPill";
 import { GratuityPill } from "@/components/GratuityPill";
+import { EducationGoalPill } from "@/components/EducationGoalPill";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
 import * as Haptics from "expo-haptics";
 
@@ -668,6 +677,9 @@ export default function Home() {
             {/* Gratuity Terminal Separation Benefit Engine (Feature 59) */}
             <GratuityPill compact />
 
+            {/* College & Higher Education Inflation Projector (Feature 71) */}
+            <EducationGoalPill compact />
+
             {/* Stealth Privacy Calculator Disguise Button (Feature 8) */}
             <Pressable
               style={s.stealthToggleBtn}
@@ -960,6 +972,46 @@ export default function Home() {
         {/* OVERDRAFT VS PREMATURE FD LIQUIDATION (Feature 65)           */}
         {/* ============================================================ */}
         <OverdraftArbitrageCard />
+
+        {/* ============================================================ */}
+        {/* REAL ESTATE YIELD & REIT SIMULATOR (Features 66 & 67)        */}
+        {/* ============================================================ */}
+        <RealEstateReitCard />
+
+        {/* ============================================================ */}
+        {/* PM SURYA GHAR ROOFTOP SOLAR ROI (Feature 68)                 */}
+        {/* ============================================================ */}
+        <SolarSuryaGharCard />
+
+        {/* ============================================================ */}
+        {/* VEHICLE DEPRECIATION & 5-YR TCO (Feature 69)                 */}
+        {/* ============================================================ */}
+        <VehicleTcoCard />
+
+        {/* ============================================================ */}
+        {/* WEDDING & MILESTONE BUDGET ALLOCATOR (Feature 70)             */}
+        {/* ============================================================ */}
+        <WeddingBudgetAllocatorCard />
+
+        {/* ============================================================ */}
+        {/* NO-COST EMI TRAP & GST OVERHEAD RADAR (Feature 72)           */}
+        {/* ============================================================ */}
+        <NoCostEmiCard />
+
+        {/* ============================================================ */}
+        {/* INWARD FOREX & FIRC REMITTANCE SENTINEL (Feature 73)         */}
+        {/* ============================================================ */}
+        <ForexInwardRemittanceCard />
+
+        {/* ============================================================ */}
+        {/* PHYSICAL VS DIGITAL VS ETF VS SGB GOLD COMPASS (Feature 74)  */}
+        {/* ============================================================ */}
+        <GoldComparisonCard />
+
+        {/* ============================================================ */}
+        {/* HOME LOAN BALANCE TRANSFER & REFINANCING (Feature 75)        */}
+        {/* ============================================================ */}
+        <HomeLoanTransferCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>

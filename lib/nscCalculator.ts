@@ -74,3 +74,4 @@ export function calculateNsc(params: NscParameters): NscReport {
     year5TaxableInterestInr: year5Interest,
   };
 }
+

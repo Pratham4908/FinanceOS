@@ -33,3 +33,4 @@ describe("Feature 53: Sukanya Samriddhi Yojana (SSY) Wealth Vault", () => {
     expect(reportUnder.totalPrincipalInvested).toBe(250 * 15);
   });
 });
+

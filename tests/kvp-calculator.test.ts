@@ -22,3 +22,4 @@ describe("Feature 63: Kisan Vikas Patra (KVP) Doubling Timeline Engine", () => {
     expect(report.maturityAmountInr).toBe(2000);
   });
 });
+

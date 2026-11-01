@@ -41,3 +41,4 @@ describe("Feature 54: Public Provident Fund (PPF) 15-Year EEE Compounding Matrix
     expect(reportOver.annualDeposit).toBe(MAX_PPF_ANNUAL_DEPOSIT);
   });
 });
+

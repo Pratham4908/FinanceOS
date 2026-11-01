@@ -30,3 +30,4 @@ describe("Feature 55: Credit Card Reward Points to Air Miles & Luxury Hotel Arbi
     expect(report.card.id).toBe(SUPPORTED_CARDS[0].id);
   });
 });
+

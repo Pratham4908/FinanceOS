@@ -25,3 +25,4 @@ describe("Feature 58: Fuel Expense & EV vs Petrol Running Cost Arbitrage", () =>
     expect(report.monthlyFuelSavingsInr).toBeGreaterThan(1500);
   });
 });
+

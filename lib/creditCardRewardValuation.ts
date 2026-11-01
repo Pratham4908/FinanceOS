@@ -105,3 +105,4 @@ export function calculateRewardValuation(cardId: string, points: number): Reward
     recommendation,
   };
 }
+
