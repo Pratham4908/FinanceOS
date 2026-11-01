@@ -100,6 +100,16 @@ import { BuyVsRentCompassCard } from "@/components/BuyVsRentCompassCard";
 import { SgbRbiRedemptionCard } from "@/components/SgbRbiRedemptionCard";
 import { AdvanceTaxForecasterCard } from "@/components/AdvanceTaxForecasterCard";
 import { CreditScoreHealthCard } from "@/components/CreditScoreHealthCard";
+import { NpsSection80ccdCard } from "@/components/NpsSection80ccdCard";
+import { DividendTaxTrackerCard } from "@/components/DividendTaxTrackerCard";
+import { SftTransactionRadarCard } from "@/components/SftTransactionRadarCard";
+import { EvSection80eebCard } from "@/components/EvSection80eebCard";
+import { CenturyTripleComparisonCard } from "@/components/CenturyTripleComparisonCard";
+import { FinancialMasteryDashboardCard } from "@/components/FinancialMasteryDashboardCard";
+import { CriticalIllness80ddbPill } from "@/components/CriticalIllness80ddbPill";
+import { P2pLendingCard } from "@/components/P2pLendingCard";
+import { CorporateFdCard } from "@/components/CorporateFdCard";
+import { TollFuelSurchargeCard } from "@/components/TollFuelSurchargeCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -712,6 +722,9 @@ export default function Home() {
             {/* Section 80EEA Affordable Housing Extra ₹1.5L Shield (Feature 88) */}
             <Section80eeaPill compact />
 
+            {/* Section 80DDB Critical Illness Medical Deduction Shield (Feature 102) */}
+            <CriticalIllness80ddbPill compact />
+
             {/* Stealth Privacy Calculator Disguise Button (Feature 8) */}
             <Pressable
               style={s.stealthToggleBtn}
@@ -1124,6 +1137,51 @@ export default function Home() {
         {/* CREDIT SCORE HEALTH & CUR UTILIZATION SENTINEL (Feature 95)   */}
         {/* ============================================================ */}
         <CreditScoreHealthCard />
+
+        {/* ============================================================ */}
+        {/* NPS SECTION 80CCD(1B) ADDITIONAL ₹50k TAX SHIELD (Feature 96) */}
+        {/* ============================================================ */}
+        <NpsSection80ccdCard />
+
+        {/* ============================================================ */}
+        {/* DIVIDEND TAX & SECTION 194 TDS SENTINEL (Feature 97)          */}
+        {/* ============================================================ */}
+        <DividendTaxTrackerCard />
+
+        {/* ============================================================ */}
+        {/* HIGH-VALUE SFT & AIS INCOME TAX RADAR (Feature 98)            */}
+        {/* ============================================================ */}
+        <SftTransactionRadarCard />
+
+        {/* ============================================================ */}
+        {/* EV LOAN SECTION 80EEB ₹1.5L INTEREST SHIELD (Feature 99)      */}
+        {/* ============================================================ */}
+        <EvSection80eebCard />
+
+        {/* ============================================================ */}
+        {/* CENTURY TRIPLE WEALTH: SSY VS PPF VS EQUITY (Feature 100)     */}
+        {/* ============================================================ */}
+        <CenturyTripleComparisonCard />
+
+        {/* ============================================================ */}
+        {/* FINANCIAL FREEDOM MASTERY - 101 FEATURES DASHBOARD (Feature 101)*/}
+        {/* ============================================================ */}
+        <FinancialMasteryDashboardCard />
+
+        {/* ============================================================ */}
+        {/* P2P LENDING RISK-ADJUSTED ARBITRAGE & NPA SHIELD (Feature 103)*/}
+        {/* ============================================================ */}
+        <P2pLendingCard />
+
+        {/* ============================================================ */}
+        {/* CORPORATE FD VS BANK FD SPREAD & CREDIT RISK (Feature 104)    */}
+        {/* ============================================================ */}
+        <CorporateFdCard />
+
+        {/* ============================================================ */}
+        {/* FASTAG TOLL & FUEL SURCHARGE WAIVER TRACKER (Feature 105)     */}
+        {/* ============================================================ */}
+        <TollFuelSurchargeCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
