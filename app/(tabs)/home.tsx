@@ -280,6 +280,16 @@ import { SsyNriBanClosureCard } from "@/components/SsyNriBanClosureCard";
 import { Section80ggaResearchDonationCard } from "@/components/Section80ggaResearchDonationCard";
 import { Section194eSportsmanTdsCard } from "@/components/Section194eSportsmanTdsCard";
 import { PpfAccountTransferCard } from "@/components/PpfAccountTransferCard";
+import { Section54ecBondExemptionCard } from "@/components/Section54ecBondExemptionCard";
+import { Section194iaMultiPartyCard } from "@/components/Section194iaMultiPartyCard";
+import { SgbCouponTdsExemptionCard } from "@/components/SgbCouponTdsExemptionCard";
+import { ScssSpouseJointCeilingCard } from "@/components/ScssSpouseJointCeilingCard";
+import { Section80eeFirstHomeLoanCard } from "@/components/Section80eeFirstHomeLoanCard";
+import { Section194nNonFilerCashCard } from "@/components/Section194nNonFilerCashCard";
+import { PordAdvanceRebateLoanCard } from "@/components/PordAdvanceRebateLoanCard";
+import { Ssy15YrDeposit21YrMaturityCard } from "@/components/Ssy15YrDeposit21YrMaturityCard";
+import { Section194daNetIncomeTdsCard } from "@/components/Section194daNetIncomeTdsCard";
+import { PpfDeceasedClaimCard } from "@/components/PpfDeceasedClaimCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -2192,6 +2202,56 @@ export default function Home() {
         {/* PPF POST OFFICE / BANK TRANSFER (Feature 275)                */}
         {/* ============================================================ */}
         <PpfAccountTransferCard />
+
+        {/* ============================================================ */}
+        {/* SEC 54EC CAPITAL GAIN BONDS ₹50L (Feature 276)               */}
+        {/* ============================================================ */}
+        <Section54ecBondExemptionCard />
+
+        {/* ============================================================ */}
+        {/* SEC 194-IA MULTI-PARTY AGGREGATOR (Feature 277)              */}
+        {/* ============================================================ */}
+        <Section194iaMultiPartyCard />
+
+        {/* ============================================================ */}
+        {/* SGB 2.5% COUPON & SEC 193 EXEMPTION (Feature 278)            */}
+        {/* ============================================================ */}
+        <SgbCouponTdsExemptionCard />
+
+        {/* ============================================================ */}
+        {/* SCSS SPOUSE ₹60L HOUSEHOLD MATRIX (Feature 279)              */}
+        {/* ============================================================ */}
+        <ScssSpouseJointCeilingCard />
+
+        {/* ============================================================ */}
+        {/* SEC 80EE FIRST-TIME HOME LOAN ₹50K (Feature 280)             */}
+        {/* ============================================================ */}
+        <Section80eeFirstHomeLoanCard />
+
+        {/* ============================================================ */}
+        {/* SEC 194N NON-FILER CASH TDS (Feature 281)                    */}
+        {/* ============================================================ */}
+        <Section194nNonFilerCashCard />
+
+        {/* ============================================================ */}
+        {/* PORD ADVANCE REBATE & LOAN (Feature 282)                     */}
+        {/* ============================================================ */}
+        <PordAdvanceRebateLoanCard />
+
+        {/* ============================================================ */}
+        {/* SSY 15-YR DEPOSIT VS 21-YR MATURITY (Feature 283)            */}
+        {/* ============================================================ */}
+        <Ssy15YrDeposit21YrMaturityCard />
+
+        {/* ============================================================ */}
+        {/* SEC 194DA LIFE INSURANCE 5% NET TDS (Feature 284)            */}
+        {/* ============================================================ */}
+        <Section194daNetIncomeTdsCard />
+
+        {/* ============================================================ */}
+        {/* PPF DECEASED ACCOUNT SETTLEMENT (Feature 285)                */}
+        {/* ============================================================ */}
+        <PpfDeceasedClaimCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
