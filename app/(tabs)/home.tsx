@@ -230,6 +230,16 @@ import { PomisJointTransferCard } from "@/components/PomisJointTransferCard";
 import { StampDutyRegistration80cCard } from "@/components/StampDutyRegistration80cCard";
 import { SgbTrancheCalendarCard } from "@/components/SgbTrancheCalendarCard";
 import { Section206c1hGoodsTcsCard } from "@/components/Section206c1hGoodsTcsCard";
+import { Section54ecSentinelCard } from "@/components/Section54ecSentinelCard";
+import { Section194ibRentTdsCard } from "@/components/Section194ibRentTdsCard";
+import { SeniorSection80ttbCard } from "@/components/SeniorSection80ttbCard";
+import { SgbJointHoldingTaxCard } from "@/components/SgbJointHoldingTaxCard";
+import { Section194icJdaCard } from "@/components/Section194icJdaCard";
+import { EpfRule9dTaxSplitCard } from "@/components/EpfRule9dTaxSplitCard";
+import { PomisToRdCompoundingCard } from "@/components/PomisToRdCompoundingCard";
+import { Section80eebEvLoanCard } from "@/components/Section80eebEvLoanCard";
+import { Section194qGoodsPurchaseCard } from "@/components/Section194qGoodsPurchaseCard";
+import { Section80eeaHousingCard } from "@/components/Section80eeaHousingCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -1892,6 +1902,56 @@ export default function Home() {
         {/* SEC 206C(1H) GOODS TCS SENTINEL (Feature 225)                */}
         {/* ============================================================ */}
         <Section206c1hGoodsTcsCard />
+
+        {/* ============================================================ */}
+        {/* SEC 54EC CAPITAL GAIN BONDS (Feature 226)                    */}
+        {/* ============================================================ */}
+        <Section54ecSentinelCard />
+
+        {/* ============================================================ */}
+        {/* SEC 194-IB MONTHLY RENT 2% TDS (Feature 227)                 */}
+        {/* ============================================================ */}
+        <Section194ibRentTdsCard />
+
+        {/* ============================================================ */}
+        {/* SEC 80TTB ₹50K VS 80TTA MATRIX (Feature 228)                 */}
+        {/* ============================================================ */}
+        <SeniorSection80ttbCard />
+
+        {/* ============================================================ */}
+        {/* SGB JOINT HOLDING QUOTA SHIELD (Feature 229)                 */}
+        {/* ============================================================ */}
+        <SgbJointHoldingTaxCard />
+
+        {/* ============================================================ */}
+        {/* SEC 194-IC JDA 10% TDS SENTINEL (Feature 230)                */}
+        {/* ============================================================ */}
+        <Section194icJdaCard />
+
+        {/* ============================================================ */}
+        {/* EPF RULE 9D TAXABLE INTEREST SPLIT (Feature 231)             */}
+        {/* ============================================================ */}
+        <EpfRule9dTaxSplitCard />
+
+        {/* ============================================================ */}
+        {/* POMIS TO RD AUTO-SIP COMPOUNDING (Feature 232)               */}
+        {/* ============================================================ */}
+        <PomisToRdCompoundingCard />
+
+        {/* ============================================================ */}
+        {/* SEC 80EEB EV LOAN INTEREST SHIELD (Feature 233)              */}
+        {/* ============================================================ */}
+        <Section80eebEvLoanCard />
+
+        {/* ============================================================ */}
+        {/* SEC 194Q GOODS PURCHASE 0.1% TDS (Feature 234)               */}
+        {/* ============================================================ */}
+        <Section194qGoodsPurchaseCard />
+
+        {/* ============================================================ */}
+        {/* SEC 80EEA AFFORDABLE HOUSING STACK (Feature 235)             */}
+        {/* ============================================================ */}
+        <Section80eeaHousingCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
