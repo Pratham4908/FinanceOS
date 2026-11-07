@@ -113,3 +113,4 @@ export function evaluateScssHouseholdCeiling(input: ScssHouseholdInput): ScssHou
     complianceGuidance: `SCSS Household Matrix: Combined deployment of ₹${combinedDeposits.toLocaleString()} (out of ₹60L max capacity) yields ₹${combinedQuarterly.toLocaleString()}/quarter (₹${combinedAnnualInt.toLocaleString()}/year) at ${quarterlyCouponRatePercent}%. Protected by dual Section 80TTB ₹50k interest deductions (total ₹1,00,000 tax-free interest).`,
   };
 }
+

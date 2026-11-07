@@ -76,3 +76,4 @@ export function evaluateScssExtensionRules(input: ScssExtensionInput): ScssExten
       : `3-Year Block Extension Active: Within first 12 months of extension. Closure carries 1.0% deduction. Retain until 12 months to unlock 0% penalty exit.`,
   };
 }
+

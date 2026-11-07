@@ -39,3 +39,4 @@ describe('Feature 279: SCSS Spouse Joint Ceiling Matrix Rules', () => {
     expect(res.spouse1Status.totalAttributedDeposits).toBe(3500000);
   });
 });
+

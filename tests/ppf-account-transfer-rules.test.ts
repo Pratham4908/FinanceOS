@@ -35,3 +35,4 @@ describe('Feature 275: PPF Account Transfer Rules (Rule 12)', () => {
     expect(resUnauthorized.ineligibilityReason).toContain('not authorized by Reserve Bank of India');
   });
 });
+

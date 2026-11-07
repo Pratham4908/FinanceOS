@@ -109,3 +109,4 @@ export function calculateSection80ggRentDeduction(
     complianceGuidance: `Section 80GG Deduction Approved: ₹${approvedDeduction.toLocaleString()} deductible under Old Regime (Least of ₹60k cap, 25% ATI ₹${limb2.toLocaleString()}, or Rent-10% ATI ₹${limb3.toLocaleString()}). File Form 10BA on Income Tax portal before filing ITR.`,
   };
 }
+

@@ -36,3 +36,4 @@ describe('Feature 235: Section 80EEA Affordable Housing Home Loan Interest Stack
     expect(res.totalCombinedInterestDeduction).toBe(200000);
   });
 });
+

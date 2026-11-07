@@ -70,3 +70,4 @@ export function calculateSection194iaIncidentalTds(
       : `Total consideration of ₹${totalConsideration.toLocaleString()} is within ₹50 Lakhs threshold. No Section 194-IA TDS applicable.`,
   };
 }
+

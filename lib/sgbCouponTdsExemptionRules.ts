@@ -58,3 +58,4 @@ export function calculateSgbCouponRules(input: SgbCouponInput): SgbCouponResult 
     complianceGuidance: `Section 193 Proviso (iv) Statutory Immunity: Full ₹${semiAnnualGross.toLocaleString()} semi-annual coupon (₹${annualGross.toLocaleString()} annual) credited directly via ECS with ZERO TDS. Disclose under Schedule OS in ITR to avoid automated mismatch notices.`,
   };
 }
+

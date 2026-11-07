@@ -101,3 +101,4 @@ export function evaluatePpfLoanRules(input: PpfLoanInput): PpfLoanResult {
       : `Concessional PPF Loan Approved: ₹${accepted.toLocaleString()} granted at 1.0% differential rate (${rate}% p.a.). Must be repaid in maximum 36 months (₹${monthlyPrincipal.toLocaleString()}/mo).`,
   };
 }
+

@@ -80,3 +80,4 @@ export function calculateSection194iaLateFee(input: Form26qbLateFeeInput): Form2
       : `Timely Form 26QB Compliance: Filed within statutory 30-day window (Due: ${dueDateIso}). Zero Section 234E late fee.`,
   };
 }
+

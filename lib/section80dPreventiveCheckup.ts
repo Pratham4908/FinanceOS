@@ -110,3 +110,4 @@ export function calculateSection80dPreventiveCheckup(
     complianceGuidance: `Section 80D Optimization: ₹${approvedPreventiveTotal.toLocaleString()} preventive check-up approved (within ₹5,000 aggregate cap). Combined with non-cash premiums, total Section 80D deduction approved is ₹${combinedTotal.toLocaleString()} / ₹${overallLimitPossible.toLocaleString()} (Tax Saved: ₹${taxSaved.toLocaleString()}).`,
   };
 }
+

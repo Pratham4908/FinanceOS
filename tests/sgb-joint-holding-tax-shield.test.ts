@@ -21,3 +21,4 @@ describe('Feature 229: SGB Joint Holding Tax & Quota Shield', () => {
     expect(res.capitalGainsExemptionStatus).toBe('100%_TAX_FREE_SECTION_47_VIIC');
   });
 });
+

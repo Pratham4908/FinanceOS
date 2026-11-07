@@ -117,3 +117,4 @@ export function calculateSection80eebEvDeduction(input: Section80eebInput): Sect
     complianceReason: `Section 80EEB Approved: ₹${approved.toLocaleString()} deducted on EV loan interest (up to ₹1.5L annual cap). Tax saved: ₹${taxSaved.toLocaleString()} at ${taxpayerSlabRatePercent}% slab.`,
   };
 }
+

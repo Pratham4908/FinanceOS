@@ -74,3 +74,4 @@ export function calculateSgbCleanDirtyPrice(
         : `Trading at a premium of +${discountOrPremiumPct}% to physical gold. Dirty settlement includes ₹${totalAccrued.toLocaleString()} accrued interest to seller.`,
   };
 }
+

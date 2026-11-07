@@ -97,3 +97,4 @@ export function evaluateScssDeceasedClaim(input: ScssDeceasedClaimInput): ScssDe
       : `Account closed on death of depositor. 100% principal (₹${depositAmount.toLocaleString()}) + interest till demise at ${quarterlyInterestRatePercent}% (₹${demiseInterest.toLocaleString()}) + POSA interest till settlement at 4% (₹${postDemiseInterest.toLocaleString()}) payable with ZERO premature withdrawal deduction.`,
   };
 }
+

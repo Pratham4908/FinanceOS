@@ -130,3 +130,4 @@ function calculateTaxableMaturity(
     complianceGuidance: `Section 194DA TDS Triggered: Policy fails 10(10D) (${reason}). 5% TDS (₹${tdsAmount.toLocaleString()}) deducted strictly on the net income component of ₹${netIncome.toLocaleString()} (Gross ₹${grossPayout.toLocaleString()} - Premiums ₹${totalPremiums.toLocaleString()}).`,
   };
 }
+

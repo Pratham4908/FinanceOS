@@ -96,3 +96,4 @@ export function calculateScssSection194aTds(input: ScssTdsInput): ScssTdsResult 
       : `Penal 20% TDS (₹${tdsAmount.toLocaleString()}) withheld under Section 206AA due to missing PAN.`,
   };
 }
+

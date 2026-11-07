@@ -39,3 +39,4 @@ describe('Feature 273: Section 80GGA Research Donation Rules', () => {
     expect(resCash.ineligibilityReason).toContain('Cash Restriction');
   });
 });
+

@@ -132,3 +132,4 @@ export function evaluatePotdRules(input: PotdInput): PotdResult {
     complianceGuidance: `Rule 8(3) Premature Exit after ${completedYears} years: Interest reduced by 2% penalty (effective ${effectiveRate}%). Total penalty deducted: ₹${penaltyDeducted.toLocaleString()}.`,
   };
 }
+

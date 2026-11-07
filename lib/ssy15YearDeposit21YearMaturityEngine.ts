@@ -87,3 +87,4 @@ export function calculateSsy15Vs21Maturity(
     complianceGuidance: `SSY Power of Compounding: Total investment of ₹${totalDeposited.toLocaleString()} grows to ₹${corpusAtYear15.toLocaleString()} at Year 15. In Years 16-21, with ZERO deposits, the corpus compounds by an additional ₹${growthOnlyInterest.toLocaleString()} to reach ₹${maturityCorpus.toLocaleString()} at Year 21 maturity. Entire maturity amount is 100% tax-free.`,
   };
 }
+

@@ -38,3 +38,4 @@ describe('Feature 261: Section 80GG Rent Deduction Rules', () => {
     expect(resHra.isEligibleUnderSection80gg).toBe(false);
   });
 });
+

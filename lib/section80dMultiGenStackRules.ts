@@ -97,3 +97,4 @@ export function calculateMultiGen80dStack(input: MultiGen80dInput): MultiGen80dR
     complianceGuidance: `Section 80D Multi-Gen Stack Approved: Total ₹${totalDeduction.toLocaleString()} (Family: ₹${familyApproved.toLocaleString()} / ₹${familyCap.toLocaleString()} cap; Parents: ₹${parentsApproved.toLocaleString()} / ₹${parentsCap.toLocaleString()} cap; Preventive Checkup: ₹${totalPreventiveAllowed.toLocaleString()}/₹5,000 cap). Tax saved: ₹${taxSaved.toLocaleString()}.`,
   };
 }
+

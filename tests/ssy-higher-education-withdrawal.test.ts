@@ -58,3 +58,4 @@ describe("SSY Higher Education 50% Partial Withdrawal (Feature 208)", () => {
     expect(res.annualInstallmentAmount).toBe(150000); // 750,000 / 5
   });
 });
+

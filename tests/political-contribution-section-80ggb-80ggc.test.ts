@@ -50,3 +50,4 @@ describe("Section 80GGB & 80GGC Political Contribution Deduction (Feature 213)",
     expect(res.complianceVerdict).toContain("not registered under Section 29A");
   });
 });
+

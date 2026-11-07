@@ -35,3 +35,4 @@ describe('Feature 236: SGB Extended Maturity Yield Precision', () => {
     expect(res.capitalGainsTaxPayable).toBe(0);
   });
 });
+

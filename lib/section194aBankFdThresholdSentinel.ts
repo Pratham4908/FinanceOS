@@ -102,3 +102,4 @@ export function evaluateSection194aBankFdTds(input: Section194aFdInput): Section
         : `Safe Harbor: Annual FD interest of ₹${annualFdInterestAccruedInBank.toLocaleString()} is within the statutory ₹${threshold.toLocaleString()} ceiling. Zero TDS withheld.`,
   };
 }
+

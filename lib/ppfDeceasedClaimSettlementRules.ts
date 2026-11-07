@@ -63,3 +63,4 @@ export function evaluatePpfDeceasedClaim(input: PpfDeceasedClaimInput): PpfDecea
     complianceGuidance: `Rule 14 PPF Demise Settlement: Account closed upon death of subscriber. Continuation is strictly prohibited. Payout of ₹${totalSettlement.toLocaleString()} (Principal ₹${standingCreditBalance.toLocaleString()} + post-demise POSA interest ₹${postDemiseInterest.toLocaleString()} for ${daysPostDemise} days) is 100% TAX-FREE under Section 10(11) and immune from court attachment.`,
   };
 }
+

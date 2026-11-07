@@ -76,3 +76,4 @@ export function calculateSection194rBusinessPerquisiteTds(
       : `Section 194R safe harbor: Cumulative benefit value of ₹${totalCumulativeBenefitValue.toLocaleString()} is within the ₹20,000 statutory exemption threshold.`,
   };
 }
+

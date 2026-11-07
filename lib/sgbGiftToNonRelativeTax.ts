@@ -80,3 +80,4 @@ export function evaluateSgbGiftTaxation(input: SgbGiftInput): SgbGiftResult {
       : `Tax-Free Gift: Total non-relative gifts in FY (₹${aggregateGifts.toLocaleString()}) are within the statutory ₹50,000 ceiling. Zero tax for recipient.`,
   };
 }
+

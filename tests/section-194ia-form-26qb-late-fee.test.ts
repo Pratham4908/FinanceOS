@@ -33,3 +33,4 @@ describe('Feature 250: Section 194-IA Form 26QB 30-Day Window & Sec 234E Late Fe
     expect(res.isSection271hPenaltyRiskActive).toBe(true); // Delay > 365 days
   });
 });
+

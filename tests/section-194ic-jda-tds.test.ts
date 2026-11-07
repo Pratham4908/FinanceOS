@@ -31,3 +31,4 @@ describe('Feature 230: Section 194-IC Joint Development Agreement TDS', () => {
     expect(res.netMonetaryPayoutToLandowner).toBe(1600000);
   });
 });
+

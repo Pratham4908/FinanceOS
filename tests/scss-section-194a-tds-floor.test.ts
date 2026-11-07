@@ -31,3 +31,4 @@ describe('Feature 248: SCSS ₹50k TDS Floor Sentinel (Section 194A)', () => {
     expect(res.netAnnualInterestPayoutReceived).toBe(res.totalAnnualInterestEarned);
   });
 });
+

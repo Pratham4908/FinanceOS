@@ -74,3 +74,4 @@ export function evaluateSsyNriBanClosure(input: SsyNriStatusInput): SsyNriStatus
     }`,
   };
 }
+

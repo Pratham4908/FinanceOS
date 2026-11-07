@@ -54,3 +54,4 @@ export function calculateSection194icJdaTds(input: Section194icInput): Section19
       : "No monetary consideration paid in this JDA transaction. Built-up area in-kind consideration carries zero Section 194-IC TDS.",
   };
 }
+

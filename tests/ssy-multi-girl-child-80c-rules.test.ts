@@ -38,3 +38,4 @@ describe('Feature 246: SSY ₹1.5L Stacking & Multi-Girl Child Exemption Matrix'
     expect(res.eligibleSsyDepositsFor80c).toBe(100000); // 3rd account disallowed
   });
 });
+

@@ -32,3 +32,4 @@ describe('Feature 282: Post Office RD Advance Rebate & Loan Rules', () => {
     expect(resEarly.approvedLoanAmount).toBe(0);
   });
 });
+

@@ -114,3 +114,4 @@ export function evaluateNonFilerTdsTcs(input: NonFilerSentinelInput): NonFilerSe
     complianceGuidance: `PENAL TDS WARNING (Section 206AB/CCA): Payee failed to file ITR and had ₹${precedingFyAggregateTdsTcsCredited.toLocaleString()} TDS/TCS. Rate jumped from ${standardTdsTcsRatePercent}% to ${penalRate}%. Extra deduction: ₹${excessTax.toLocaleString()}. Check CBDT Compliance Portal before processing.`,
   };
 }
+

@@ -70,3 +70,4 @@ export function calculateSection194eTds(input: Section194eInput): Section194eRes
     complianceGuidance: `Section 194E Withholding Mandatory: 20% base tax + 4% cess (${finalRate}% effective rate) requires deducting ₹${tdsAmount.toLocaleString()} from payment of ₹${grossPaymentAmount.toLocaleString()} to ${payeeType.replace(/_/g, ' ')}. Remit via Challan ITNS 281 and report in Form 27Q.`,
   };
 }
+

@@ -32,3 +32,4 @@ describe('Feature 272: SSY NRI Change of Status Ban & Closure Rules', () => {
     expect(res.postStatusInterestPenaltyForfeiture).toBeGreaterThan(10000);
   });
 });
+

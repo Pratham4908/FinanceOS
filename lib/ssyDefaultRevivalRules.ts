@@ -82,3 +82,4 @@ export function evaluateSsyDefaultRevival(input: SsyDefaultRevivalInput): SsyDef
     statutoryAdvisory: `SSY Default Regularisation: Account successfully revived across ${yearsOfDefaultCount} defaulted years by paying ₹${penaltyTotal.toLocaleString()} penalty (₹50/yr) + ₹${arrearsPrincipal.toLocaleString()} arrears (₹250/yr). Fully active under sovereign EEE tax-free status earning 8.2% p.a.`,
   };
 }
+

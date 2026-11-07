@@ -97,3 +97,4 @@ export function evaluateSgbExtendedPrematureRedemption(
     regulatoryNotice: `Redemption sanctioned on Coupon Date #${couponNumber} (${yearsHeldAtRequest} years). Payout credited at 3-day IBJA gold average (₹${ibja3DayAverageGoldPrice}/g) plus semi-annual coupon. 100% capital gains tax exempt under Section 47(viic).`,
   };
 }
+

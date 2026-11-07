@@ -35,3 +35,4 @@ describe('Feature 245: Section 194-IA Rural Agricultural Land TDS Exemption', ()
     expect(res.netPayableToSeller).toBe(8000000 - 80000);
   });
 });
+

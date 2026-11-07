@@ -44,3 +44,4 @@ describe('Feature 238: SCSS 3-Year Extension Window (Rule 8)', () => {
     expect(res.isWithinOneYearApplicationWindow).toBe(false);
   });
 });
+

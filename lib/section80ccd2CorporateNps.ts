@@ -88,3 +88,4 @@ export function calculateCorporateNpsSection80ccd2(
       : `Corporate NPS Super-Shield: ₹${approvedNps.toLocaleString()} deducted under Section 80CCD(2) (${pctLimit}% of Basic+DA). Valid in BOTH Old and New Regimes without eating into 80C/80CCD(1B) limits!`,
   };
 }
+

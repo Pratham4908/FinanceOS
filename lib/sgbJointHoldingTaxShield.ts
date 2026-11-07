@@ -82,3 +82,4 @@ export function calculateSgbJointHoldingTaxAllocation(
     rbiJointQuotaGuidance: `RBI Joint Rule: The entire ${totalGramsHeldJointly}g quota applies ONLY to the 1st applicant. Secondary holder maintains full ${secondaryAvailableQuota}g separate limit intact! Redemptions through RBI are 100% tax-free under Section 47(viic) for both holders.`,
   };
 }
+

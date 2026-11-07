@@ -30,3 +30,4 @@ describe('Feature 232: POMIS to RD Automatic SIP Compounding Engine', () => {
     expect(res.rdInterestBonusGenerated).toBeGreaterThan(90000);
   });
 });
+

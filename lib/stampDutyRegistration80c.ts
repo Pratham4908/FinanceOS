@@ -73,3 +73,4 @@ export function evaluateStampDutySection80c(input: StampDuty80cInput): StampDuty
       : "Under-construction property: Stamp duty and registration fee deductions cannot be claimed until physical possession/completion is obtained.",
   };
 }
+

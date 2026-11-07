@@ -111,3 +111,4 @@ export function compareScssVsNsc(input: ScssVsNscInput): ScssVsNscResult {
     complianceGuidance: `Strategy Engine: SCSS 8.2% quarterly income (subject to Sec 194A TDS above ₹50k, shielded by Sec 80TTB) vs NSC 7.7% cumulative compounding (no upper limit, no TDS, deemed 80C reinvestment in Yrs 1-4).`,
   };
 }
+

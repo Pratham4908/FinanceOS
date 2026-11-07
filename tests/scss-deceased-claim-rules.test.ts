@@ -40,3 +40,4 @@ describe('Feature 256: SCSS Joint Account Demise Rules', () => {
     expect(res.totalPayableToNomineeOrSpouse).toBeGreaterThan(2000000);
   });
 });
+

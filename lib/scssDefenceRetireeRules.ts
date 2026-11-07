@@ -89,3 +89,4 @@ export function evaluateScssDefenceRetireeRules(input: ScssDefenceInput): ScssDe
       "Defence Services special relaxation confirmed: SCSS opened at age 50+ within 1 month of retirement benefits. Earns full 8.2% p.a. sovereign quarterly interest.",
   };
 }
+

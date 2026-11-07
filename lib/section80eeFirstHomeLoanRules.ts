@@ -126,3 +126,4 @@ export function calculateSection80eeDeduction(input: Section80eeInput): Section8
     complianceGuidance: `Section 80EE Approved: ₹${approvedDeduction.toLocaleString()} additional interest deducted over Section 24(b) ₹2 Lakhs ceiling. Estimated tax savings: ₹${taxSaved.toLocaleString()}. Allowed till loan is fully repaid.`,
   };
 }
+

@@ -38,3 +38,4 @@ describe('Feature 271: SGB Capital Loss Offsetting Rules', () => {
     expect(res.eligibleCarryForwardYears).toBe(8);
   });
 });
+

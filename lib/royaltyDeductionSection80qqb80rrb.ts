@@ -112,3 +112,4 @@ export function calculateRoyaltyTaxDeduction(input: RoyaltyDeductionInput): Roya
     }`,
   };
 }
+

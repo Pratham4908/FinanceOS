@@ -86,3 +86,4 @@ export function calculateSection194ibRentTds(input: Section194ibInput): Section1
       : `Budget 2024 updated rate: 2.0% TDS (₹${finalTds.toLocaleString()}) deducted in last month of FY/tenancy on annual rent of ₹${totalRent.toLocaleString()}. File Form 26QC within 30 days. No TAN needed.`,
   };
 }
+

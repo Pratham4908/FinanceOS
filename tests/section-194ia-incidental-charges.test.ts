@@ -52,3 +52,4 @@ describe("Section 194-IA Incidental Charges & Cost of Improvement Aggregator (Fe
     expect(res.totalTdsDeductibleAmount).toBe(1300000); // 20% of 65,00,000
   });
 });
+

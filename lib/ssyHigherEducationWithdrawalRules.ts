@@ -86,3 +86,4 @@ export function evaluateSsyHigherEducationWithdrawal(
     complianceGuidance: `Rule 8 Higher Education Withdrawal Approved: Permissible payout of ₹${permissibleAmount.toLocaleString()} (capped at lesser of 50% preceding FY balance ₹${statutoryCap50Pct.toLocaleString()} or actual fee requirement ₹${actualCollegeAdmissionFeeRequired.toLocaleString()}). Retains EEE tax-exempt status under Section 10(11A).`,
   };
 }
+

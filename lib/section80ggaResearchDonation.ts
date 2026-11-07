@@ -89,3 +89,4 @@ export function calculateSection80ggaDeduction(input: Section80ggaInput): Sectio
     complianceVerdict: `100% tax deduction of ₹${donationAmount.toLocaleString()} approved under Section 80GGA for scientific/rural research. Estimated tax saved: ₹${taxSaved.toLocaleString()}.`,
   };
 }
+

@@ -40,3 +40,4 @@ describe('Feature 284: Section 194DA Life Insurance Maturity TDS Rules', () => {
     expect(resDeath.netPayoutToPolicyholder).toBe(5000000);
   });
 });
+

@@ -119,3 +119,4 @@ export function calculateSection194nCashTds(input: Section194nCashInput): Sectio
         : `Non-Filer Safe Harbor: Cumulative cash withdrawals of ₹${totalWithdrawn.toLocaleString()} are within the ₹20 Lakhs non-filer threshold.`,
   };
 }
+

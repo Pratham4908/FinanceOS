@@ -63,3 +63,4 @@ describe("SGB Extended Premature Redemption Windows (Feature 206)", () => {
     expect(res.capitalGainsTaxRate).toBe(0);
   });
 });
+

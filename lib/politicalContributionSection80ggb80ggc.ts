@@ -76,3 +76,4 @@ export function evaluatePoliticalContributionDeduction(
     complianceVerdict: `100% tax deduction of ₹${contributionAmount.toLocaleString()} approved under ${section} via banking channel. Estimated tax saved: ₹${taxSaved.toLocaleString()}.`,
   };
 }
+

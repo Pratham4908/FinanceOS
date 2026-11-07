@@ -107,3 +107,4 @@ export function calculateMsscMahilaSammanRules(input: MsscInput): MsscResult {
     complianceGuidance: `MSSC Summary: Deposit of ₹${effectiveDeposit.toLocaleString()} yields ₹${grossMaturity.toLocaleString()} at ${interestRate}% p.a. compounded quarterly. CBDT Notification 27/2023 waives TDS; report ₹${totalInterest.toLocaleString()} under Schedule OS in ITR.`,
   };
 }
+

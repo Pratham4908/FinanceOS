@@ -37,3 +37,4 @@ describe('Feature 276: Section 54EC Capital Gain Bond Rules', () => {
     expect(resLate.isEligibleUnderSection54ec).toBe(false);
   });
 });
+

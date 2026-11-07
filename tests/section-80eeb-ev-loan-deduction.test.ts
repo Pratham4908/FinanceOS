@@ -48,3 +48,4 @@ describe('Feature 233: Section 80EEB EV Loan Interest Deduction', () => {
     expect(res.approvedDeductionAmount).toBe(0);
   });
 });
+

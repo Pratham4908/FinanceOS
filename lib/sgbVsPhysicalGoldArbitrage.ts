@@ -109,3 +109,4 @@ export function calculateSgbVsPhysicalGoldArbitrage(
     arbitrageRecommendation: `SGB Arbitrage Advantage: SGB delivers +₹${surplus.toLocaleString()} (+${alphaPct}% alpha) over physical gold! Factors: 0% GST (saves ₹${gstPaid.toLocaleString()}), 0% making charges (saves ₹${makingCost.toLocaleString()}), 12M faster LTCG threshold (vs 24M physical), and +₹${sgbNetCoupons.toLocaleString()} post-tax sovereign coupons.`,
   };
 }
+

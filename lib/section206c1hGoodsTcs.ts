@@ -100,3 +100,4 @@ export function calculateSection206c1hGoodsTcs(input: Section206c1hInput): Secti
       : `Penal 1.0% TCS (₹${tcsAmount.toLocaleString()}) collected under Section 206CC due to missing buyer PAN/Aadhaar.`,
   };
 }
+

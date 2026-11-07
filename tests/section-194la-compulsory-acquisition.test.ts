@@ -38,3 +38,4 @@ describe('Feature 265: Land Acquisition TDS Sentinel', () => {
     expect(res194ia.tdsAmountToDeduct).toBe(60000);
   });
 });
+

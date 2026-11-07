@@ -90,3 +90,4 @@ export function calculateSection54fExemption(input: Section54fInput): Section54f
     complianceGuidance: `Section 54F Approved: ₹${exemption.toLocaleString()} exempted (${formulaRatio}% of net consideration invested, capped at ₹10 Cr). Net taxable LTCG: ₹${netTaxableLtcg.toLocaleString()}. Unutilized funds must be deposited into Capital Gains Account Scheme (CGAS) before ITR filing due date.`,
   };
 }
+

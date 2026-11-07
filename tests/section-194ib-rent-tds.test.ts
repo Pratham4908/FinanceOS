@@ -40,3 +40,4 @@ describe('Feature 227: Section 194-IB Monthly Rent TDS', () => {
     expect(res.netPayableToLandlordInLastMonth).toBe(0);
   });
 });
+

@@ -32,3 +32,4 @@ describe('Feature 242: SSY Default Account Revival & ₹50 Penalty Rule', () => 
     expect(res.accountStatusPostPayment).toBe('DEFAULT_IRREGULAR');
   });
 });
+

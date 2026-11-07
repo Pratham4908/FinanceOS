@@ -67,3 +67,4 @@ export function evaluateFmv2001BaseReset(input: Fmv2001CapInput): Fmv2001CapResu
     complianceGuidance: `Deemed Base Cost: ₹${adoptedCost.toLocaleString()} indexed to FY 2024-25 (CII ${yearOfSaleCii}) yields Indexed Cost of ₹${indexedCost.toLocaleString()}. Reduces taxable LTCG by shielding ₹${shieldAmount.toLocaleString()} more than historical purchase price.`,
   };
 }
+

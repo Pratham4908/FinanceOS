@@ -81,3 +81,4 @@ export function evaluateSection194jSplitTds(input: Section194jSplitInput): Secti
       : "Penal 20% TDS deducted under Section 206AA due to missing vendor PAN.",
   };
 }
+

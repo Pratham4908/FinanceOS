@@ -87,3 +87,4 @@ export function generateSgbItrDisclosureGuidance(
       "DEFECTIVE RETURN WARNING: Never declare SGB 2.5% coupon interest in Schedule EI as exempt dividend! RBI does not deduct TDS on SGBs, but AIS / Form 26AS reports it. Misclassification triggers automatic Section 143(1)(a) tax demand notice from CPC Bengaluru.",
   };
 }
+

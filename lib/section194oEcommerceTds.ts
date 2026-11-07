@@ -75,3 +75,4 @@ export function calculateSection194oEcommerceTds(input: Section194oInput): Secti
       : `Penal 5.0% TDS (₹${tdsAmount.toLocaleString()}) withheld under Section 206AA due to missing seller PAN/Aadhaar.`,
   };
 }
+

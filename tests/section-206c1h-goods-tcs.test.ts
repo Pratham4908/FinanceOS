@@ -59,3 +59,4 @@ describe("Section 206C(1H) 0.1% TCS on Sale of Goods (Feature 225)", () => {
     expect(res.tcsAmountToCollect).toBe(20000); // 1.0% on 2,000,000
   });
 });
+

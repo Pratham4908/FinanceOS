@@ -108,3 +108,4 @@ export function evaluateMultiPartySection194ia(
     complianceGuidance: `Finance (No. 2) Act 2024 Multi-Party Rule Enforced: Total property value (₹${higherBasis.toLocaleString()}) >= ₹50L cap. Even though individual buyers/sellers may fall below ₹50L, 1% TDS is legally mandatory. Exactly ${totalFilings} distinct Form 26QB filings required with separate challans.`,
   };
 }
+

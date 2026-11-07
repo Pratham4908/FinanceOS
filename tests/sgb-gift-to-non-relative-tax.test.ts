@@ -34,3 +34,4 @@ describe('Feature 251: SGB Gift to Non-Relative ₹50k Tax Trigger', () => {
     expect(res.relationshipStatus).toBe('STATUTORY_RELATIVE_EXEMPT');
   });
 });
+

@@ -96,3 +96,4 @@ export function calculateSection194cContractorTds(input: Section194cInput): Sect
       : "Penal 20% TDS deducted under Section 206AA due to missing contractor PAN.",
   };
 }
+

@@ -63,3 +63,4 @@ export function evaluateSsyNriStatusConversion(input: SsyNriStatusInput): SsyNri
     actionRequired: `STATUTORY CLOSURE REQUIRED: Under SSY Rule 13, conversion to NRI status mandates deemed account closure. Sovereign 8.2% rate terminated; yield downgraded to POSA 4.0% simple interest (₹${forfeited.toLocaleString()} interest forfeited). Immediate withdrawal must be processed.`,
   };
 }
+

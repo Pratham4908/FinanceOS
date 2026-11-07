@@ -2,122 +2,118 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/constants/theme';
-import { evaluateSection206abNonFilerTds } from '@/lib/section206abNonFilerTds';
+import { evaluateNonFilerTdsTcs } from '@/lib/section206abNonFilerTdsSentinel';
 
 export const Section206abNonFilerCard: React.FC = () => {
   const { colors } = useTheme();
-  const [payment, setPayment] = useState('500000');
-  const [normalRate, setNormalRate] = useState('10');
-  const [priorTds, setPriorTds] = useState('80000');
-  const [filedItr, setFiledItr] = useState(false);
+  const [section, setSection] = useState('194J');
+  const [rate, setRate] = useState('10.0');
+  const [amount, setAmount] = useState('200000');
+  const [hasFiledItr, setHasFiledItr] = useState(false);
+  const [priorTds, setPriorTds] = useState('65000');
 
-  const report = evaluateSection206abNonFilerTds({
-    hasFiledItrForPrecedingYear: filedItr,
-    aggregateTdsTcsPrecedingYear: parseFloat(priorTds) || 80000,
-    normalTdsOrTcsRate: parseFloat(normalRate) || 10,
-    paymentAmount: parseFloat(payment) || 500000,
-    sectionCode: '194J',
-    isSalaryOrProvidentFundOrLottery: false,
+  const report = evaluateNonFilerTdsTcs({
+    sectionCode: section,
+    standardTdsTcsRatePercent: parseFloat(rate) || 10.0,
+    transactionAmount: parseFloat(amount) || 0,
+    hasFiledItrForPrecedingFy: hasFiledItr,
+    precedingFyAggregateTdsTcsCredited: parseFloat(priorTds) || 0,
+    isNonResidentWithoutPermanentEstablishment: false,
   });
 
   return (
     <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
       <View style={styles.headerRow}>
         <View style={styles.iconCircle}>
-          <Ionicons name="warning" size={20} color="#DC2626" />
+          <Ionicons name="alert-circle" size={20} color="#DC2626" />
         </View>
         <View style={styles.headerTextWrap}>
-          <Text style={[styles.title, { color: colors.text }]}>Sec 206AB Non-Filer TDS Sentinel</Text>
+          <Text style={[styles.title, { color: colors.text }]}>Sec 206AB/CCA Non-Filer TDS Sentinel</Text>
           <Text style={[styles.subtitle, { color: colors.secondary }]}>
-            Higher Punitive TDS Rate (Higher of 2x or 5%)
-          </Text>
-        </View>
-        <View
-          style={[
-            styles.badge,
-            { backgroundColor: report.isSpecifiedPersonNonFiler ? '#EF444420' : '#10B98120' },
-          ]}
-        >
-          <Text
-            style={[
-              styles.badgeText,
-              { color: report.isSpecifiedPersonNonFiler ? '#EF4444' : '#10B981' },
-            ]}
-          >
-            {report.isSpecifiedPersonNonFiler ? `${report.finalEffectiveRate}% PUNITIVE` : `${report.finalEffectiveRate}% NORMAL`}
+            Double Rate / 5% Floor on Defaulting ITR Payees
           </Text>
         </View>
       </View>
 
-      <View style={styles.inputRow}>
-        <View style={styles.flexThird}>
-          <Text style={[styles.label, { color: colors.secondary }]}>Payment (₹):</Text>
+      <View style={styles.toggleRow}>
+        <TouchableOpacity
+          style={[styles.toggleBtn, hasFiledItr && { backgroundColor: '#10B981' }]}
+          onPress={() => setHasFiledItr(!hasFiledItr)}
+        >
+          <Text style={[styles.toggleText, hasFiledItr && styles.toggleTextActive]}>
+            {hasFiledItr ? '✓ Payee Filed ITR' : 'Non-Filer Payee (Sec 206AB)'}
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.inputGrid}>
+        <View style={styles.inputItem}>
+          <Text style={[styles.label, { color: colors.secondary }]}>Section Code</Text>
           <TextInput
-            style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
-            value={payment}
-            onChangeText={setPayment}
-            keyboardType="numeric"
-            placeholder="500000"
-            placeholderTextColor={colors.secondary}
+            style={[styles.input, { color: colors.text, borderColor: colors.border }]}
+            value={section}
+            onChangeText={setSection}
           />
         </View>
-        <View style={styles.flexThird}>
-          <Text style={[styles.label, { color: colors.secondary }]}>Normal Rate (%):</Text>
+        <View style={styles.inputItem}>
+          <Text style={[styles.label, { color: colors.secondary }]}>Normal Rate (%)</Text>
           <TextInput
-            style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
-            value={normalRate}
-            onChangeText={setNormalRate}
+            style={[styles.input, { color: colors.text, borderColor: colors.border }]}
+            value={rate}
+            onChangeText={setRate}
             keyboardType="numeric"
-            placeholder="10"
-            placeholderTextColor={colors.secondary}
           />
         </View>
-        <View style={styles.flexThird}>
-          <Text style={[styles.label, { color: colors.secondary }]}>Prior TDS (₹):</Text>
+      </View>
+
+      <View style={styles.inputGrid}>
+        <View style={styles.inputItem}>
+          <Text style={[styles.label, { color: colors.secondary }]}>Transaction (₹)</Text>
           <TextInput
-            style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+            style={[styles.input, { color: colors.text, borderColor: colors.border }]}
+            value={amount}
+            onChangeText={setAmount}
+            keyboardType="numeric"
+          />
+        </View>
+        <View style={styles.inputItem}>
+          <Text style={[styles.label, { color: colors.secondary }]}>Prior TDS (₹)</Text>
+          <TextInput
+            style={[styles.input, { color: colors.text, borderColor: colors.border }]}
             value={priorTds}
             onChangeText={setPriorTds}
             keyboardType="numeric"
-            placeholder="80000"
-            placeholderTextColor={colors.secondary}
           />
         </View>
       </View>
 
-      <TouchableOpacity
-        style={[styles.toggleRow, { backgroundColor: colors.background }]}
-        onPress={() => setFiledItr(!filedItr)}
-      >
-        <Ionicons
-          name={filedItr ? 'checkbox' : 'square-outline'}
-          size={16}
-          color={filedItr ? '#10B981' : colors.secondary}
-        />
-        <Text style={[styles.toggleText, { color: colors.text }]}>Payee Filed ITR for Preceding Year (Compliance Verified)</Text>
-      </TouchableOpacity>
-
-      <View style={styles.statsGrid}>
-        <View style={[styles.statBox, { backgroundColor: colors.background }]}>
-          <Text style={[styles.statLabel, { color: colors.secondary }]}>TDS To Deduct</Text>
-          <Text style={[styles.statValue, { color: report.isSpecifiedPersonNonFiler ? '#EF4444' : '#10B981' }]}>
-            ₹{report.punitiveTdsAmount.toLocaleString('en-IN')}
+      <View style={styles.statsRow}>
+        <View style={styles.statBox}>
+          <Text style={[styles.statLabel, { color: colors.secondary }]}>Effective TDS</Text>
+          <Text
+            style={[
+              styles.statValue,
+              { color: report.isPayeeSpecifiedNonFiler ? '#DC2626' : '#10B981' },
+            ]}
+          >
+            {report.effectiveTdsTcsRatePercent}%
+          </Text>
+          <Text style={[styles.statSub, { color: colors.secondary }]}>
+            {report.statutoryCalculationBasis}
           </Text>
         </View>
-        <View style={[styles.statBox, { backgroundColor: colors.background }]}>
-          <Text style={[styles.statLabel, { color: colors.secondary }]}>Incremental Penalty</Text>
-          <Text style={[styles.statValue, { color: report.incrementalTaxPenalty > 0 ? '#DC2626' : '#10B981' }]}>
-            +₹{report.incrementalTaxPenalty.toLocaleString('en-IN')}
+        <View style={styles.statBox}>
+          <Text style={[styles.statLabel, { color: colors.secondary }]}>Total TDS</Text>
+          <Text style={[styles.statValue, { color: '#DC2626' }]}>
+            ₹{report.taxWithheldOrCollectedAmount.toLocaleString()}
+          </Text>
+          <Text style={[styles.statSub, { color: colors.secondary }]}>
+            Extra: ₹{report.excessTaxDueToNonCompliance.toLocaleString()}
           </Text>
         </View>
       </View>
 
-      <View style={[styles.advisoryBox, { backgroundColor: report.isSpecifiedPersonNonFiler ? '#EF444415' : '#10B98115', borderColor: report.isSpecifiedPersonNonFiler ? '#EF444440' : '#10B98140' }]}>
-        <Ionicons name={report.isSpecifiedPersonNonFiler ? 'alert-circle' : 'shield-checkmark'} size={16} color={report.isSpecifiedPersonNonFiler ? '#EF4444' : '#10B981'} />
-        <Text style={[styles.advisoryText, { color: colors.text }]}>
-          {report.complianceVerdict}
-        </Text>
-      </View>
+      <Text style={[styles.guidance, { color: colors.secondary }]}>{report.complianceGuidance}</Text>
     </View>
   );
 };
@@ -125,9 +121,15 @@ export const Section206abNonFilerCard: React.FC = () => {
 const styles = StyleSheet.create({
   card: {
     borderRadius: 16,
-    borderWidth: 1,
     padding: 16,
+    marginHorizontal: 16,
     marginVertical: 8,
+    borderWidth: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
   },
   headerRow: {
     flexDirection: 'row',
@@ -135,12 +137,12 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   iconCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     backgroundColor: '#DC262620',
-    alignItems: 'center',
     justifyContent: 'center',
+    alignItems: 'center',
     marginRight: 10,
   },
   headerTextWrap: {
@@ -151,82 +153,76 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   subtitle: {
-    fontSize: 11,
+    fontSize: 12,
     marginTop: 2,
   },
-  badge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
-  badgeText: {
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  inputRow: {
+  toggleRow: {
     flexDirection: 'row',
-    gap: 8,
     marginBottom: 10,
   },
-  flexThird: {
+  toggleBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: '#88888820',
+    alignItems: 'center',
+  },
+  toggleText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#666',
+  },
+  toggleTextActive: {
+    color: '#fff',
+  },
+  inputGrid: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 10,
+  },
+  inputItem: {
     flex: 1,
   },
   label: {
     fontSize: 11,
-    fontWeight: '600',
+    fontWeight: '500',
     marginBottom: 4,
   },
   input: {
     borderWidth: 1,
     borderRadius: 8,
-    paddingHorizontal: 8,
+    paddingHorizontal: 10,
     paddingVertical: 6,
-    fontSize: 12.5,
-    fontWeight: '600',
+    fontSize: 13,
   },
-  toggleRow: {
+  statsRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    padding: 8,
-    borderRadius: 8,
     gap: 8,
     marginBottom: 10,
   },
-  toggleText: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  statsGrid: {
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: 8,
-  },
   statBox: {
     flex: 1,
-    padding: 10,
+    padding: 8,
     borderRadius: 10,
+    backgroundColor: '#88888810',
+    alignItems: 'center',
   },
   statLabel: {
-    fontSize: 10.5,
-    fontWeight: '600',
-    marginBottom: 4,
+    fontSize: 10,
+    fontWeight: '500',
   },
   statValue: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '700',
+    marginVertical: 2,
   },
-  advisoryBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    gap: 8,
-    marginTop: 4,
+  statSub: {
+    fontSize: 9,
+    textAlign: 'center',
   },
-  advisoryText: {
-    flex: 1,
+  guidance: {
     fontSize: 11,
     lineHeight: 16,
+    fontStyle: 'italic',
   },
 });

@@ -91,3 +91,4 @@ export function calculateSection194mPersonalPaymentTds(
       : `Penal 20% TDS (₹${tdsAmount.toLocaleString()}) withheld under Section 206AA due to missing payee PAN.`,
   };
 }
+

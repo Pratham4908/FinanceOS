@@ -52,3 +52,4 @@ describe('Feature 255: PPF 7th Year Loan Facility & Interest Differential Engine
     expect(res.statutoryLifecyclePhase).toBe('PARTIAL_WITHDRAWAL_ACTIVE_YR_7_ONWARDS');
   });
 });
+

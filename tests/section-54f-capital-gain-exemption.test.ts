@@ -31,3 +31,4 @@ describe('Feature 266: Section 54F Capital Gain Exemption Rules', () => {
     expect(res.netTaxableLongTermCapitalGain).toBe(30000000);
   });
 });
+

@@ -63,3 +63,4 @@ export function evaluateSgbLoanCollateral(input: SgbLoanCollateralInput): SgbLoa
       : `Loan capped at RBI 75% LTV limit (₹${maxSanctionable.toLocaleString()}). Requested amount exceeds maximum borrowing capacity against collateral.`,
   };
 }
+

@@ -45,3 +45,4 @@ describe("Section 80C Stamp Duty & Registration Stack and 5-Year Clawback (Featu
     expect(res.complianceGuidance).toContain("CRITICAL CLAWBACK UNDER SEC 80C(5)");
   });
 });
+

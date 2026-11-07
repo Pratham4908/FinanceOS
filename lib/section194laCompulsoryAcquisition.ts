@@ -113,3 +113,4 @@ export function evaluateLandAcquisitionTds(input: LandAcquisitionInput): LandAcq
       : `Compensation is within ₹2.5 Lakhs safe harbor under Section 194LA.`,
   };
 }
+

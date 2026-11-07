@@ -290,6 +290,16 @@ import { PordAdvanceRebateLoanCard } from "@/components/PordAdvanceRebateLoanCar
 import { Ssy15YrDeposit21YrMaturityCard } from "@/components/Ssy15YrDeposit21YrMaturityCard";
 import { Section194daNetIncomeTdsCard } from "@/components/Section194daNetIncomeTdsCard";
 import { PpfDeceasedClaimCard } from "@/components/PpfDeceasedClaimCard";
+import { Nps80ccd1bOptimizerCard } from "@/components/Nps80ccd1bOptimizerCard";
+import { Section194cTransporterCard } from "@/components/Section194cTransporterCard";
+import { PomisMonthlyIncomeCard } from "@/components/PomisMonthlyIncomeCard";
+import { Section54bAgriculturalCard } from "@/components/Section54bAgriculturalCard";
+import { Section194jDualRateCard } from "@/components/Section194jDualRateCard";
+import { KvpDoublingTenureCard } from "@/components/KvpDoublingTenureCard";
+import { Section80u80ddDisabilityCard } from "@/components/Section80u80ddDisabilityCard";
+import { SgbSecondaryDiscountCard } from "@/components/SgbSecondaryDiscountCard";
+import { Section194hCommissionTdsCard } from "@/components/Section194hCommissionTdsCard";
+import { ApyPensionTiersCard } from "@/components/ApyPensionTiersCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -2252,6 +2262,56 @@ export default function Home() {
         {/* PPF DECEASED ACCOUNT SETTLEMENT (Feature 285)                */}
         {/* ============================================================ */}
         <PpfDeceasedClaimCard />
+
+        {/* ============================================================ */}
+        {/* SEC 80C VS 80CCD(1B) NPS OPTIMIZER (Feature 286)             */}
+        {/* ============================================================ */}
+        <Nps80ccd1bOptimizerCard />
+
+        {/* ============================================================ */}
+        {/* SEC 194C TRANSPORTER TDS & FORM 15J (Feature 287)            */}
+        {/* ============================================================ */}
+        <Section194cTransporterCard />
+
+        {/* ============================================================ */}
+        {/* POMIS JOINT ₹15L & 5-YR MATURITY (Feature 288)               */}
+        {/* ============================================================ */}
+        <PomisMonthlyIncomeCard />
+
+        {/* ============================================================ */}
+        {/* SEC 54B AGRI-LAND REINVESTMENT (Feature 289)                 */}
+        {/* ============================================================ */}
+        <Section54bAgriculturalCard />
+
+        {/* ============================================================ */}
+        {/* SEC 194J PROFESSIONAL VS TECHNICAL DUAL TDS (Feature 290)   */}
+        {/* ============================================================ */}
+        <Section194jDualRateCard />
+
+        {/* ============================================================ */}
+        {/* KVP 115-MONTH DOUBLING & RULE 7 EXIT (Feature 291)           */}
+        {/* ============================================================ */}
+        <KvpDoublingTenureCard />
+
+        {/* ============================================================ */}
+        {/* SEC 80U / 80DD DISABILITY DEDUCTION & 10-IA (Feature 292)    */}
+        {/* ============================================================ */}
+        <Section80u80ddDisabilityCard />
+
+        {/* ============================================================ */}
+        {/* SGB SECONDARY DISCOUNT & SEC 47(viic) (Feature 293)          */}
+        {/* ============================================================ */}
+        <SgbSecondaryDiscountCard />
+
+        {/* ============================================================ */}
+        {/* SEC 194H COMMISSION 2% TDS & ₹15K THRESHOLD (Feature 294)   */}
+        {/* ============================================================ */}
+        <Section194hCommissionTdsCard />
+
+        {/* ============================================================ */}
+        {/* ATAL PENSION YOJANA (APY) GUARANTEED TIERS (Feature 295)     */}
+        {/* ============================================================ */}
+        <ApyPensionTiersCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>

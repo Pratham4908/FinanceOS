@@ -80,3 +80,4 @@ export function calculatePomisToRdCompounding(input: PomisToRdInput): PomisToRdR
     strategicAdvisory: `POMIS-to-RD Auto-SIP Strategy: Monthly payout of ₹${monthlyPayout.toLocaleString()} from ₹${pomisPrincipalDeposit.toLocaleString()} POMIS is auto-swept into a 5-Year 6.7% quarterly compounded RD. Generates an additional ₹${rdInterestBonus.toLocaleString()} in compounded interest bonus, boosting effective 5-year CAGR to ${cagr}% p.a. with 100% sovereign capital safety!`,
   };
 }
+

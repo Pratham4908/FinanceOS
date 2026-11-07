@@ -78,3 +78,4 @@ export function evaluatePomisPrematureEncashment(input: PomisPrematureInput): Po
     regulatorySummary: `Closed between 3 and 5 years: A deduction of 1% (₹${deduction.toLocaleString()}) is penalized from the principal deposit.`,
   };
 }
+

@@ -48,3 +48,4 @@ describe("POMIS Premature Encashment Deduction Penalty (Feature 212)", () => {
     expect(res.netPayoutToDepositor).toBe(900000);
   });
 });
+

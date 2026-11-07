@@ -15,3 +15,4 @@ describe('Feature 252: POMIS Unclaimed Interest Rule 5(2)', () => {
     expect(res.forfeitedYieldInRdCompounding).toBeGreaterThan(8000);
   });
 });
+

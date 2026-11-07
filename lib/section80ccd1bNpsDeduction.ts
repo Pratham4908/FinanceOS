@@ -79,3 +79,4 @@ export function calculateSection80ccd1bStack(input: Section80ccd1bInput): Sectio
     stackingOptimizationAdvisory: `Optimal Stacking Engine: ₹${claimed80ccd1b.toLocaleString()} routed to exclusive Section 80CCD(1B) bucket + ₹${claimed80c.toLocaleString()} routed to Section 80C bucket. Total ₹${totalDeduction.toLocaleString()} tax shielded out of ₹2,00,000 maximum ceiling (Tax Saved: ₹${taxSaved.toLocaleString()} at ${taxpayerSlabRatePercent}% slab).`,
   };
 }
+

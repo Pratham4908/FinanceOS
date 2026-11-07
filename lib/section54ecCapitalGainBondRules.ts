@@ -101,3 +101,4 @@ export function calculateSection54ecBondRules(
     complianceGuidance: `Section 54EC Approved: ₹${approvedExemption.toLocaleString()} capital gains exempted against ₹50 Lakhs statutory cap. Bonds (REC/PFC/NHAI/IRFC) locked for 5 years at ${SECTION_54EC_COUPON_RATE}% coupon. Net taxable LTCG: ₹${netTaxableLtcg.toLocaleString()}.`,
   };
 }
+

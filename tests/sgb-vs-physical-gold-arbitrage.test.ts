@@ -19,3 +19,4 @@ describe('Feature 240: SGB Secondary Market vs Physical Gold Tax Arbitrage', () 
     expect(res.sgbAlphaReturnPercent).toBeGreaterThan(10);
   });
 });
+

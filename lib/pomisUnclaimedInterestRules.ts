@@ -59,3 +59,4 @@ export function evaluatePomisUnclaimedInterest(input: PomisUnclaimedInput): Pomi
     optimalActionNotice: `YIELD DRAG ALERT (Rule 5(2)): ₹${totalUnclaimedSum.toLocaleString()} unclaimed POMIS interest earns ZERO interest inside the account. By enabling Auto-Credit mandate to a Post Office RD or Savings account, you instantly unlock +₹${rdLoss.toLocaleString()} extra compounding wealth!`,
   };
 }
+

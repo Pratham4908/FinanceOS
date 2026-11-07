@@ -21,3 +21,4 @@ describe('Feature 247: SGB ITR Schedule Disclosure Sentinel', () => {
     expect(res.scheduleCgReporting.taxLiabilityEstimate).toBe(10000); // 12.5% of 80k
   });
 });
+

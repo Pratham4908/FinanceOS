@@ -61,3 +61,4 @@ export function calculateSgbSecondaryGains(
       : `Held <= 12 months: Classified as STCG. Taxed at individual slab rate of ${taxRate}% (including 4% health & education cess).`,
   };
 }
+

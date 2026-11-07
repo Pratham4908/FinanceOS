@@ -52,3 +52,4 @@ describe("Section 80GGA Scientific Research Donation Deduction (Feature 209)", (
     expect(res.eligibleDeductionAmount).toBe(2000);
   });
 });
+

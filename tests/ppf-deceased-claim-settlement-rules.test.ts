@@ -20,3 +20,4 @@ describe('Feature 285: PPF Deceased Account Settlement Rules (Rule 14)', () => {
     expect(res.requiredSettlementForm).toBe('FORM_G_OR_FORM_2');
   });
 });
+

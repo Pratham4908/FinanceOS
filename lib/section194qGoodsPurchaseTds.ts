@@ -100,3 +100,4 @@ export function calculateSection194qGoodsPurchaseTds(
       : `Penal 5.0% TDS (₹${tdsAmount.toLocaleString()}) withheld under Section 206AA due to missing seller PAN.`,
   };
 }
+

@@ -33,3 +33,4 @@ describe('Feature 274: Section 194E Non-Resident Sportsman TDS Rules', () => {
     expect(resIndian.complianceFilingForm).toBe('INAPPLICABLE');
   });
 });
+

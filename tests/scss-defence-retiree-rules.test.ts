@@ -51,3 +51,4 @@ describe("SCSS Defence Retiree Special Age 50 Relaxation (Feature 216)", () => {
     expect(res.isEligibleForDefenceRelaxation).toBe(false);
   });
 });
+

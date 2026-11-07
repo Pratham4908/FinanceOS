@@ -50,3 +50,4 @@ describe('Feature 269: Section 80D Multi-Generational Health Insurance Stack', (
     expect(resNew.totalSection80dDeduction).toBe(0);
   });
 });
+

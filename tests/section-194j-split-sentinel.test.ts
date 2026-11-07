@@ -65,3 +65,4 @@ describe("Section 194J Technical 2% vs Professional 10% Split (Feature 211)", ()
     expect(res.tdsDeductibleAmount).toBe(12000);
   });
 });
+

@@ -28,3 +28,4 @@ describe('Feature 267: Section 55(2)(b)(ii) FMV 2001 Base Reset & SDV Cap Rules'
     expect(res.indexedCostOfAcquisition).toBe(9075000); // 2,500,000 * 363 / 100
   });
 });
+

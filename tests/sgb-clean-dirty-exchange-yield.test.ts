@@ -36,3 +36,4 @@ describe("SGB Clean vs Dirty Price Exchange Settlement (Feature 210)", () => {
     expect(res.discountOrPremiumToIbjaSpotPercent).toBe(0);
   });
 });
+

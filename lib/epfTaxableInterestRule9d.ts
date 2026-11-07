@@ -81,3 +81,4 @@ export function calculateEpfRule9dTaxSplit(input: EpfRule9dInput): EpfRule9dResu
       : `Full Tax Exemption: Annual contribution of ₹${annualEmployeeContributionInFy.toLocaleString()} is within ₹${threshold.toLocaleString()} ceiling. 100% of EPF interest (₹${totalInterest.toLocaleString()}) remains sovereign tax-free under Section 10(11)/10(12).`,
   };
 }
+

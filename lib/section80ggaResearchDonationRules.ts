@@ -91,3 +91,4 @@ export function evaluateSection80ggaDonation(input: Section80ggaInput): Section8
     complianceGuidance: `Section 80GGA Approved: 100% deduction of ₹${donationAmount.toLocaleString()} granted against Gross Total Income. Estimated tax savings: ₹${taxSaved.toLocaleString()}. Retain Certificate of Donation with validity clause.`,
   };
 }
+

@@ -47,3 +47,4 @@ describe('Feature 234: Section 194Q Goods Purchase 0.1% TDS', () => {
     expect(res.tdsAmountToDeduct).toBe(0);
   });
 });
+

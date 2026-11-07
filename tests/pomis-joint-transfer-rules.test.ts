@@ -33,3 +33,4 @@ describe("POMIS Single-to-Joint Account Transfer & Payout Rules (Feature 222)", 
     expect(res.totalMonthlyPayoutCombined).toBe(5550);
   });
 });
+

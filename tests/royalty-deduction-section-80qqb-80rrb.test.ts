@@ -56,3 +56,4 @@ describe("Section 80QQB & Section 80RRB Royalties Tax Deduction (Feature 220)", 
     expect(res.netSectionDeductionApproved).toBe(0);
   });
 });
+

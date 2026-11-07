@@ -118,3 +118,4 @@ export function evaluateSgbCapitalLossSetoff(input: SgbCapitalLossInput): SgbCap
     complianceGuidance: guidance,
   };
 }
+
