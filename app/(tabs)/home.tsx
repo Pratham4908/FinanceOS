@@ -300,6 +300,16 @@ import { Section80u80ddDisabilityCard } from "@/components/Section80u80ddDisabil
 import { SgbSecondaryDiscountCard } from "@/components/SgbSecondaryDiscountCard";
 import { Section194hCommissionTdsCard } from "@/components/Section194hCommissionTdsCard";
 import { ApyPensionTiersCard } from "@/components/ApyPensionTiersCard";
+import { Section80eeaAffordableHousingCard } from "@/components/Section80eeaAffordableHousingCard";
+import { Section194mIndividualTdsCard } from "@/components/Section194mIndividualTdsCard";
+import { NscAccruedInterest80cCard } from "@/components/NscAccruedInterest80cCard";
+import { Section54vs54ecComparisonCard } from "@/components/Section54vs54ecComparisonCard";
+import { Section194iaSdvComparisonCard } from "@/components/Section194iaSdvComparisonCard";
+import { ScssForm15hEligibilityCard } from "@/components/ScssForm15hEligibilityCard";
+import { SgbRbiPrematureRedemptionCard } from "@/components/SgbRbiPrematureRedemptionCard";
+import { Section80eebEvLoanInterestCard } from "@/components/Section80eebEvLoanInterestCard";
+import { PordDefaultFeeCard } from "@/components/PordDefaultFeeCard";
+import { Section194qVs206c1hCard } from "@/components/Section194qVs206c1hCard";
 import { WeeklyWrapPill } from "@/components/WeeklyWrapPill";
 import { FinancialCopilotFloatingPill } from "@/components/FinancialCopilotFloatingPill";
 import { TravelModePill } from "@/components/TravelModePill";
@@ -2312,6 +2322,56 @@ export default function Home() {
         {/* ATAL PENSION YOJANA (APY) GUARANTEED TIERS (Feature 295)     */}
         {/* ============================================================ */}
         <ApyPensionTiersCard />
+
+        {/* ============================================================ */}
+        {/* SEC 80EEA AFFORDABLE HOUSING LOAN INTEREST (Feature 296)     */}
+        {/* ============================================================ */}
+        <Section80eeaAffordableHousingCard />
+
+        {/* ============================================================ */}
+        {/* SEC 194M INDIVIDUAL/HUF CONTRACTOR TDS (Feature 297)         */}
+        {/* ============================================================ */}
+        <Section194mIndividualTdsCard />
+
+        {/* ============================================================ */}
+        {/* NSC ACCRUED INTEREST DEEMED REINVESTMENT (Feature 298)       */}
+        {/* ============================================================ */}
+        <NscAccruedInterest80cCard />
+
+        {/* ============================================================ */}
+        {/* SEC 54 VS 54EC REINVESTMENT COMPARISON (Feature 299)         */}
+        {/* ============================================================ */}
+        <Section54vs54ecComparisonCard />
+
+        {/* ============================================================ */}
+        {/* SEC 194-IA PROPERTY TDS HIGHER OF SDV (Feature 300)          */}
+        {/* ============================================================ */}
+        <Section194iaSdvComparisonCard />
+
+        {/* ============================================================ */}
+        {/* SCSS FORM 15H TDS WAIVER ENGINE (Feature 301)                */}
+        {/* ============================================================ */}
+        <ScssForm15hEligibilityCard />
+
+        {/* ============================================================ */}
+        {/* SGB PREMATURE RBI BUYBACK WINDOW (Feature 302)               */}
+        {/* ============================================================ */}
+        <SgbRbiPrematureRedemptionCard />
+
+        {/* ============================================================ */}
+        {/* SEC 80EEB ELECTRIC VEHICLE LOAN INTEREST (Feature 303)       */}
+        {/* ============================================================ */}
+        <Section80eebEvLoanInterestCard />
+
+        {/* ============================================================ */}
+        {/* POST OFFICE RD DEFAULT FEE & REVIVAL (Feature 304)           */}
+        {/* ============================================================ */}
+        <PordDefaultFeeCard />
+
+        {/* ============================================================ */}
+        {/* SEC 194Q VS 206C(1H) HIERARCHY SENTINEL (Feature 305)        */}
+        {/* ============================================================ */}
+        <Section194qVs206c1hCard />
         {/* ============================================================ */}
         <View style={s.autoPlanCard}>
           <Text style={s.autoPlanTitle}>Auto-Plan Builder</Text>
