@@ -13,30 +13,31 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "@/constants/theme";
 
 const groups = [
-  [
-    "Build & Distribution",
-    "Install dependencies without peer conflicts",
-    "Run typecheck (tsc --noEmit) with 0 errors",
-    "Run Jest test suites (100% pass rate)",
-    "Generate signed production Android release APK",
-    "Build static production Web bundle (dist/)",
-    "Validate iOS native configuration",
-  ],
-  [
-    "Identity & FinTech Integration",
-    "Real PAN verification via NSDL & ITD API",
-    "Account Aggregator (Setu / OneMoney / Anumati) consent flow",
-    "Bank statement parsing (CSV & PDF)",
-    "Financial SMS auto-tracker regex parser",
-    "Zero mock/fake data policy permanently enforced",
-  ],
-  [
-    "Cloud & Data Isolation",
-    "Supabase Auth email signup, login & session persistence",
-    "Strict tenant row-level security (auth.uid())",
-    "Offline sync queue with automatic retry",
-    "Biometric lock & hardware session protection",
-  ],
+  {
+    title: "Local Application",
+    items: [
+      { name: "Web export", status: "Available", detail: "Expo web export is configured. Build output was reviewed in this audit." },
+      { name: "TypeScript, lint and automated tests", status: "Local checks", detail: "These validate repository code only; they do not certify a store release." },
+      { name: "Native store packages", status: "Not verified", detail: "No signed Android release or iOS archive was produced in this audit." },
+    ],
+  },
+  {
+    title: "External Integrations",
+    items: [
+      { name: "Bank account aggregation", status: "Unavailable", detail: "A production consent connector and provider credentials are not configured." },
+      { name: "PAN and tax verification", status: "Unavailable", detail: "No direct government or vendor integration is configured." },
+      { name: "Premium billing", status: "Unavailable", detail: "Purchases and restore remain disabled until a billing provider is configured." },
+      { name: "Cloud authentication and database", status: "Needs live verification", detail: "Project credentials are required to verify deployed auth, RLS and sync behavior." },
+    ],
+  },
+  {
+    title: "Data Protection",
+    items: [
+      { name: "Sensitive application logs", status: "Reviewed", detail: "Finance values and account identifiers are excluded from app log messages." },
+      { name: "Local data encryption", status: "Not implemented", detail: "AsyncStorage does not encrypt the ledger at rest. Secure storage migration needs a product and architecture decision." },
+      { name: "Mobile device verification", status: "Not performed", detail: "Android and iOS behavior was not tested on a connected device in this audit." },
+    ],
+  },
 ];
 
 export default function Release() {
@@ -73,27 +74,30 @@ export default function Release() {
         </View>
       </View>
 
-      <Text style={s.t}>Production Readiness</Text>
+      <Text style={s.t}>Release Readiness</Text>
       <Text style={s.sub}>
-        Play Store & App Store release verification criteria.
+        Current implementation status and remaining launch requirements.
       </Text>
 
-      {groups.map(([title, ...items]) => (
+      {groups.map(({ title, items }) => (
         <View style={s.group} key={title}>
           <Text style={s.gt}>{title}</Text>
-          {items.map((x) => (
-            <View style={s.row} key={x}>
-              <Ionicons name="checkmark-circle" size={18} color={colors.green} />
-              <Text style={s.name}>{x}</Text>
+          {items.map((item) => (
+            <View style={s.row} key={item.name}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.name}>{item.name}</Text>
+                <Text style={s.detail}>{item.detail}</Text>
+              </View>
+              <Text style={s.status}>{item.status}</Text>
             </View>
           ))}
         </View>
       ))}
 
       <View style={s.note}>
-        <Ionicons name="shield-checkmark-outline" size={18} color={colors.primary} />
+        <Ionicons name="information-circle-outline" size={18} color={colors.primary} />
         <Text style={s.noteText}>
-          Production release bundle has been verified across Android APK, iOS layout, and Web desktop/mobile viewports.
+          This page is a repository status summary, not a production certification. Live service configuration, mobile device checks and encrypted local storage remain launch blockers.
         </Text>
       </View>
     </ScrollView>
@@ -174,6 +178,21 @@ const s = StyleSheet.create({
     fontSize: 13,
     fontWeight: "700",
     color: colors.text,
+  },
+  detail: {
+    fontSize: 11,
+    lineHeight: 16,
+    color: colors.secondary,
+    marginTop: 4,
+  },
+  status: {
+    maxWidth: 118,
+    marginLeft: 10,
+    textAlign: "right",
+    color: colors.gold,
+    fontSize: 10,
+    fontWeight: "900",
+    textTransform: "uppercase",
   },
   note: {
     marginTop: 10,

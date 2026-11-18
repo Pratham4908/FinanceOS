@@ -17,6 +17,7 @@ import { colors } from "@/constants/theme";
 import { supabase } from "@/lib/supabase";
 import { useFinanceStore } from "@/lib/store";
 import { BrandLogo } from "@/components/BrandLogo";
+import { resolveAuthRouteIdentity } from "@/lib/authPrefill";
 import {
   signInWithEmail,
   signInWithPhone,
@@ -32,12 +33,17 @@ type LoginMode = "password" | "otp";
 type AuthType = "email" | "phone";
 
 export default function Login() {
-  const params = useLocalSearchParams<{ prefill?: string; mode?: string }>();
-  const [authType, setAuthType] = useState<AuthType>("email");
+  const params = useLocalSearchParams<{
+    prefill?: string;
+    mode?: string;
+    type?: string;
+  }>();
+  const initialIdentity = resolveAuthRouteIdentity(params.type, params.prefill);
+  const [authType, setAuthType] = useState<AuthType>(initialIdentity.type);
   const [loginMode, setLoginMode] = useState<LoginMode>("password");
 
-  const [email, setEmail] = useState(params.prefill?.includes("@") ? params.prefill : "");
-  const [phone, setPhone] = useState(!params.prefill?.includes("@") && params.prefill ? params.prefill : "");
+  const [email, setEmail] = useState(initialIdentity.email);
+  const [phone, setPhone] = useState(initialIdentity.phone);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
@@ -245,7 +251,12 @@ export default function Login() {
         contentContainerStyle={s.content}
         keyboardShouldPersistTaps="handled"
       >
-        <Pressable onPress={() => router.back()} style={s.backBtn} accessibilityLabel="Back">
+        <Pressable
+          onPress={() => (router.canGoBack() ? router.back() : router.replace("/auth"))}
+          style={s.backBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Back to previous screen"
+        >
           <Ionicons name="arrow-back" size={20} color={colors.text} />
           <Text style={s.backText}>Back</Text>
         </Pressable>
@@ -254,7 +265,7 @@ export default function Login() {
           <BrandLogo size="lg" />
           <Text style={s.title}>Welcome Back</Text>
           <Text style={s.subtitle}>
-            Sign in to access your sovereign, encrypted financial ledger.
+            Sign in to access your private account records.
           </Text>
         </View>
 
@@ -267,6 +278,9 @@ export default function Login() {
               setOtpSent(false);
             }}
             style={[s.tabButton, authType === "email" && s.tabButtonActive]}
+            accessibilityRole="button"
+            accessibilityLabel="Sign in with email"
+            accessibilityState={{ selected: authType === "email" }}
           >
             <Ionicons
               name="mail-outline"
@@ -290,6 +304,9 @@ export default function Login() {
               setOtpSent(false);
             }}
             style={[s.tabButton, authType === "phone" && s.tabButtonActive]}
+            accessibilityRole="button"
+            accessibilityLabel="Sign in with phone"
+            accessibilityState={{ selected: authType === "phone" }}
           >
             <Ionicons
               name="call-outline"
@@ -315,6 +332,9 @@ export default function Login() {
               setErrorBanner(null);
             }}
             style={[s.modePill, loginMode === "password" && s.modePillActive]}
+            accessibilityRole="button"
+            accessibilityLabel="Password login"
+            accessibilityState={{ selected: loginMode === "password" }}
           >
             <Text
               style={[
@@ -332,6 +352,9 @@ export default function Login() {
               setErrorBanner(null);
             }}
             style={[s.modePill, loginMode === "otp" && s.modePillActive]}
+            accessibilityRole="button"
+            accessibilityLabel="One-time code login"
+            accessibilityState={{ selected: loginMode === "otp" }}
           >
             <Text
               style={[
@@ -366,6 +389,7 @@ export default function Login() {
             <View style={s.inputContainer}>
               <Text style={s.inputLabel}>EMAIL ADDRESS</Text>
               <TextInput
+                accessibilityLabel="Email address"
                 value={email}
                 onChangeText={(t) => {
                   setEmail(t);
@@ -382,6 +406,7 @@ export default function Login() {
             <View style={s.inputContainer}>
               <Text style={s.inputLabel}>MOBILE PHONE NUMBER</Text>
               <TextInput
+                accessibilityLabel="Mobile phone number"
                 value={phone}
                 onChangeText={(t) => {
                   setPhone(t);
@@ -400,13 +425,18 @@ export default function Login() {
               <View style={s.inputContainer}>
                 <View style={s.labelRow}>
                   <Text style={s.inputLabel}>MASTER PASSWORD</Text>
-                  <Pressable onPress={() => setShowPassword(!showPassword)}>
+                  <Pressable
+                    onPress={() => setShowPassword(!showPassword)}
+                    accessibilityRole="button"
+                    accessibilityLabel={showPassword ? "Hide master password" : "Show master password"}
+                  >
                     <Text style={s.showPasswordText}>
                       {showPassword ? "Hide" : "Show"}
                     </Text>
                   </Pressable>
                 </View>
                 <TextInput
+                  accessibilityLabel="Master password"
                   value={password}
                   onChangeText={(t) => {
                     setPassword(t);
@@ -422,6 +452,8 @@ export default function Login() {
               <Pressable
                 onPress={handlePasswordLogin}
                 disabled={loading}
+                accessibilityRole="button"
+                accessibilityLabel={loading ? "Signing in" : "Sign in to vault"}
                 style={({ pressed }) => [
                   s.button,
                   pressed && s.buttonPressed,
@@ -441,6 +473,8 @@ export default function Login() {
               <Pressable
                 onPress={() => router.push("/auth/forgot-password")}
                 style={s.forgotBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Reset your password"
               >
                 <Text style={s.forgotText}>Forgot your password?</Text>
               </Pressable>
@@ -452,6 +486,8 @@ export default function Login() {
                 <Pressable
                   onPress={handleSendOtp}
                   disabled={loading}
+                  accessibilityRole="button"
+                  accessibilityLabel={loading ? "Sending one-time login code" : "Send one-time login code"}
                   style={({ pressed }) => [
                     s.button,
                     pressed && s.buttonPressed,
@@ -474,6 +510,7 @@ export default function Login() {
                   <View style={s.inputContainer}>
                     <Text style={s.inputLabel}>ENTER 6-DIGIT VERIFICATION CODE</Text>
                     <TextInput
+                  accessibilityLabel="Six-digit one-time code"
                       value={otpCode}
                       onChangeText={(t) => {
                         setOtpCode(t);
@@ -490,6 +527,8 @@ export default function Login() {
                   <Pressable
                     onPress={handleVerifyOtp}
                     disabled={loading}
+                    accessibilityRole="button"
+                    accessibilityLabel={loading ? "Verifying code" : "Verify code and access vault"}
                     style={({ pressed }) => [
                       s.button,
                       pressed && s.buttonPressed,
@@ -512,7 +551,11 @@ export default function Login() {
                         Resend code in {timer}s
                       </Text>
                     ) : (
-                      <Pressable onPress={handleSendOtp}>
+                      <Pressable
+                        onPress={handleSendOtp}
+                        accessibilityRole="button"
+                        accessibilityLabel="Resend one-time login code"
+                      >
                         <Text style={s.resendText}>Resend Login Code</Text>
                       </Pressable>
                     )}
@@ -538,6 +581,8 @@ export default function Login() {
                 },
               })
             }
+            accessibilityRole="button"
+            accessibilityLabel="Create a new FinanceOS account"
             style={s.switchBtn}
           >
             <Text style={s.switchText}>
@@ -567,7 +612,7 @@ export default function Login() {
               <Text style={s.modalTargetHighlight}>
                 {activeIdentifier || "this credential"}
               </Text>
-              . Would you like to create a new encrypted account right now?
+              . Would you like to create a new Finance OS account right now?
             </Text>
 
             <View style={s.modalActions}>

@@ -76,7 +76,7 @@ export default function ForgotPassword() {
       >
         <Pressable
           style={s.backBtn}
-          onPress={() => router.back()}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace("/auth"))}
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >

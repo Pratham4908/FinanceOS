@@ -24,12 +24,15 @@ export interface InteractiveFluidArcGaugeProps {
 export function InteractiveFluidArcGauge({
   actualSpent,
   totalBudget,
-  periodLabel = "Sep, 2026",
+  periodLabel = new Date().toLocaleDateString(undefined, {
+    month: "short",
+    year: "numeric",
+  }),
   hideBalances = false,
   onAddSpendingPress,
   onTopUpPress,
 }: InteractiveFluidArcGaugeProps) {
-  const actualPct = totalBudget > 0 ? Math.round((actualSpent / totalBudget) * 100) : 55;
+  const actualPct = totalBudget > 0 ? Math.round((actualSpent / totalBudget) * 100) : 0;
   const [currentPct, setCurrentPct] = useState(actualPct);
   const [isSimulating, setIsSimulating] = useState(false);
 
@@ -115,20 +118,25 @@ export function InteractiveFluidArcGauge({
       <View style={styles.cardHeaderRow}>
         <Text style={styles.headerTitle}>Monthly Expense</Text>
         {isSimulating ? (
-          <Pressable style={styles.resetBadge} onPress={handleReset}>
+          <Pressable
+            style={styles.resetBadge}
+            onPress={handleReset}
+            accessibilityRole="button"
+            accessibilityLabel="Reset spending forecast"
+          >
             <Ionicons name="refresh" size={11} color="#10B981" />
             <Text style={styles.resetBadgeText}>Reset Simulation</Text>
           </Pressable>
         ) : (
           <View style={styles.liveBadge}>
             <View style={styles.liveDot} />
-            <Text style={styles.liveBadgeText}>Live Gauge</Text>
+            <Text style={styles.liveBadgeText}>From ledger</Text>
           </View>
         )}
       </View>
 
       {/* Semicircular Curved Horseshoe Arc Container */}
-      <View style={styles.arcOuterWrapper} {...panResponder.panHandlers}>
+      <View style={styles.arcOuterWrapper} {...(totalBudget > 0 ? panResponder.panHandlers : {})}>
         {/* Background Track Arc */}
         <View style={styles.curvedTrackShape}>
           {/* Animated Fill Layer */}
@@ -155,15 +163,41 @@ export function InteractiveFluidArcGauge({
         </View>
 
         {/* Center Readout Content */}
-        <Pressable style={styles.arcCenterContent} onLongPress={handleReset}>
-          <Text style={styles.cashOutLabel}>Cash Out</Text>
+        <Pressable
+          style={styles.arcCenterContent}
+          onLongPress={handleReset}
+          accessible
+          accessibilityRole={totalBudget > 0 ? "adjustable" : "summary"}
+          accessibilityLabel="Monthly spending forecast"
+          accessibilityHint={totalBudget > 0 ? "Adjust the forecast by five percentage points." : "Add a budget to enable a spending forecast."}
+          accessibilityValue={
+            totalBudget > 0
+              ? { min: 5, max: 150, now: currentPct, text: `${currentPct}% of monthly budget` }
+              : { text: `${formatCurrency(actualSpent, hideBalances)} spent this month` }
+          }
+          accessibilityActions={
+            totalBudget > 0
+              ? [
+                  { name: "increment", label: "Increase forecast" },
+                  { name: "decrement", label: "Decrease forecast" },
+                ]
+              : []
+          }
+          onAccessibilityAction={(event) => {
+            if (event.nativeEvent.actionName === "increment") updateScrub(currentPct + 5);
+            if (event.nativeEvent.actionName === "decrement") updateScrub(currentPct - 5);
+          }}
+        >
+          <Text style={styles.cashOutLabel}>{totalBudget > 0 ? "Budget Used" : "Spent This Month"}</Text>
           <View style={{ flexDirection: "row", alignItems: "baseline", gap: 2 }}>
             <Text style={[styles.cashOutPct, { color: activeColor }]}>
-              {currentPct}%
+              {totalBudget > 0 ? `${currentPct}%` : "—"}
             </Text>
           </View>
           <Text style={styles.cashOutSub}>
-            Equal to {formatCurrency(simulatedAmount, hideBalances)}
+            {totalBudget > 0
+              ? `Spent ${formatCurrency(simulatedAmount, hideBalances)} of ${formatCurrency(totalBudget, hideBalances)}`
+              : `${formatCurrency(actualSpent, hideBalances)} recorded this month`}
           </Text>
 
           {isOverBudget ? (
@@ -213,6 +247,8 @@ export function InteractiveFluidArcGauge({
       <View style={styles.actionsRow}>
         <Pressable
           style={styles.addSpendingBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Add spending transaction"
           onPress={() => {
             void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
             onAddSpendingPress?.();
@@ -224,6 +260,8 @@ export function InteractiveFluidArcGauge({
 
         <Pressable
           style={styles.topUpBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Transfer money between accounts"
           onPress={() => {
             void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
             onTopUpPress?.();

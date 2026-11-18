@@ -18,7 +18,7 @@ const items = [
   "Email signup & verification",
   "Email sign in & session hydration",
   "Password reset workflow",
-  "Biometric lock & PIN protection",
+  "App starts without a separate FinanceOS unlock prompt",
   "Create manual bank account",
   "Add expense & income transactions",
   "Edit & delete transaction",

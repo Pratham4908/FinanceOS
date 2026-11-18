@@ -1,49 +1,43 @@
-import {
-  answerFinancialQuery,
-  FinancialContext,
-} from "../lib/copilotAssistant";
+import { answerFinancialQuery, FinancialContext } from "../lib/copilotAssistant";
 
-describe("Feature 29: AI Financial Copilot Chat & Voice Assistant Drawer", () => {
-  const mockContext: FinancialContext = {
-    cashBalance: 80000,
-    monthlyIncome: 100000,
-    monthlyExpenses: 40000,
-    foodSpend: 9500,
-    shoppingSpend: 6200,
-    largestExpense: { merchant: "Landlord Rent", amount: 25000 },
-    savingsRate: 30,
-    wellnessScore: 88,
-  };
+const emptyContext: FinancialContext = {
+  cashBalance: 0,
+  monthlyIncome: 0,
+  monthlyExpenses: 0,
+  foodSpend: 0,
+  shoppingSpend: 0,
+  largestExpense: { merchant: "", amount: 0 },
+  savingsRate: 0,
+  wellnessScore: 0,
+  accountsCount: 0,
+  monthlyIncomeCount: 0,
+  monthlyExpenseCount: 0,
+};
 
-  it("evaluates purchase affordability with emergency buffer protection", () => {
-    // Affording ₹20,000 when cash is 80,000 -> Yes
-    const replyAfford = answerFinancialQuery("Can I afford a ₹20,000 watch?", mockContext);
-    expect(replyAfford.text).toContain("Yes, you can afford");
-    expect(replyAfford.text).toContain("20,000");
-
-    // Affording ₹95,000 when cash is 80,000 -> Caution
-    const replyOver = answerFinancialQuery("Can I afford a ₹95,000 laptop?", mockContext);
-    expect(replyOver.text).toContain("Caution recommended");
+describe("local money assistant", () => {
+  it("does not invent balances or transactions when the ledger is empty", () => {
+    expect(answerFinancialQuery("Can I afford 15000?", emptyContext).text).toContain("no account balance is available");
+    expect(answerFinancialQuery("How much spent on food?", emptyContext).text).toContain("No Food-category expenses");
+    expect(answerFinancialQuery("What is my largest expense?", emptyContext).text).toContain("No expense transactions");
+    expect(answerFinancialQuery("What is my savings rate?", emptyContext).text).toContain("savings rate is not available");
   });
 
-  it("answers category spending inquiries with percentage and daily burn", () => {
-    const foodReply = answerFinancialQuery("How much spent on Food & Dining?", mockContext);
-    expect(foodReply.text).toContain("Food & Dining Outflow");
-    expect(foodReply.text).toContain("9,500");
-    expect(foodReply.suggestedAction?.actionKey).toBe("filter_food");
-  });
+  it("uses supplied ledger totals without presenting them as an external bank connection", () => {
+    const context = {
+      ...emptyContext,
+      accountsCount: 2,
+      cashBalance: 60_000,
+      monthlyIncome: 40_000,
+      monthlyExpenses: 20_000,
+      monthlyIncomeCount: 1,
+      monthlyExpenseCount: 2,
+      savingsRate: 50,
+      foodSpend: 5_000,
+      largestExpense: { merchant: "Rent", amount: 12_000 },
+    };
 
-  it("identifies single largest monthly commitment", () => {
-    const largestReply = answerFinancialQuery("What is my largest expense?", mockContext);
-    expect(largestReply.text).toContain("Landlord Rent");
-    expect(largestReply.text).toContain("25,000");
-  });
-
-  it("provides automated SIP capital allocation breakdown", () => {
-    const sipReply = answerFinancialQuery("Recommend my SIP allocation", mockContext);
-    expect(sipReply.text).toContain("Nifty 50 Index Fund");
-    expect(sipReply.text).toContain("15,000"); // 15% of 100,000
-    expect(sipReply.suggestedAction?.actionKey).toBe("automate_sip");
+    expect(answerFinancialQuery("How much spent on food?", context).text).toContain("₹5,000");
+    expect(answerFinancialQuery("What is my largest expense?", context).text).toContain("Rent");
+    expect(answerFinancialQuery("What is my savings rate?", context).text).toContain("50.0%");
   });
 });
-

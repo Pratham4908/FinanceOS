@@ -1,10 +1,6 @@
 import {
   FinancialConnector
 } from "./financialConnector";
-import {
-  mockFinancialProvider
-} from "./mockFinancialProvider";
-
 export type ProviderAvailability =
   | "available"
   | "not_configured";
@@ -19,18 +15,10 @@ export type ProviderDescriptor = {
 
 const providers:ProviderDescriptor[]=[
   {
-    id:"mock-financial-provider",
-    name:"Finance OS Demo Bank",
-    description:
-      "Development-only simulated financial provider for testing consent, account import and transaction synchronization.",
-    availability:"not_configured",
-    connector:mockFinancialProvider
-  },
-  {
     id:"approved-provider",
-    name:"Approved Financial Provider",
+    name:"Financial data provider",
     description:
-      "Consent/OAuth connection through an approved financial-data provider.",
+      "A consent-based connection will be available after a provider and its server-side integration are configured.",
     availability:"not_configured"
   }
 ];

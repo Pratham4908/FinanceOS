@@ -1,5 +1,6 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
+  Alert,
   Modal,
   Platform,
   Pressable,
@@ -12,10 +13,9 @@ import {
 import * as Haptics from "expo-haptics";
 import * as Clipboard from "expo-clipboard";
 import { Ionicons } from "@expo/vector-icons";
+import { formatINR } from "@/lib/finance";
 import {
-  BillParticipant,
   generateShareableSettlementText,
-  generateUpiDeepLink,
   splitBillEqually,
 } from "../lib/billSplitter";
 
@@ -24,30 +24,43 @@ interface SmartBillSplitterModalProps {
   onClose: () => void;
   initialAmount?: number;
   initialTitle?: string;
-  myUpiId?: string;
   onUpdateShare?: (updatedAmount: number) => void;
 }
+
+const createHostParticipant = () => [
+  { id: "host", name: "You (Host)", isPaid: true },
+];
 
 export const SmartBillSplitterModal: React.FC<SmartBillSplitterModalProps> = ({
   visible,
   onClose,
-  initialAmount = 1800,
-  initialTitle = "Dinner & Drinks",
-  myUpiId = "prathamesh@okhdfcbank",
+  initialAmount = 0,
+  initialTitle = "Split Expense",
   onUpdateShare,
 }) => {
   const [title, setTitle] = useState(initialTitle);
-  const [totalAmount, setTotalAmount] = useState(String(initialAmount));
-  const [participants, setParticipants] = useState<Array<Omit<BillParticipant, "amount">>>([
-    { id: "p1", name: "You (Host)", upiId: myUpiId, isPaid: true },
-    { id: "p2", name: "Priya", upiId: "priya@okaxis", isPaid: false },
-    { id: "p3", name: "Rahul", upiId: "rahul@paytm", isPaid: false },
-  ]);
+  const [totalAmount, setTotalAmount] = useState(
+    Number.isFinite(initialAmount) && initialAmount > 0 ? String(initialAmount) : ""
+  );
+  const [participants, setParticipants] = useState(createHostParticipant);
   const [newPersonName, setNewPersonName] = useState("");
   const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
 
-  const parsedTotal = parseFloat(totalAmount) || 0;
+  useEffect(() => {
+    if (!visible) return;
+    setTitle(initialTitle.trim() || "Split Expense");
+    setTotalAmount(
+      Number.isFinite(initialAmount) && initialAmount > 0 ? String(initialAmount) : ""
+    );
+    setParticipants(createHostParticipant());
+    setNewPersonName("");
+    setCopyFeedback(null);
+  }, [visible, initialAmount, initialTitle]);
+
+  const amountValue = Number.parseFloat(totalAmount);
+  const parsedTotal = Number.isFinite(amountValue) && amountValue > 0 ? amountValue : 0;
   const summary = splitBillEqually(title, parsedTotal, participants);
+  const canSplit = summary.totalAmount > 0 && participants.length > 1;
 
   const handleTogglePaid = (id: string) => {
     try {
@@ -62,7 +75,15 @@ export const SmartBillSplitterModal: React.FC<SmartBillSplitterModalProps> = ({
   };
 
   const handleAddPerson = () => {
-    if (!newPersonName.trim()) return;
+    const name = newPersonName.trim();
+    if (!name) {
+      Alert.alert("Name required", "Enter a participant name first.");
+      return;
+    }
+    if (participants.some((participant) => participant.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
+      Alert.alert("Already added", "That participant is already in this split.");
+      return;
+    }
     try {
       if (Platform.OS !== "web") {
         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -72,8 +93,8 @@ export const SmartBillSplitterModal: React.FC<SmartBillSplitterModalProps> = ({
     setParticipants((prev) => [
       ...prev,
       {
-        id: `p-${Date.now()}`,
-        name: newPersonName.trim(),
+        id: `p-${Date.now()}-${prev.length}`,
+        name,
         isPaid: false,
       },
     ]);
@@ -81,43 +102,27 @@ export const SmartBillSplitterModal: React.FC<SmartBillSplitterModalProps> = ({
   };
 
   const handleRemovePerson = (id: string) => {
-    if (participants.length <= 2) return;
+    if (id === "host") return;
     setParticipants((prev) => prev.filter((p) => p.id !== id));
   };
 
   const handleCopySettlement = async () => {
+    if (!canSplit) return;
     try {
       const text = generateShareableSettlementText(
         title,
-        parsedTotal,
-        myUpiId,
-        "Alex",
+        summary.totalAmount,
         summary.participants
       );
       await Clipboard.setStringAsync(text);
       if (Platform.OS !== "web") {
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       }
-      setCopyFeedback("Settlement Copied to Clipboard!");
+      setCopyFeedback("Split breakdown copied.");
       setTimeout(() => setCopyFeedback(null), 2500);
-    } catch {}
-  };
-
-  const handleCopyUpiLink = async (p: BillParticipant) => {
-    try {
-      const link = generateUpiDeepLink({
-        upiId: myUpiId,
-        payeeName: "Alex",
-        amount: p.amount,
-        note: `${title} share`,
-      });
-      await Clipboard.setStringAsync(link);
-      if (Platform.OS !== "web") {
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      }
-      setCopyFeedback(`UPI link for ${p.name} copied!`);
-      setTimeout(() => setCopyFeedback(null), 2500);
-    } catch {}
+    } catch {
+      Alert.alert("Copy failed", "Could not copy the split breakdown.");
+    }
   };
 
   return (
@@ -132,7 +137,7 @@ export const SmartBillSplitterModal: React.FC<SmartBillSplitterModalProps> = ({
               </View>
               <View>
                 <Text style={styles.title}>SMART BILL SPLITTER</Text>
-                <Text style={styles.subtitle}>Equalizer & UPI Deep-Link Generator</Text>
+                <Text style={styles.subtitle}>Divide this amount between people</Text>
               </View>
             </View>
 
@@ -152,6 +157,7 @@ export const SmartBillSplitterModal: React.FC<SmartBillSplitterModalProps> = ({
                   placeholder="e.g. Goa Dinner"
                   placeholderTextColor="#64748B"
                   style={styles.textInput}
+                  accessibilityLabel="Split title"
                 />
               </View>
 
@@ -164,6 +170,7 @@ export const SmartBillSplitterModal: React.FC<SmartBillSplitterModalProps> = ({
                   placeholder="0"
                   placeholderTextColor="#64748B"
                   style={[styles.textInput, styles.amountInput]}
+                  accessibilityLabel="Total amount to split"
                 />
               </View>
             </View>
@@ -215,6 +222,9 @@ export const SmartBillSplitterModal: React.FC<SmartBillSplitterModalProps> = ({
                   <Pressable
                     onPress={() => handleTogglePaid(p.id)}
                     style={styles.participantLeft}
+                    accessibilityRole="checkbox"
+                    accessibilityLabel={`${p.name}, ${p.isPaid ? "paid" : "not paid"}`}
+                    accessibilityState={{ checked: p.isPaid }}
                   >
                     <View
                       style={[
@@ -236,19 +246,13 @@ export const SmartBillSplitterModal: React.FC<SmartBillSplitterModalProps> = ({
                   </Pressable>
 
                   <View style={styles.participantRight}>
-                    <Pressable
-                      onPress={() => handleCopyUpiLink(p)}
-                      style={styles.upiBtn}
-                    >
-                      <Ionicons name="qr-code-outline" size={14} color="#38BDF8" />
-                      <Text style={styles.upiBtnText}>UPI Link</Text>
-                    </Pressable>
-
-                    {participants.length > 2 && (
+                    {p.id !== "host" && (
                       <Pressable
                         onPress={() => handleRemovePerson(p.id)}
                         style={styles.removeBtn}
                         hitSlop={8}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Remove ${p.name}`}
                       >
                         <Ionicons name="trash-outline" size={14} color="#64748B" />
                       </Pressable>
@@ -262,11 +266,17 @@ export const SmartBillSplitterModal: React.FC<SmartBillSplitterModalProps> = ({
                 <TextInput
                   value={newPersonName}
                   onChangeText={setNewPersonName}
-                  placeholder="+ Add friend name"
+                  placeholder="Add participant name"
                   placeholderTextColor="#64748B"
                   style={styles.addPersonInput}
+                  accessibilityLabel="Participant name"
                 />
-                <Pressable onPress={handleAddPerson} style={styles.addPersonBtn}>
+                <Pressable
+                  onPress={handleAddPerson}
+                  style={styles.addPersonBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Add participant"
+                >
                   <Text style={styles.addPersonBtnText}>Add</Text>
                 </Pressable>
               </View>
@@ -277,14 +287,19 @@ export const SmartBillSplitterModal: React.FC<SmartBillSplitterModalProps> = ({
               {onUpdateShare && (
                 <Pressable
                   onPress={() => {
+                    if (!canSplit) return;
                     const myShare = summary.participants[0]?.amount || 0;
                     onUpdateShare(myShare);
                     onClose();
                   }}
+                  disabled={!canSplit}
                   style={({ pressed }) => [
                     styles.applyShareBtn,
+                    !canSplit && styles.disabledAction,
                     pressed && { opacity: 0.85 },
                   ]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Update transaction to my share, ${formatINR(summary.participants[0]?.amount || 0)}`}
                 >
                   <Ionicons name="wallet-outline" size={16} color="#000000" />
                   <Text style={styles.applyShareBtnText}>
@@ -295,14 +310,23 @@ export const SmartBillSplitterModal: React.FC<SmartBillSplitterModalProps> = ({
 
               <Pressable
                 onPress={handleCopySettlement}
+                disabled={!canSplit}
                 style={({ pressed }) => [
                   styles.shareBtn,
+                  !canSplit && styles.disabledAction,
                   pressed && { opacity: 0.85 },
                 ]}
+                accessibilityRole="button"
+                accessibilityLabel="Copy split breakdown"
               >
-                <Ionicons name="logo-whatsapp" size={18} color="#000000" />
-                <Text style={styles.shareBtnText}>Share Breakdown via WhatsApp</Text>
+                <Ionicons name="copy-outline" size={18} color="#052E16" />
+                <Text style={styles.shareBtnText}>Copy split breakdown</Text>
               </Pressable>
+              {!canSplit && (
+                <Text style={styles.splitHint}>
+                  Enter an amount and add at least one participant to continue.
+                </Text>
+              )}
             </View>
           </ScrollView>
         </View>
@@ -502,20 +526,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
   },
-  upiBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: "rgba(56, 189, 248, 0.12)",
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 8,
-  },
-  upiBtnText: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: "#38BDF8",
-  },
   removeBtn: {
     padding: 4,
   },
@@ -560,6 +570,9 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     marginBottom: 10,
   },
+  disabledAction: {
+    opacity: 0.45,
+  },
   applyShareBtnText: {
     fontSize: 13,
     fontWeight: "900",
@@ -570,7 +583,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    backgroundColor: "#25D366", // WhatsApp Green
+    backgroundColor: "#10B981",
     paddingVertical: 14,
     borderRadius: 16,
   },
@@ -578,5 +591,12 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "900",
     color: "#000000",
+  },
+  splitHint: {
+    marginTop: 10,
+    fontSize: 12,
+    lineHeight: 17,
+    color: "#94A3B8",
+    textAlign: "center",
   },
 });

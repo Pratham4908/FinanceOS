@@ -194,22 +194,35 @@ describe("CI Reliability: Owner Isolation, Retries, Deletion, Restore & Duplicat
       await AsyncStorage.setItem(`finance-os-idempotency-v1:${testUserId}:op`, "seen");
       await AsyncStorage.setItem("unrelated-app-preference", "keep_this_setting");
 
-      // Mock active session and Edge Function invoke
-      if (supabase) {
-        jest.spyOn(supabase.auth, "getSession").mockResolvedValue({
-          data: {
-            session: {
-              user: { id: testUserId } as any,
-              access_token: "mock_jwt",
-            } as any,
-          },
-          error: null,
-        });
+      useFinanceStore.setState({
+        accounts: [{ id: "a1", name: "To Delete", institution: "Bank", type: "bank", balance: 100, connected: false }],
+      });
 
-        jest.spyOn(supabase.auth, "signOut").mockResolvedValue({
-          error: null,
-        });
+      if (!supabase) {
+        await expect(deleteFinanceAccountAndLocalData()).rejects.toThrow("not connected to its account service");
+        expect(await AsyncStorage.getItem(`finance-os-data:${testUserId}`)).not.toBeNull();
+        expect(await AsyncStorage.getItem(`finance-os-connections-v1:${testUserId}`)).not.toBeNull();
+        expect(await AsyncStorage.getItem(`finance-os-cloud-entity-ids:${testUserId}`)).not.toBeNull();
+        expect(await AsyncStorage.getItem(`finance-os-idempotency-v1:${testUserId}:op`)).toBe("seen");
+        expect(await AsyncStorage.getItem("unrelated-app-preference")).toBe("keep_this_setting");
+        expect(useFinanceStore.getState().accounts).toHaveLength(1);
+        return;
       }
+
+      // Mock active session and Edge Function invoke
+      jest.spyOn(supabase.auth, "getSession").mockResolvedValue({
+        data: {
+          session: {
+            user: { id: testUserId } as any,
+            access_token: "mock_jwt",
+          } as any,
+        },
+        error: null,
+      });
+
+      jest.spyOn(supabase.auth, "signOut").mockResolvedValue({
+        error: null,
+      });
 
       const originalFetch = global.fetch;
       (global as any).fetch = jest.fn().mockImplementation(async () => {
@@ -221,10 +234,6 @@ describe("CI Reliability: Owner Isolation, Retries, Deletion, Restore & Duplicat
           text: async () => JSON.stringify({ ok: true, userId: testUserId }),
           blob: async () => new Blob([JSON.stringify({ ok: true, userId: testUserId })]),
         };
-      });
-
-      useFinanceStore.setState({
-        accounts: [{ id: "a1", name: "To Delete", institution: "Bank", type: "bank", balance: 100, connected: false }],
       });
 
       await deleteFinanceAccountAndLocalData();

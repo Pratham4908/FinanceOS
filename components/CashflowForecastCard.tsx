@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
+import { formatCurrency } from "../lib/finance";
 import {
   CashFlowForecast,
   computeCashflowForecast,
@@ -17,18 +18,23 @@ import {
 interface CashflowForecastCardProps {
   currentCash?: number;
   monthlyExpensesSoFar?: number;
+  upcomingScheduledBills?: number;
+  expenseRecordCount?: number;
 }
 
 export const CashflowForecastCard: React.FC<CashflowForecastCardProps> = ({
-  currentCash = 64500,
-  monthlyExpensesSoFar = 32800,
+  currentCash = 0,
+  monthlyExpensesSoFar = 0,
+  upcomingScheduledBills = 0,
+  expenseRecordCount = 0,
 }) => {
   const [extraPlannedSpend, setExtraPlannedSpend] = useState<number>(0);
 
   const forecast: CashFlowForecast = computeCashflowForecast({
     currentCash: currentCash - extraPlannedSpend,
     monthlyExpensesSoFar,
-    upcomingScheduledBills: 9200,
+    upcomingScheduledBills,
+    minimumReserve: 0,
   });
 
   const handleSimulatePurchase = (amount: number) => {
@@ -63,22 +69,30 @@ export const CashflowForecastCard: React.FC<CashflowForecastCardProps> = ({
             <Ionicons name="trending-up" size={18} color="#38BDF8" />
           </View>
           <View>
-            <Text style={styles.title}>CASH FLOW VELOCITY FORECASTER</Text>
-            <Text style={styles.subtitle}>Month-End Runway & Daily Allowance</Text>
+            <Text style={styles.title}>CASH FLOW ESTIMATE</Text>
+            <Text style={styles.subtitle}>Based on this month’s recorded expenses</Text>
           </View>
         </View>
 
-        <View style={[styles.statusTag, { backgroundColor: badge.bg }]}>
-          <Text style={[styles.statusText, { color: badge.color }]}>{badge.text}</Text>
-        </View>
+        {expenseRecordCount > 0 && (
+          <View style={[styles.statusTag, { backgroundColor: badge.bg }]}>
+            <Text style={[styles.statusText, { color: badge.color }]}>{badge.text}</Text>
+          </View>
+        )}
       </View>
 
+      {expenseRecordCount === 0 ? (
+        <Text style={styles.messageText}>
+          Add expense records to estimate month-end cash flow. The estimate uses recorded account balances and recurring payments due in the next 7 days; unrecorded income and bills are excluded.
+        </Text>
+      ) : (
+      <>
       {/* Main Dual Metric Panel */}
       <View style={styles.dualPanel}>
         <View style={styles.panelBox}>
-          <Text style={styles.panelLabel}>SAFE DAILY ALLOWANCE</Text>
+          <Text style={styles.panelLabel}>REMAINING CASH / DAY</Text>
           <Text style={styles.dailyAmount}>
-            ₹{forecast.safeToSpendDaily.toLocaleString("en-IN")}
+            {formatCurrency(forecast.safeToSpendDaily)}
             <Text style={styles.perDayUnit}> / day</Text>
           </Text>
           <Text style={styles.panelNote}>{forecast.daysRemaining} days left in cycle</Text>
@@ -87,16 +101,16 @@ export const CashflowForecastCard: React.FC<CashflowForecastCardProps> = ({
         <View style={styles.divider} />
 
         <View style={styles.panelBox}>
-          <Text style={styles.panelLabel}>PROJECTED MONTH-END</Text>
+          <Text style={styles.panelLabel}>ESTIMATED MONTH-END</Text>
           <Text
             style={[
               styles.projectedAmount,
               { color: forecast.projectedMonthEndBalance >= 0 ? "#34D399" : "#F87171" },
             ]}
           >
-            ₹{forecast.projectedMonthEndBalance.toLocaleString("en-IN")}
+            {formatCurrency(forecast.projectedMonthEndBalance)}
           </Text>
-          <Text style={styles.panelNote}>Avg Burn: ₹{forecast.averageDailyBurn}/d</Text>
+          <Text style={styles.panelNote}>Recorded average: {formatCurrency(forecast.averageDailyBurn)}/day</Text>
         </View>
       </View>
 
@@ -108,7 +122,7 @@ export const CashflowForecastCard: React.FC<CashflowForecastCardProps> = ({
 
       {/* Projection Mini-Timeline Bar Graph */}
       <View style={styles.timelineContainer}>
-        <Text style={styles.timelineTitle}>RUNWAY TRAJECTORY CURVE</Text>
+        <Text style={styles.timelineTitle}>ILLUSTRATIVE DAILY PROJECTION</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.timelineRow}>
           {forecast.projectionPoints.slice(0, 12).map((pt) => {
             const maxVal = forecast.currentCash > 0 ? forecast.currentCash : 1;
@@ -137,9 +151,9 @@ export const CashflowForecastCard: React.FC<CashflowForecastCardProps> = ({
         </ScrollView>
       </View>
 
-      {/* "What-If" Purchase Simulator */}
+      {/* Local scenario only; this does not create a transaction. */}
       <View style={styles.simulatorBox}>
-        <Text style={styles.simulatorTitle}>WHAT-IF PURCHASE SIMULATOR</Text>
+        <Text style={styles.simulatorTitle}>WHAT-IF ONLY · DOES NOT SAVE A TRANSACTION</Text>
         <View style={styles.simChipsRow}>
           {[
             { label: "+₹2,500 Dining", amount: 2500 },
@@ -151,6 +165,9 @@ export const CashflowForecastCard: React.FC<CashflowForecastCardProps> = ({
               <Pressable
                 key={chip.amount}
                 onPress={() => handleSimulatePurchase(chip.amount)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isActive }}
+                accessibilityLabel={`${chip.label} hypothetical purchase`}
                 style={[
                   styles.simChip,
                   isActive && styles.simChipActive,
@@ -164,6 +181,8 @@ export const CashflowForecastCard: React.FC<CashflowForecastCardProps> = ({
           })}
         </View>
       </View>
+      </>
+      )}
     </View>
   );
 };

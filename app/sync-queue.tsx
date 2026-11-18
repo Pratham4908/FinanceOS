@@ -78,7 +78,7 @@ export default function SyncQueue() {
       </View>
 
       <Text style={s.t}>Sync Queue</Text>
-      <Text style={s.sub}>Offline changes waiting to reach your encrypted cloud backup.</Text>
+      <Text style={s.sub}>Offline changes waiting to reach your cloud backup.</Text>
 
       {q.map((x) => (
         <View style={s.card} key={x.id}>

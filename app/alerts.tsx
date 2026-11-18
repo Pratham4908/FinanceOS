@@ -67,7 +67,7 @@ export default function AlertsScreen() {
 
         <View style={{ flex: 1, marginLeft: 12 }}>
           <Text style={s.title}>Alerts & Notifications</Text>
-          <Text style={s.sub}>Real-time intelligence and anomaly signals</Text>
+          <Text style={s.sub}>Alerts generated from records saved in this app</Text>
         </View>
       </View>
 
@@ -115,9 +115,9 @@ export default function AlertsScreen() {
             size={38}
             color={colors.green}
           />
-          <Text style={s.emptyT}>All Systems Clean</Text>
+          <Text style={s.emptyT}>No alerts right now</Text>
           <Text style={s.msg}>
-            No spending anomalies or threshold breaches detected.
+            New alerts appear here when the app's local checks find something to review.
           </Text>
         </View>
       )}

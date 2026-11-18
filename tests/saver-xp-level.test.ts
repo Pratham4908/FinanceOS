@@ -16,7 +16,7 @@ describe("Feature 18: Saver Level Up XP System", () => {
   });
 
   it("defines standard storage key for XP profile", () => {
-    expect(XP_STORAGE_KEY).toBe("@financeos_user_xp_profile");
+    expect(XP_STORAGE_KEY).toBe("@financeos_user_xp_profile:v2");
   });
 
   describe("Rank Tiers Hierarchy", () => {

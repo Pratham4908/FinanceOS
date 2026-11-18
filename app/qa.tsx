@@ -1,3 +1,4 @@
+import { logger } from "@/lib/logger";
 import {useCallback,useState} from "react";
 import {
   Platform,
@@ -156,19 +157,11 @@ export default function QA(){
           );
 
           if(!existing){
-            console.log(
-              "QA RECURRING IDEMPOTENCY: NO RECURRING TRANSACTION"
-            );
+            logger.info("QA RECURRING IDEMPOTENCY: NO RECURRING TRANSACTION");
             return;
           }
 
-          console.log(
-            "QA RECURRING IDEMPOTENCY: INJECTING EXISTING TRANSACTION",
-            {
-              externalId:existing.externalId,
-              id:existing.id
-            }
-          );
+          logger.info("QA RECURRING IDEMPOTENCY: INJECTING EXISTING TRANSACTION");
 
           current.addTransaction({
             ...existing,
@@ -177,16 +170,7 @@ export default function QA(){
 
           const after=useFinanceStore.getState();
 
-          console.log(
-            "QA RECURRING IDEMPOTENCY: AFTER",
-            {
-              totalTransactions:after.transactions.length,
-              recurringTransactions:
-                after.transactions.filter(
-                  t=>t.source==="recurring"
-                ).length
-            }
-          );
+          logger.info("QA RECURRING IDEMPOTENCY: AFTER");
         }}
       >
         <Text style={s.btnText}>
@@ -197,17 +181,12 @@ export default function QA(){
       <Pressable
         style={s.btn}
         onPress={async()=>{
-          console.log(
-            "QA REAL BACKGROUND EXECUTOR TEST START"
-          );
+          logger.info("QA REAL BACKGROUND EXECUTOR TEST START");
 
           const result =
             await executeFinanceBackgroundTask();
 
-          console.log(
-            "QA REAL BACKGROUND EXECUTOR TEST RESULT",
-            result
-          );
+          logger.info("QA REAL BACKGROUND EXECUTOR TEST RESULT");
         }}
       >
         <Text style={s.btnText}>

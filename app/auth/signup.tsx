@@ -16,6 +16,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { colors } from "@/constants/theme";
 import { useFinanceStore } from "@/lib/store";
 import { BrandLogo } from "@/components/BrandLogo";
+import { resolveAuthRouteIdentity } from "@/lib/authPrefill";
 import {
   signUpWithEmail,
   signUpWithPhone,
@@ -31,16 +32,11 @@ type SignupType = "email" | "phone";
 
 export default function Signup() {
   const params = useLocalSearchParams<{ prefill?: string; type?: string }>();
-  const [signupType, setSignupType] = useState<SignupType>(
-    params.type === "phone" ? "phone" : "email"
-  );
+  const initialIdentity = resolveAuthRouteIdentity(params.type, params.prefill);
+  const [signupType, setSignupType] = useState<SignupType>(initialIdentity.type);
 
-  const [email, setEmail] = useState(
-    params.prefill?.includes("@") ? params.prefill : ""
-  );
-  const [phone, setPhone] = useState(
-    !params.prefill?.includes("@") && params.prefill ? params.prefill : ""
-  );
+  const [email, setEmail] = useState(initialIdentity.email);
+  const [phone, setPhone] = useState(initialIdentity.phone);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -213,6 +209,7 @@ export default function Signup() {
       pathname: "/auth/login",
       params: {
         prefill: activeIdentifier,
+        type: signupType,
       },
     });
   };
@@ -226,7 +223,12 @@ export default function Signup() {
         contentContainerStyle={s.content}
         keyboardShouldPersistTaps="handled"
       >
-        <Pressable onPress={() => router.back()} style={s.backBtn} accessibilityLabel="Back">
+        <Pressable
+          onPress={() => (router.canGoBack() ? router.back() : router.replace("/auth"))}
+          style={s.backBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+        >
           <Ionicons name="arrow-back" size={20} color={colors.text} />
           <Text style={s.backText}>Back</Text>
         </Pressable>
@@ -235,7 +237,7 @@ export default function Signup() {
           <BrandLogo size="lg" />
           <Text style={s.title}>Create Private Vault</Text>
           <Text style={s.subtitle}>
-            Register with Email or Phone Number. Every user receives a sovereign, encrypted financial ledger.
+            Register with email or phone to keep each account's records separate.
           </Text>
         </View>
 
@@ -247,6 +249,9 @@ export default function Signup() {
               setErrorBanner(null);
             }}
             style={[s.tabButton, signupType === "email" && s.tabButtonActive]}
+            accessibilityRole="button"
+            accessibilityLabel="Register with email"
+            accessibilityState={{ selected: signupType === "email" }}
           >
             <Ionicons
               name="mail-outline"
@@ -269,6 +274,9 @@ export default function Signup() {
               setErrorBanner(null);
             }}
             style={[s.tabButton, signupType === "phone" && s.tabButtonActive]}
+            accessibilityRole="button"
+            accessibilityLabel="Register with phone"
+            accessibilityState={{ selected: signupType === "phone" }}
           >
             <Ionicons
               name="call-outline"
@@ -300,6 +308,7 @@ export default function Signup() {
               <View style={s.inputContainer}>
                 <Text style={s.inputLabel}>PRIMARY EMAIL ADDRESS *</Text>
                 <TextInput
+                  accessibilityLabel="Primary email address"
                   value={email}
                   onChangeText={(t) => {
                     setEmail(t);
@@ -316,6 +325,7 @@ export default function Signup() {
               <View style={s.inputContainer}>
                 <Text style={s.inputLabel}>LINKED MOBILE NUMBER (OPTIONAL)</Text>
                 <TextInput
+                  accessibilityLabel="Linked mobile number, optional"
                   value={phone}
                   onChangeText={setPhone}
                   placeholder="+91 98765 43210"
@@ -330,6 +340,7 @@ export default function Signup() {
               <View style={s.inputContainer}>
                 <Text style={s.inputLabel}>MOBILE PHONE NUMBER *</Text>
                 <TextInput
+                  accessibilityLabel="Mobile phone number"
                   value={phone}
                   onChangeText={(t) => {
                     setPhone(t);
@@ -345,6 +356,7 @@ export default function Signup() {
               <View style={s.inputContainer}>
                 <Text style={s.inputLabel}>RECOVERY EMAIL (OPTIONAL)</Text>
                 <TextInput
+                  accessibilityLabel="Recovery email, optional"
                   value={email}
                   onChangeText={setEmail}
                   placeholder="you@domain.com"
@@ -360,13 +372,18 @@ export default function Signup() {
           <View style={s.inputContainer}>
             <View style={s.labelRow}>
               <Text style={s.inputLabel}>MASTER PASSWORD (8+ CHARACTERS)</Text>
-              <Pressable onPress={() => setShowPassword(!showPassword)}>
+              <Pressable
+                onPress={() => setShowPassword(!showPassword)}
+                accessibilityRole="button"
+                accessibilityLabel={showPassword ? "Hide master password" : "Show master password"}
+              >
                 <Text style={s.showPasswordText}>
                   {showPassword ? "Hide" : "Show"}
                 </Text>
               </Pressable>
             </View>
             <TextInput
+              accessibilityLabel="Master password, at least eight characters"
               value={password}
               onChangeText={(t) => {
                 setPassword(t);
@@ -382,6 +399,7 @@ export default function Signup() {
           <View style={s.inputContainer}>
             <Text style={s.inputLabel}>CONFIRM MASTER PASSWORD</Text>
             <TextInput
+              accessibilityLabel="Confirm master password"
               value={confirmPassword}
               onChangeText={(t) => {
                 setConfirmPassword(t);
@@ -397,6 +415,8 @@ export default function Signup() {
           <Pressable
             onPress={handleInitialSignup}
             disabled={loading}
+            accessibilityRole="button"
+            accessibilityLabel={loading ? "Creating private vault" : "Create account and verify with one-time code"}
             style={({ pressed }) => [
               s.button,
               pressed && s.buttonPressed,
@@ -418,6 +438,8 @@ export default function Signup() {
           <Pressable
             onPress={() => router.replace("/auth/login")}
             style={s.switchBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Go to sign in"
           >
             <Text style={s.switchText}>
               Already have a vault? <Text style={s.switchHighlight}>Sign In</Text>
@@ -453,6 +475,7 @@ export default function Signup() {
             )}
 
             <TextInput
+              accessibilityLabel="Six-digit account verification code"
               value={otpCode}
               onChangeText={(t) => {
                 setOtpCode(t);

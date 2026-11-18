@@ -46,11 +46,27 @@ describe("Feature 21: No-Spend Challenge Calendar Heatmap", () => {
     });
   });
 
-  it("calculates streaks and estimated savings correctly", () => {
+  it("shows no expense entries without estimating money saved", () => {
     const data = generateNoSpendMonthData(2026, 0);
-    expect(data.noSpendDaysCount).toBeGreaterThanOrEqual(0);
-    expect(data.longestNoSpendStreak).toBeGreaterThanOrEqual(0);
-    expect(data.totalSavedEstimate).toBe(data.noSpendDaysCount * 1200);
+    expect(data.noSpendDaysCount).toBe(31);
+    expect(data.totalSpend).toBe(0);
+    expect(data.totalTransactions).toBe(0);
+  });
+
+  it("groups actual expense rows and uses the supplied monthly budget", () => {
+    const rows = [
+      { id: "tx-1", accountId: "a1", date: new Date(2026, 10, 1, 12).toISOString(), amount: 50, type: "expense" as const, category: "Food", source: "manual" as const },
+      { id: "tx-2", accountId: "a1", date: new Date(2026, 10, 2, 12).toISOString(), amount: 200, type: "expense" as const, category: "Bills", source: "manual" as const },
+      { id: "tx-3", accountId: "a1", date: new Date(2026, 10, 2, 13).toISOString(), amount: 20, type: "income" as const, category: "Salary", source: "manual" as const },
+    ];
+    const data = generateNoSpendMonthData(2026, 10, rows, 3100, new Date(2026, 10, 2, 18));
+
+    expect(data.days[0].amountSpent).toBe(50);
+    expect(data.days[0].status).toBe("moderate");
+    expect(data.days[1].amountSpent).toBe(200);
+    expect(data.days[1].status).toBe("overspend");
+    expect(data.totalSpend).toBe(250);
+    expect(data.totalTransactions).toBe(2);
   });
 });
 

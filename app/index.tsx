@@ -1,15 +1,20 @@
-import { ActivityIndicator, View } from "react-native";
+import { View } from "react-native";
 import { Redirect } from "expo-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-import { colors } from "@/constants/theme";
+import { useTheme } from "@/constants/theme";
 import { supabase } from "@/lib/supabase";
 import { LogoReveal } from "@/components/LogoReveal";
 
 export default function Index() {
+  const { colors } = useTheme();
   const [ready, setReady] = useState(false);
   const [signed, setSigned] = useState(false);
   const [logoFinished, setLogoFinished] = useState(false);
+
+  const handleLogoFinish = useCallback(() => {
+    setLogoFinished(true);
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -23,11 +28,17 @@ export default function Index() {
         return;
       }
 
-      const { data } = await supabase.auth.getSession();
-
-      if (mounted) {
-        setSigned(!!data?.session);
-        setReady(true);
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (mounted) {
+          setSigned(!!data?.session);
+          setReady(true);
+        }
+      } catch {
+        if (mounted) {
+          setSigned(false);
+          setReady(true);
+        }
       }
     };
 
@@ -48,11 +59,11 @@ export default function Index() {
           justifyContent: "center",
         }}
       >
-        <LogoReveal onFinish={() => setLogoFinished(true)} duration={900} />
+        <LogoReveal onFinish={handleLogoFinish} duration={900} />
       </View>
     );
   }
 
-  // Bypass auth login wall: jump directly into the full FinancesOS dashboard
-  return <Redirect href="/(tabs)/home" />;
+  // Signed-out Supabase builds enter Auth directly; signed-in or local-only builds enter Home.
+  return <Redirect href={supabase && !signed ? "/auth" : "/(tabs)/home"} />;
 }

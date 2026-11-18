@@ -15,23 +15,27 @@ import {
   STREAK_WHEEL_SEGMENTS,
   StreakWheelSegment,
   useStreakWheel,
+  StreakData,
 } from "../lib/streakWheel";
 import { CelebrationParticleEngine } from "./CelebrationParticleEngine";
 
 interface DisciplineStreakWheelModalProps {
   visible: boolean;
   onClose: () => void;
+  onSpinSaved?: (data: StreakData) => void;
 }
 
 export const DisciplineStreakWheelModal: React.FC<DisciplineStreakWheelModalProps> = ({
   visible,
   onClose,
+  onSpinSaved,
 }) => {
-  const { streakData, canSpin, recordSpin, segments } = useStreakWheel();
+  const { streakData, canSpin, ready, recordSpin, segments } = useStreakWheel();
 
   const [isSpinning, setIsSpinning] = useState(false);
   const [winningSegment, setWinningSegment] = useState<StreakWheelSegment | null>(null);
   const [showCelebration, setShowCelebration] = useState(false);
+  const [spinError, setSpinError] = useState<string | null>(null);
 
   const spinAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(350)).current;
@@ -40,6 +44,7 @@ export const DisciplineStreakWheelModal: React.FC<DisciplineStreakWheelModalProp
     if (visible) {
       setWinningSegment(null);
       setShowCelebration(false);
+      setSpinError(null);
       setIsSpinning(false);
       spinAnim.setValue(0);
 
@@ -55,10 +60,11 @@ export const DisciplineStreakWheelModal: React.FC<DisciplineStreakWheelModalProp
   }, [visible, slideAnim, spinAnim]);
 
   const handleSpin = () => {
-    if (isSpinning) return;
+    if (isSpinning || !canSpin) return;
     setIsSpinning(true);
     setWinningSegment(null);
     setShowCelebration(false);
+    setSpinError(null);
 
     try {
       if (Platform.OS !== "web") {
@@ -83,7 +89,24 @@ export const DisciplineStreakWheelModal: React.FC<DisciplineStreakWheelModalProp
       duration: 3800,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
-    }).start(async () => {
+    }).start(async ({ finished }) => {
+      if (!finished) {
+        setIsSpinning(false);
+        return;
+      }
+      try {
+        const saved = await recordSpin(chosen);
+        if (!saved) {
+          setSpinError("Today's check-in was already recorded or could not be saved.");
+          setIsSpinning(false);
+          return;
+        }
+        onSpinSaved?.(saved);
+      } catch {
+        setSpinError("The result could not be saved on this device. Please try again.");
+        setIsSpinning(false);
+        return;
+      }
       setIsSpinning(false);
       setWinningSegment(chosen);
       setShowCelebration(true);
@@ -94,7 +117,6 @@ export const DisciplineStreakWheelModal: React.FC<DisciplineStreakWheelModalProp
         }
       } catch {}
 
-      await recordSpin(chosen);
     });
   };
 
@@ -131,8 +153,8 @@ export const DisciplineStreakWheelModal: React.FC<DisciplineStreakWheelModalProp
                 <Ionicons name="flame" size={22} color="#F59E0B" />
               </View>
               <View>
-                <Text style={styles.title}>Financial Discipline Wheel</Text>
-                <Text style={styles.subtitle}>Daily Streak Rewards & XP Vault</Text>
+                <Text style={styles.title}>Daily Check-in</Text>
+                <Text style={styles.subtitle}>A local check-in streak with app points</Text>
               </View>
             </View>
             <Pressable
@@ -150,7 +172,7 @@ export const DisciplineStreakWheelModal: React.FC<DisciplineStreakWheelModalProp
             <View style={styles.statBox}>
               <View style={styles.statIconRow}>
                 <Ionicons name="flame" size={14} color="#F59E0B" />
-                <Text style={styles.statLabel}>Current Streak</Text>
+                <Text style={styles.statLabel}>Check-in streak</Text>
               </View>
               <Text style={styles.statVal}>{streakData.currentStreak} Days</Text>
             </View>
@@ -166,7 +188,7 @@ export const DisciplineStreakWheelModal: React.FC<DisciplineStreakWheelModalProp
             <View style={styles.statBox}>
               <View style={styles.statIconRow}>
                 <Ionicons name="flash" size={14} color="#38BDF8" />
-                <Text style={styles.statLabel}>Total Wealth XP</Text>
+                <Text style={styles.statLabel}>App points</Text>
               </View>
               <Text style={styles.statVal}>{streakData.totalXp} XP</Text>
             </View>
@@ -222,26 +244,28 @@ export const DisciplineStreakWheelModal: React.FC<DisciplineStreakWheelModalProp
               <Ionicons name="gift-outline" size={20} color={winningSegment.color} />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.rewardBannerTitle, { color: winningSegment.color }]}>
-                  REWARD UNLOCKED: {winningSegment.value}!
+                  {winningSegment.value} added
                 </Text>
                 <Text style={styles.rewardBannerSubtitle}>
-                  Credited to your financial discipline profile.
+                  Saved locally on this device for this account.
                 </Text>
               </View>
             </View>
           )}
+
+          {spinError && <Text style={styles.spinError}>{spinError}</Text>}
 
           {/* Spin Trigger Button */}
           <Pressable
             style={[
               styles.spinButton,
               isSpinning && styles.spinButtonDisabled,
-              !canSpin && !winningSegment && styles.spinButtonClaimed,
+              (!canSpin || !ready) && styles.spinButtonClaimed,
             ]}
             onPress={handleSpin}
-            disabled={isSpinning || (!canSpin && !winningSegment)}
+            disabled={isSpinning || !canSpin || !ready}
             accessibilityRole="button"
-            accessibilityLabel={isSpinning ? "Spinning wheel" : canSpin ? "Spin Discipline Wheel" : "Spun Today"}
+            accessibilityLabel={isSpinning ? "Spinning wheel" : !ready ? "Loading check-in status" : canSpin ? "Record today's check-in and award app points" : "Check-in already recorded today"}
           >
             <Ionicons
               name={isSpinning ? "sync" : canSpin ? "sparkles" : "checkmark-circle"}
@@ -250,12 +274,12 @@ export const DisciplineStreakWheelModal: React.FC<DisciplineStreakWheelModalProp
             />
             <Text style={styles.spinButtonText}>
               {isSpinning
-                ? "Spinning Wheel of Discipline..."
+                ? "Recording check-in..."
+                : !ready
+                ? "Loading check-in status..."
                 : canSpin
-                ? "SPIN DAILY DISCIPLINE WHEEL"
-                : winningSegment
-                ? "Spin Again"
-                : "Spun Today • Check Back Tomorrow"}
+                ? "RECORD TODAY'S CHECK-IN"
+                : "CHECK IN TOMORROW"}
             </Text>
           </Pressable>
         </Animated.View>
@@ -264,8 +288,8 @@ export const DisciplineStreakWheelModal: React.FC<DisciplineStreakWheelModalProp
         <CelebrationParticleEngine
           visible={showCelebration}
           onDismiss={() => setShowCelebration(false)}
-          title="STREAK REWARD UNLOCKED!"
-          subtitle="Daily Financial Discipline Wheel"
+          title="CHECK-IN POINTS ADDED"
+          subtitle="Daily app check-in"
           rewardText={winningSegment?.value}
         />
       </View>
@@ -430,6 +454,14 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: "#94A3B8",
     marginTop: 1,
+  },
+  spinError: {
+    width: "100%",
+    color: "#FCA5A5",
+    fontSize: 12,
+    lineHeight: 17,
+    textAlign: "center",
+    marginTop: 10,
   },
   spinButton: {
     flexDirection: "row",

@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useState } from "react";
+import { getPrivateStorageKey, getPrivateStorageUserId } from "./privateStorage";
 
 export interface MysteryCard {
   id: string;
@@ -15,75 +16,82 @@ export interface MysteryCard {
 
 export const INITIAL_SCRATCH_CARDS: MysteryCard[] = [
   {
-    id: "card-1",
-    title: "Wealth Automation Secret",
+    id: "tip-1",
+    title: "Set a cash reserve target",
     category: "wealth_tip",
-    rewardValue: "+150 Wealth XP",
-    description: "Route at least 20% of income into liquid reserves within 24h of salary credit to neutralize lifestyle inflation.",
+    rewardValue: "MONEY TIP",
+    description: "Estimate essential monthly expenses, choose a reserve target that fits your situation, and track the amount you have actually set aside.",
     accentColor: "#F59E0B",
     icon: "bulb-outline",
     isScratched: false,
-    unlockedAt: new Date().toISOString(),
+    unlockedAt: "",
   },
   {
-    id: "card-2",
-    title: "Emergency Cushion Milestone",
+    id: "tip-2",
+    title: "Review recurring payments",
     category: "milestone",
-    rewardValue: "Milestone Badge",
-    description: "Your emergency reserve covers 3.2 months of fixed expenses. You're in the top 15% of disciplined savers!",
+    rewardValue: "MONEY TIP",
+    description: "Check the recurring payments you entered for outdated amounts and dates. This app does not scan bank activity or cancel services.",
     accentColor: "#10B981",
     icon: "shield-checkmark-outline",
     isScratched: false,
-    unlockedAt: new Date().toISOString(),
+    unlockedAt: "",
   },
   {
-    id: "card-3",
-    title: "Streak Guardian Shield",
-    category: "shield",
-    rewardValue: "+1 Discipline Shield",
-    description: "Protects your active streak against an unplanned no-log day.",
+    id: "tip-3",
+    title: "Keep transaction records clear",
+    category: "wealth_tip",
+    rewardValue: "MONEY TIP",
+    description: "Add a useful merchant, category, and date when you record a transaction so your summaries are easier to review.",
     accentColor: "#38BDF8",
     icon: "shield-outline",
     isScratched: false,
-    unlockedAt: new Date().toISOString(),
+    unlockedAt: "",
   },
   {
-    id: "card-4",
-    title: "Weekend Outflow Guardian",
-    category: "perk",
-    rewardValue: "2x Weekend XP",
-    description: "Keep dining and leisure within ₹3,500 this weekend to earn double discipline XP.",
+    id: "tip-4",
+    title: "Compare planned and actual spending",
+    category: "wealth_tip",
+    rewardValue: "MONEY TIP",
+    description: "Use a budget as a planning limit, then compare it with recorded expenses. The budget does not move or restrict money.",
     accentColor: "#EC4899",
     icon: "trending-up-outline",
     isScratched: false,
-    unlockedAt: new Date().toISOString(),
+    unlockedAt: "",
   },
 ];
 
-export const SCRATCH_CARDS_STORAGE_KEY = "@financeos_mystery_scratch_cards";
+export const SCRATCH_CARDS_STORAGE_KEY = "@financeos_mystery_scratch_cards:v2";
 
 export function useScratchCards() {
   const [cards, setCards] = useState<MysteryCard[]>(INITIAL_SCRATCH_CARDS);
+  const storageKey = getPrivateStorageKey(SCRATCH_CARDS_STORAGE_KEY, getPrivateStorageUserId());
 
   useEffect(() => {
-    AsyncStorage.getItem(SCRATCH_CARDS_STORAGE_KEY).then((raw) => {
+    let cancelled = false;
+    setCards(INITIAL_SCRATCH_CARDS);
+    AsyncStorage.getItem(storageKey).then((raw) => {
       if (raw) {
         try {
           const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            setCards(parsed);
+          if (!cancelled && Array.isArray(parsed)) {
+            const scratchedIds = new Set(parsed.filter((card) => card && card.isScratched === true).map((card) => String(card.id)));
+            setCards(INITIAL_SCRATCH_CARDS.map((card) => ({ ...card, isScratched: scratchedIds.has(card.id) })));
           }
         } catch {}
       }
-    });
-  }, []);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [storageKey]);
 
-  const revealCard = async (cardId: string) => {
+  const revealCard = async (cardId: string): Promise<boolean> => {
+    if (!INITIAL_SCRATCH_CARDS.some((card) => card.id === cardId)) return false;
     const updated = cards.map((c) =>
       c.id === cardId ? { ...c, isScratched: true } : c
     );
+    await AsyncStorage.setItem(storageKey, JSON.stringify(updated));
     setCards(updated);
-    await AsyncStorage.setItem(SCRATCH_CARDS_STORAGE_KEY, JSON.stringify(updated));
+    return true;
   };
 
   const unscratchedCount = cards.filter((c) => !c.isScratched).length;

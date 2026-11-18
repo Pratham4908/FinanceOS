@@ -19,13 +19,13 @@ describe("Feature 16: Daily Financial Discipline Streak Wheel", () => {
   });
 
   it("contains balanced streak wheel reward segments", () => {
-    expect(STREAK_WHEEL_SEGMENTS.length).toBe(6);
+    expect(STREAK_WHEEL_SEGMENTS.length).toBe(4);
     STREAK_WHEEL_SEGMENTS.forEach((seg) => {
       expect(seg.id).toBeDefined();
       expect(seg.label.length).toBeGreaterThan(0);
       expect(seg.value.length).toBeGreaterThan(0);
       expect(seg.color).toMatch(/^#[0-9A-Fa-f]{6}$/);
-      expect(["xp", "shield", "multiplier", "insight", "badge"]).toContain(seg.rewardType);
+      expect(seg.rewardType).toBe("xp");
     });
   });
 

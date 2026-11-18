@@ -1,3 +1,4 @@
+import { logger } from "@/lib/logger";
 import {useState} from "react";
 import {
   Alert,
@@ -63,51 +64,13 @@ export default function Reconciliation(){
         cloudTransactions
       );
 
-      console.log(
-        "RECONCILIATION MATCH FINGERPRINTS",
-        r.duplicates.map((t:any)=>({
-          localId:t.id,
-          fingerprint:[
-            t.accountId||"",
-            t.externalId||"",
-            Number(t.amount||0).toFixed(2),
-            t.type||"",
-            t.merchant||"",
-            (t.date||"").slice(0,16)
-          ].join("|").toLowerCase()
-        }))
-      );
+      logger.info("RECONCILIATION MATCH FINGERPRINTS");
 
-      console.log("RECONCILIATION COUNTS",{
-        local:transactions.length,
-        cloud:cloudTransactions.length,
-        matching:r.duplicates.length,
-        localOnly:r.localOnly.length,
-        cloudOnly:r.cloudOnly.length,
-        conflicts:r.conflicts.length
-      });
+      logger.info("RECONCILIATION COUNTS");
 
-      console.log("LOCAL ONLY IDS",
-        r.localOnly.map(t=>({
-          id:t.id,
-          amount:t.amount,
-          type:t.type,
-          accountId:t.accountId,
-          date:t.date,
-          externalId:t.externalId
-        }))
-      );
+      logger.info("LOCAL ONLY IDS");
 
-      console.log("CLOUD ONLY IDS",
-        r.cloudOnly.map(t=>({
-          id:t.id,
-          amount:t.amount,
-          type:t.type,
-          accountId:t.accountId,
-          date:t.date,
-          externalId:t.externalId
-        }))
-      );
+      logger.info("CLOUD ONLY IDS");
 
       setResult(r);
 

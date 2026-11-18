@@ -20,10 +20,9 @@ import {
   parseFinancialSMS,
   parseMultipleSMS,
   checkClipboardForFinancialSMS,
+  importBatchSMSAlerts,
   importParsedSMSAlert,
-  SAMPLE_INDIAN_SMS_PRESETS,
   ParsedSMSAlert,
-  BankSMSPreset,
 } from "@/lib/smsTracker";
 
 export default function SMSTrackerScreen() {
@@ -36,12 +35,14 @@ export default function SMSTrackerScreen() {
   const [parsedList, setParsedList] = useState<ParsedSMSAlert[]>([]);
   const [importedIds, setImportedIds] = useState<Set<string>>(new Set());
   const [clipboardAlert, setClipboardAlert] = useState<ParsedSMSAlert | null>(null);
-  const [activeTab, setActiveTab] = useState<"paste" | "presets">("paste");
+  const [importing, setImporting] = useState(false);
+  const [targetAccountId, setTargetAccountId] = useState<string | undefined>();
 
-  // Check clipboard on mount
   useEffect(() => {
-    void handleCheckClipboard();
-  }, []);
+    if (!targetAccountId && accounts.length === 1) {
+      setTargetAccountId(accounts[0].id);
+    }
+  }, [accounts, targetAccountId]);
 
   const handleCheckClipboard = async () => {
     const alert = await checkClipboardForFinancialSMS();
@@ -74,12 +75,15 @@ export default function SMSTrackerScreen() {
 
   const handleImportItem = async (alert: ParsedSMSAlert) => {
     try {
-      const res = await importParsedSMSAlert(alert);
+      const res = await importParsedSMSAlert(
+        alert,
+        targetAccountId || (accounts.length === 1 ? accounts[0].id : undefined)
+      );
       if (res.isDuplicate) {
         Alert.alert("Already Recorded", `This transaction (${alert.referenceNo}) is already saved in your ledger.`);
       } else {
         setImportedIds((prev) => new Set(prev).add(alert.id));
-        Alert.alert("Synchronized", `Successfully logged ${alert.merchant} of ${formatINR(alert.amount)}.`);
+        Alert.alert("Added to Ledger", `Saved ${alert.merchant} for ${formatINR(alert.amount)} in this app.`);
       }
     } catch (e: any) {
       Alert.alert("Import Error", e?.message || "Could not save transaction");
@@ -87,24 +91,26 @@ export default function SMSTrackerScreen() {
   };
 
   const handleImportAll = async () => {
-    let count = 0;
-    for (const item of parsedList) {
-      if (!importedIds.has(item.id)) {
-        await importParsedSMSAlert(item);
-        count++;
-      }
-    }
-    Alert.alert("Batch Complete", `Successfully imported ${count} SMS transactions into your ledger.`);
-    setParsedList([]);
-    setInputText("");
-  };
+    if (importing) return;
+    const pending = parsedList.filter((item) => !importedIds.has(item.id));
+    if (!pending.length) return;
 
-  const handleTestPreset = (preset: BankSMSPreset) => {
-    const parsed = parseFinancialSMS(preset.text, preset.sender);
-    if (parsed) {
-      setParsedList([parsed]);
-      setActiveTab("paste");
-      setInputText(preset.text);
+    setImporting(true);
+    try {
+      const result = await importBatchSMSAlerts(
+        pending,
+        targetAccountId || (accounts.length === 1 ? accounts[0].id : undefined)
+      );
+      Alert.alert(
+        "Batch Complete",
+        `Imported ${result.importedCount} new transaction(s); skipped ${result.duplicateCount} duplicate(s).`
+      );
+      setParsedList([]);
+      setInputText("");
+    } catch {
+      Alert.alert("Import Failed", "Some messages could not be saved. Check that you have an account in Finance OS and try again.");
+    } finally {
+      setImporting(false);
     }
   };
 
@@ -123,14 +129,14 @@ export default function SMSTrackerScreen() {
         <View style={s.header}>
           <Pressable
             style={s.backBtn}
-            onPress={() => router.back()}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace("/(tabs)/home"))}
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
             <Ionicons name="arrow-back" size={22} color={colors.text} />
           </Pressable>
 
-          <Text style={s.headerTitle}>Live SMS Tracker</Text>
+          <Text style={s.headerTitle}>SMS Transaction Parser</Text>
 
           <Pressable
             style={s.refreshBtn}
@@ -142,14 +148,14 @@ export default function SMSTrackerScreen() {
           </Pressable>
         </View>
 
-        {/* Live Active Status Banner */}
+        {/* Manual clipboard and paste workflow */}
         <View style={s.liveStatusBanner}>
           <View style={s.liveStatusTop}>
             <View style={s.livePulseDot} />
-            <Text style={s.liveStatusTitle}>CLIPBOARD AUTO-DETECTION ACTIVE</Text>
+            <Text style={s.liveStatusTitle}>MANUAL IMPORT</Text>
           </View>
           <Text style={s.liveStatusSub}>
-            Copy any bank transactional SMS from your notification shade. FinancesOS detects and categorizes it in real time.
+            Paste a bank message or choose Check Clipboard. Finance OS does not read SMS messages automatically.
           </Text>
         </View>
 
@@ -159,7 +165,7 @@ export default function SMSTrackerScreen() {
             <View style={s.clipboardHeader}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                 <Ionicons name="flash" size={16} color={colors.primary} />
-                <Text style={s.clipboardHeading}>Copied SMS Detected</Text>
+                <Text style={s.clipboardHeading}>Clipboard Message Found</Text>
               </View>
               <Pressable onPress={() => setClipboardAlert(null)}>
                 <Ionicons name="close" size={18} color={colors.secondary} />
@@ -197,38 +203,7 @@ export default function SMSTrackerScreen() {
           </View>
         )}
 
-        {/* Tab Switcher */}
-        <View style={s.segmentedRow}>
-          <Pressable
-            style={[s.segmentBtn, activeTab === "paste" && s.segmentBtnActive]}
-            onPress={() => setActiveTab("paste")}
-          >
-            <Text
-              style={[
-                s.segmentBtnText,
-                activeTab === "paste" && s.segmentBtnTextActive,
-              ]}
-            >
-              Paste & Auto-Parse
-            </Text>
-          </Pressable>
-          <Pressable
-            style={[s.segmentBtn, activeTab === "presets" && s.segmentBtnActive]}
-            onPress={() => setActiveTab("presets")}
-          >
-            <Text
-              style={[
-                s.segmentBtnText,
-                activeTab === "presets" && s.segmentBtnTextActive,
-              ]}
-            >
-              Indian Bank Presets ({SAMPLE_INDIAN_SMS_PRESETS.length})
-            </Text>
-          </Pressable>
-        </View>
-
-        {activeTab === "paste" ? (
-          <>
+        <>
             {/* Input Box */}
             <Text style={s.inputLabel}>PASTE BANK TRANSACTION SMS</Text>
             <TextInput
@@ -252,8 +227,13 @@ export default function SMSTrackerScreen() {
                   const txt = await Clipboard.getStringAsync();
                   if (txt) {
                     setInputText(txt);
-                    const single = parseFinancialSMS(txt);
-                    if (single) setParsedList([single]);
+                    const multiple = parseMultipleSMS(txt);
+                    if (multiple.length) {
+                      setParsedList(multiple);
+                    } else {
+                      const single = parseFinancialSMS(txt);
+                      if (single) setParsedList([single]);
+                    }
                   }
                 }}
               >
@@ -261,6 +241,42 @@ export default function SMSTrackerScreen() {
                 <Text style={s.clipboardPasteBtnText}>Paste</Text>
               </Pressable>
             </View>
+
+            {accounts.length === 0 ? (
+              <Text style={{ color: colors.secondary, fontSize: 12, marginTop: 10 }}>
+                Add an account before importing parsed transactions.
+              </Text>
+            ) : accounts.length > 1 ? (
+              <View style={{ marginTop: 14 }}>
+                <Text style={s.inputLabel}>DEFAULT IMPORT ACCOUNT</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                  {accounts.map((account) => {
+                    const selected = targetAccountId === account.id;
+                    return (
+                      <Pressable
+                        key={account.id}
+                        onPress={() => setTargetAccountId(account.id)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Import unmatched messages to ${account.name}`}
+                        accessibilityState={{ selected }}
+                        style={{
+                          paddingHorizontal: 12,
+                          paddingVertical: 8,
+                          borderRadius: 12,
+                          borderWidth: 1,
+                          borderColor: selected ? colors.primary : colors.border,
+                          backgroundColor: selected ? colors.lightBlue : colors.card,
+                        }}
+                      >
+                        <Text style={{ color: selected ? colors.primary : colors.text, fontSize: 12, fontWeight: "700" }}>
+                          {account.name}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+            ) : null}
 
             {/* Parsed Results Stack */}
             {parsedList.length > 0 && (
@@ -270,8 +286,8 @@ export default function SMSTrackerScreen() {
                     Extracted Transactions ({parsedList.length})
                   </Text>
                   {parsedList.length > 1 && (
-                    <Pressable onPress={handleImportAll}>
-                      <Text style={s.importAllLink}>Import All to Ledger</Text>
+                    <Pressable onPress={() => void handleImportAll()} disabled={importing}>
+                      <Text style={s.importAllLink}>{importing ? "Importing…" : "Import All to Ledger"}</Text>
                     </Pressable>
                   )}
                 </View>
@@ -359,7 +375,7 @@ export default function SMSTrackerScreen() {
                               isImported && { color: colors.green },
                             ]}
                           >
-                            {isImported ? "Recorded" : "Sync to Ledger"}
+                            {isImported ? "Recorded" : "Save to Ledger"}
                           </Text>
                         </Pressable>
                       </View>
@@ -369,38 +385,6 @@ export default function SMSTrackerScreen() {
               </View>
             )}
           </>
-        ) : (
-          /* Presets Tab */
-          <View style={s.presetsStack}>
-            <Text style={s.inputLabel}>TEST LIVE INDIAN BANK SMS ALERTS</Text>
-            {SAMPLE_INDIAN_SMS_PRESETS.map((preset, idx) => (
-              <View key={idx} style={s.presetCard}>
-                <View style={s.presetTopRow}>
-                  <Text style={s.presetBank}>{preset.bank}</Text>
-                  <Text
-                    style={[
-                      s.presetAmount,
-                      { color: preset.type === "income" ? colors.green : colors.rose },
-                    ]}
-                  >
-                    {preset.type === "income" ? "+" : "-"}
-                    {formatINR(preset.expectedAmount)}
-                  </Text>
-                </View>
-
-                <Text style={s.presetBodyText}>{preset.text}</Text>
-
-                <Pressable
-                  style={s.testPresetBtn}
-                  onPress={() => handleTestPreset(preset)}
-                >
-                  <Ionicons name="play" size={12} color={colors.primary} />
-                  <Text style={s.testPresetBtnText}>Test Auto-Extraction</Text>
-                </Pressable>
-              </View>
-            ))}
-          </View>
-        )}
       </ScrollView>
     </View>
   );
@@ -527,33 +511,6 @@ function createStyles(colors: ThemeColors) {
       fontSize: 12.5,
       fontWeight: "900",
       color: "#000",
-    },
-    segmentedRow: {
-      flexDirection: "row",
-      backgroundColor: colors.card,
-      borderRadius: 12,
-      padding: 4,
-      marginBottom: 16,
-      borderWidth: 1,
-      borderColor: colors.border,
-    },
-    segmentBtn: {
-      flex: 1,
-      paddingVertical: 8,
-      alignItems: "center",
-      borderRadius: 9,
-    },
-    segmentBtnActive: {
-      backgroundColor: colors.backgroundElevated,
-    },
-    segmentBtnText: {
-      fontSize: 12,
-      fontWeight: "700",
-      color: colors.muted,
-    },
-    segmentBtnTextActive: {
-      color: colors.text,
-      fontWeight: "800",
     },
     inputLabel: {
       fontSize: 10,
@@ -721,52 +678,6 @@ function createStyles(colors: ThemeColors) {
       fontSize: 11,
       fontWeight: "900",
       color: "#000",
-    },
-    presetsStack: {
-      gap: 10,
-    },
-    presetCard: {
-      backgroundColor: colors.card,
-      borderRadius: 14,
-      padding: 12,
-      borderWidth: 1,
-      borderColor: colors.border,
-    },
-    presetTopRow: {
-      flexDirection: "row",
-      justifyContent: "space-between",
-      alignItems: "center",
-      marginBottom: 4,
-    },
-    presetBank: {
-      fontSize: 13,
-      fontWeight: "800",
-      color: colors.text,
-    },
-    presetAmount: {
-      fontSize: 14,
-      fontWeight: "900",
-    },
-    presetBodyText: {
-      fontSize: 11.5,
-      color: colors.secondary,
-      lineHeight: 16,
-      marginBottom: 8,
-    },
-    testPresetBtn: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 4,
-      alignSelf: "flex-start",
-      backgroundColor: "rgba(56, 189, 248, 0.1)",
-      paddingHorizontal: 8,
-      paddingVertical: 4,
-      borderRadius: 6,
-    },
-    testPresetBtnText: {
-      fontSize: 10.5,
-      fontWeight: "800",
-      color: colors.primary,
     },
   });
 }

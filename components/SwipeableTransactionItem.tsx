@@ -57,6 +57,8 @@ export function SwipeableTransactionItem({
 
   const isIncome = transaction.type === "income";
   const isTransfer = transaction.type === "transfer";
+  const canSplit = transaction.type === "expense";
+  const actionRevealWidth = canSplit ? 140 : 70;
   const iconName = getMerchantIcon(transaction.merchant, transaction.category);
 
   const resetPosition = (callback?: () => void) => {
@@ -74,7 +76,7 @@ export function SwipeableTransactionItem({
 
   const snapOpenLeft = () => {
     Animated.spring(translateX, {
-      toValue: -140,
+      toValue: -actionRevealWidth,
       friction: 8,
       tension: 60,
       useNativeDriver: Platform.OS !== "web",
@@ -95,11 +97,11 @@ export function SwipeableTransactionItem({
         if (selectionMode) return;
         let dx = gestureState.dx;
         if (isOpenLeft) {
-          dx = gestureState.dx - 140;
+          dx = gestureState.dx - actionRevealWidth;
         }
 
-        // Clamp drag range: max +120px right, max -180px left
-        const clampedDx = Math.max(-180, Math.min(120, dx));
+        // Reveal only the actions that apply to this transaction type.
+        const clampedDx = Math.max(-actionRevealWidth - 40, Math.min(120, dx));
         translateX.setValue(clampedDx);
 
         // Haptic pulse when crossing right duplicate threshold (> 85px)
@@ -112,7 +114,7 @@ export function SwipeableTransactionItem({
       },
       onPanResponderRelease: (_, gestureState) => {
         if (selectionMode) return;
-        const dx = isOpenLeft ? gestureState.dx - 140 : gestureState.dx;
+        const dx = isOpenLeft ? gestureState.dx - actionRevealWidth : gestureState.dx;
 
         // Swiped far right (> 85px): Trigger DUPLICATE
         if (dx > 85) {
@@ -123,7 +125,7 @@ export function SwipeableTransactionItem({
           return;
         }
 
-        // Swiped left beyond -65px: Snap open actions drawer (Split / Delete)
+        // Swiped left beyond -65px: reveal the available transaction actions.
         if (dx < -65) {
           snapOpenLeft();
           return;
@@ -145,20 +147,22 @@ export function SwipeableTransactionItem({
           <Text style={s.actionText}>Duplicate</Text>
         </View>
 
-        {/* Right Actions: SPLIT & DELETE (Revealed on Swipe Left) */}
-        <View style={s.rightActionsContainer}>
-          <Pressable
-            style={s.splitActionBtn}
-            onPress={() => {
-              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              resetPosition(() => {
-                if (onSplit) onSplit(transaction);
-              });
-            }}
-          >
-            <Ionicons name="git-branch-outline" size={18} color="#FFFFFF" />
-            <Text style={s.actionText}>Split</Text>
-          </Pressable>
+        {/* Right Actions: split expenses; allow deleting any transaction. */}
+        <View style={[s.rightActionsContainer, { width: actionRevealWidth }]}>
+          {canSplit && (
+            <Pressable
+              style={s.splitActionBtn}
+              onPress={() => {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                resetPosition(() => onSplit?.(transaction));
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Split expense"
+            >
+              <Ionicons name="git-branch-outline" size={18} color="#FFFFFF" />
+              <Text style={s.actionText}>Split</Text>
+            </Pressable>
+          )}
 
           <Pressable
             style={s.deleteActionBtn}
@@ -168,6 +172,8 @@ export function SwipeableTransactionItem({
                 if (onDelete) onDelete(transaction);
               });
             }}
+            accessibilityRole="button"
+            accessibilityLabel="Delete transaction"
           >
             <Ionicons name="trash-outline" size={18} color="#FFFFFF" />
             <Text style={s.actionText}>Delete</Text>

@@ -1,295 +1,58 @@
-import React, { useMemo, useState } from "react";
-import {
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-import * as Haptics from "expo-haptics";
+import React from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import {
-  calculateSgbPortfolio,
-  SAMPLE_SGB_TRANCHES,
-  SgbTranche,
-} from "../lib/sgbTracker";
+import { router } from "expo-router";
+import { formatCurrency } from "../lib/finance";
+import { useFinanceStore } from "../lib/store";
 
-interface SgbTrackerCardProps {
-  tranches?: SgbTranche[];
-}
-
-export const SgbTrackerCard: React.FC<SgbTrackerCardProps> = ({
-  tranches = SAMPLE_SGB_TRANCHES,
-}) => {
-  const [selectedTranche, setSelectedTranche] = useState<string | null>(null);
-
-  const report = useMemo(
-    () => calculateSgbPortfolio(tranches && tranches.length > 0 ? tranches : SAMPLE_SGB_TRANCHES),
-    [tranches]
-  );
-
-  const triggerHaptic = () => {
-    try {
-      if (Platform.OS !== "web") {
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      }
-    } catch {}
-  };
+export const SgbTrackerCard: React.FC = () => {
+  const tranches = useFinanceStore((state) => state.holdings.filter((holding) => /\bsgb\b|sovereign gold/i.test(`${holding.symbol} ${holding.name}`)));
+  const totalValue = tranches.reduce((sum, holding) => sum + holding.quantity * holding.currentPrice, 0);
 
   return (
-    <View style={styles.cardContainer}>
-      {/* Header */}
+    <View style={styles.card}>
       <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <View style={styles.iconBox}>
-            <Ionicons name="ribbon" size={18} color="#EAB308" />
-          </View>
-          <View>
-            <Text style={styles.title}>SOVEREIGN GOLD BONDS (SGB)</Text>
-            <Text style={styles.subtitle}>RBI Guaranteed 2.5% Coupon + Tax-Free Maturity</Text>
-          </View>
-        </View>
-
-        <View style={styles.badge}>
-          <Ionicons name="shield-checkmark" size={11} color="#EAB308" />
-          <Text style={styles.badgeText}>Tax-Free Sec 47</Text>
+        <View style={styles.iconBox}><Ionicons name="ribbon-outline" size={18} color="#EAB308" /></View>
+        <View style={styles.headerText}>
+          <Text style={styles.title}>SOVEREIGN GOLD BOND RECORDS</Text>
+          <Text style={styles.subtitle}>Matched from holdings saved in your ledger</Text>
         </View>
       </View>
-
-      {/* Hero Stats */}
-      <View style={styles.heroBanner}>
-        <View style={styles.heroRow}>
-          <View>
-            <Text style={styles.heroLabel}>TOTAL SOVEREIGN GOLD</Text>
-            <Text style={styles.heroAmount}>{report.totalGrams} Grams</Text>
-            <Text style={styles.heroSub}>
-              Spot Value: ₹{report.spotValue.toLocaleString("en-IN")}
-            </Text>
-          </View>
-
-          <View style={styles.interestBox}>
-            <Text style={styles.interestLabel}>ANNUAL INTEREST</Text>
-            <Text style={styles.interestAmount}>
-              +₹{report.annualInterestEarned.toLocaleString("en-IN")}/yr
-            </Text>
-            <Text style={styles.interestDate}>Next: {report.nextCouponPayoutDate}</Text>
-          </View>
-        </View>
-      </View>
-
-      {/* Secondary Market Discount Highlight */}
-      {report.secondaryDiscountPct > 0 && (
-        <View style={styles.discountBanner}>
-          <Ionicons name="pricetag" size={14} color="#10B981" />
-          <Text style={styles.discountText}>
-            Secondary Market Arbitrage: Buying traded SGBs saves ~{report.secondaryDiscountPct}% vs physical bullion!
-          </Text>
-        </View>
+      {tranches.length === 0 ? (
+        <Text style={styles.empty}>No SGB holdings are recorded. Coupon dates, maturity details, and RBI pricing are not connected.</Text>
+      ) : (
+        <>
+          <View style={styles.summary}><Text style={styles.summaryLabel}>Value from saved holding prices</Text><Text style={styles.total}>{formatCurrency(totalValue)}</Text></View>
+          {tranches.slice(0, 4).map((holding) => (
+            <View key={holding.id} style={styles.row}>
+              <Text style={styles.name} numberOfLines={1}>{holding.name} ({holding.quantity})</Text>
+              <Text style={styles.amount}>{formatCurrency(holding.quantity * holding.currentPrice)}</Text>
+            </View>
+          ))}
+        </>
       )}
-
-      {/* Tranche Items */}
-      <View style={styles.trancheList}>
-        {report.tranches.map((t) => {
-          const isSelected = selectedTranche === t.id;
-          return (
-            <Pressable
-              key={t.id}
-              onPress={() => {
-                triggerHaptic();
-                setSelectedTranche(isSelected ? null : t.id);
-              }}
-              style={[styles.trancheRow, isSelected && styles.trancheRowSelected]}
-            >
-              <View style={styles.trancheLeft}>
-                <View style={styles.trancheBullet} />
-                <View>
-                  <Text style={styles.trancheSymbol}>{t.symbol}</Text>
-                  <Text style={styles.trancheSeries}>{t.seriesName} • {t.unitsHeld}g</Text>
-                </View>
-              </View>
-
-              <View style={styles.trancheRight}>
-                <Text style={styles.tranchePrice}>
-                  ₹{(t.unitsHeld * t.marketPricePerGram).toLocaleString("en-IN")}
-                </Text>
-                <Text style={styles.trancheMaturity}>Matures {t.maturityDate}</Text>
-              </View>
-            </Pressable>
-          );
-        })}
-      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel="Open investment holdings" onPress={() => router.push("/investments")} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
+        <Text style={styles.actionText}>Review investments</Text><Ionicons name="arrow-forward" size={15} color="#EAB308" />
+      </Pressable>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  cardContainer: {
-    backgroundColor: "rgba(15, 23, 42, 0.75)",
-    borderWidth: 1,
-    borderColor: "rgba(234, 179, 8, 0.25)",
-    borderRadius: 20,
-    padding: 16,
-    marginHorizontal: 16,
-    marginVertical: 10,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 14,
-  },
-  headerLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  iconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: "rgba(234, 179, 8, 0.15)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  title: {
-    fontSize: 11,
-    fontWeight: "800",
-    color: "#F8FAFC",
-    letterSpacing: 0.5,
-  },
-  subtitle: {
-    fontSize: 11,
-    color: "#94A3B8",
-  },
-  badge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: "rgba(234, 179, 8, 0.15)",
-    borderColor: "rgba(234, 179, 8, 0.35)",
-    borderWidth: 1,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 12,
-  },
-  badgeText: {
-    color: "#EAB308",
-    fontSize: 10,
-    fontWeight: "800",
-  },
-  heroBanner: {
-    backgroundColor: "rgba(234, 179, 8, 0.08)",
-    borderWidth: 1,
-    borderColor: "rgba(234, 179, 8, 0.2)",
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 12,
-  },
-  heroRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  heroLabel: {
-    fontSize: 9,
-    color: "#EAB308",
-    fontWeight: "800",
-    letterSpacing: 0.5,
-  },
-  heroAmount: {
-    fontSize: 22,
-    fontWeight: "900",
-    color: "#FFFFFF",
-    marginVertical: 2,
-  },
-  heroSub: {
-    fontSize: 11,
-    color: "#94A3B8",
-  },
-  interestBox: {
-    alignItems: "flex-end",
-  },
-  interestLabel: {
-    fontSize: 9,
-    color: "#10B981",
-    fontWeight: "800",
-    letterSpacing: 0.5,
-  },
-  interestAmount: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: "#10B981",
-    marginVertical: 2,
-  },
-  interestDate: {
-    fontSize: 10,
-    color: "#64748B",
-  },
-  discountBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    backgroundColor: "rgba(16, 185, 129, 0.08)",
-    borderWidth: 1,
-    borderColor: "rgba(16, 185, 129, 0.2)",
-    borderRadius: 10,
-    padding: 10,
-    marginBottom: 12,
-  },
-  discountText: {
-    fontSize: 11,
-    color: "#A7F3D0",
-    fontWeight: "600",
-    flex: 1,
-  },
-  trancheList: {
-    gap: 8,
-  },
-  trancheRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: "rgba(255, 255, 255, 0.03)",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.06)",
-    borderRadius: 12,
-    padding: 10,
-  },
-  trancheRowSelected: {
-    borderColor: "#EAB308",
-    backgroundColor: "rgba(234, 179, 8, 0.06)",
-  },
-  trancheLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  trancheBullet: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: "#EAB308",
-  },
-  trancheSymbol: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#F8FAFC",
-  },
-  trancheSeries: {
-    fontSize: 10,
-    color: "#94A3B8",
-  },
-  trancheRight: {
-    alignItems: "flex-end",
-  },
-  tranchePrice: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: "#FFFFFF",
-  },
-  trancheMaturity: {
-    fontSize: 10,
-    color: "#64748B",
-  },
+  card: { backgroundColor: "#111827", borderWidth: 1, borderColor: "rgba(234,179,8,0.2)", borderRadius: 20, padding: 16, marginHorizontal: 16, marginVertical: 10, gap: 12 },
+  header: { flexDirection: "row", alignItems: "center", gap: 10 },
+  iconBox: { width: 36, height: 36, borderRadius: 10, backgroundColor: "rgba(234,179,8,0.14)", alignItems: "center", justifyContent: "center" },
+  headerText: { flex: 1 },
+  title: { color: "#F8FAFC", fontSize: 12, fontWeight: "900", letterSpacing: 0.35 },
+  subtitle: { color: "#94A3B8", fontSize: 11, marginTop: 2 },
+  empty: { color: "#94A3B8", fontSize: 12, lineHeight: 18 },
+  summary: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, padding: 12, borderRadius: 12, backgroundColor: "#0D131F" },
+  summaryLabel: { flex: 1, color: "#94A3B8", fontSize: 11 },
+  total: { color: "#F8FAFC", fontSize: 13, fontWeight: "800" },
+  row: { minHeight: 36, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  name: { flex: 1, color: "#E2E8F0", fontSize: 11, fontWeight: "700" },
+  amount: { color: "#F8FAFC", fontSize: 12, fontWeight: "800" },
+  action: { minHeight: 40, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, borderRadius: 10, backgroundColor: "rgba(234,179,8,0.08)" },
+  actionText: { color: "#EAB308", fontSize: 12, fontWeight: "800" },
+  pressed: { opacity: 0.75 },
 });
-

@@ -15,7 +15,7 @@ describe("Feature 17: Mystery Milestone Scratch Cards", () => {
   });
 
   it("defines standard scratch card storage key", () => {
-    expect(SCRATCH_CARDS_STORAGE_KEY).toBe("@financeos_mystery_scratch_cards");
+    expect(SCRATCH_CARDS_STORAGE_KEY).toBe("@financeos_mystery_scratch_cards:v2");
   });
 
   describe("Mystery Scratch Card Catalog", () => {
@@ -36,8 +36,7 @@ describe("Feature 17: Mystery Milestone Scratch Cards", () => {
       const categories = INITIAL_SCRATCH_CARDS.map((c) => c.category);
       expect(categories).toContain("wealth_tip");
       expect(categories).toContain("milestone");
-      expect(categories).toContain("shield");
-      expect(categories).toContain("perk");
+      expect(categories.every((category) => ["wealth_tip", "milestone"].includes(category))).toBe(true);
     });
   });
 });

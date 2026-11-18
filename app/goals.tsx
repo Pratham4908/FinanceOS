@@ -305,16 +305,20 @@ export default function Goals(){
           
 
 
-          <Pressable
-            style={s.add}
-            onPress={openCreate}
-          >
-            <Ionicons
-              name="add"
-              size={25}
-              color="#fff"
-            />
-          </Pressable>
+          {goals.length > 0 && (
+            <Pressable
+              style={s.add}
+              onPress={openCreate}
+              accessibilityRole="button"
+              accessibilityLabel="Create a financial goal"
+            >
+              <Ionicons
+                name="add"
+                size={25}
+                color="#fff"
+              />
+            </Pressable>
+          )}
 
         </View>
 
@@ -553,6 +557,8 @@ export default function Goals(){
                 <Pressable
                   style={s.deleteButton}
                   onPress={()=>confirmDelete(goal)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Delete ${goal.name} goal`}
                 >
                   <Ionicons
                     name="trash-outline"
@@ -587,6 +593,8 @@ export default function Goals(){
             <Pressable
               style={s.emptyButton}
               onPress={openCreate}
+              accessibilityRole="button"
+              accessibilityLabel="Create your first financial goal"
             >
               <Ionicons
                 name="add"
@@ -712,7 +720,11 @@ export default function Goals(){
                 </Text>
               </View>
 
-              <Pressable onPress={closeForm}>
+              <Pressable
+                onPress={closeForm}
+                accessibilityRole="button"
+                accessibilityLabel={editing ? "Close edit goal form" : "Close new goal form"}
+              >
                 <Ionicons
                   name="close"
                   size={25}
@@ -759,6 +771,8 @@ export default function Goals(){
             <Pressable
               style={s.save}
               onPress={save}
+              accessibilityRole="button"
+              accessibilityLabel={editing ? "Save goal changes" : "Create goal"}
             >
               <Text style={s.saveText}>
                 {editing?"Save changes":"Create goal"}
@@ -849,7 +863,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     width:44,
     height:44,
     borderRadius:15,
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     alignItems:"center",
     justifyContent:"center",
     marginRight:8
@@ -876,23 +890,25 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
   overview:{
-    backgroundColor:colors.deepBlue,
+    backgroundColor:colors.cardElevated,
     borderRadius:20,
     padding:20,
     flexDirection:"row",
     justifyContent:"space-between",
-    marginBottom:14
+    marginBottom:14,
+    borderWidth:1,
+    borderColor:colors.border
   },
 
   overviewLabel:{
-    color:"#D9E5FF",
+    color:colors.secondary,
     fontSize:10,
     fontWeight:"800",
     letterSpacing:.7
   },
 
   overviewValue:{
-    color:"#fff",
+    color:colors.text,
     fontSize:25,
     fontWeight:"900",
     marginTop:5
@@ -903,17 +919,19 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
   overviewTarget:{
-    color:"#fff",
+    color:colors.text,
     fontSize:17,
     fontWeight:"800",
     marginTop:8
   },
 
   card:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     borderRadius:18,
     padding:17,
-    marginBottom:10
+    marginBottom:10,
+    borderWidth:1,
+    borderColor:colors.border
   },
 
   cardTop:{
@@ -1097,11 +1115,13 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
   empty:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     borderRadius:20,
     padding:30,
     alignItems:"center",
-    marginTop:10
+    marginTop:10,
+    borderWidth:1,
+    borderColor:colors.border
   },
 
   emptyTitle:{
@@ -1146,7 +1166,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
   sheet:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     borderTopLeftRadius:26,
     borderTopRightRadius:26,
     padding:20,

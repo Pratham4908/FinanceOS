@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useState } from "react";
+import { getPrivateStorageKey, getPrivateStorageUserId } from "./privateStorage";
 
 export interface SaverRankTier {
   level: number;
@@ -19,7 +20,7 @@ export const SAVER_RANKS: SaverRankTier[] = [
     maxXp: 499,
     color: "#94A3B8", // Slate
     badgeIcon: "leaf-outline",
-    perks: ["Basic Budget Tracking", "Live SMS Auto-Sync"],
+    perks: ["Points are cosmetic", "No premium features unlock from points"],
   },
   {
     level: 2,
@@ -28,7 +29,7 @@ export const SAVER_RANKS: SaverRankTier[] = [
     maxXp: 1499,
     color: "#38BDF8", // Cyan
     badgeIcon: "hammer-outline",
-    perks: ["Stealth Privacy Mode", "Interactive Heatmap Zoom"],
+    perks: ["Progress level display", "Local points history"],
   },
   {
     level: 3,
@@ -37,7 +38,7 @@ export const SAVER_RANKS: SaverRankTier[] = [
     maxXp: 3499,
     color: "#F59E0B", // Gold
     badgeIcon: "trophy-outline",
-    perks: ["Daily Streak Wheel Access", "1.2x XP Multiplier"],
+    perks: ["Progress level display", "Local points history"],
   },
   {
     level: 4,
@@ -46,7 +47,7 @@ export const SAVER_RANKS: SaverRankTier[] = [
     maxXp: 6999,
     color: "#10B981", // Emerald
     badgeIcon: "shield-checkmark-outline",
-    perks: ["Audit Vault Receipts", "Custom Luxury App Skins"],
+    perks: ["Progress level display", "Local points history"],
   },
   {
     level: 5,
@@ -55,11 +56,11 @@ export const SAVER_RANKS: SaverRankTier[] = [
     maxXp: 999999,
     color: "#8B5CF6", // Amethyst / Diamond
     badgeIcon: "diamond-outline",
-    perks: ["Bespoke Concierge AI", "Infinite Streak Shield Reserve"],
+    perks: ["Progress level display", "Local points history"],
   },
 ];
 
-export const XP_STORAGE_KEY = "@financeos_user_xp_profile";
+export const XP_STORAGE_KEY = "@financeos_user_xp_profile:v2";
 
 export interface XpProfile {
   totalXp: number;
@@ -68,15 +69,7 @@ export interface XpProfile {
   history: Array<{ id: string; action: string; xp: number; timestamp: number }>;
 }
 
-const DEFAULT_XP_PROFILE: XpProfile = {
-  totalXp: 650,
-  level: 2,
-  rankName: "Disciplined Builder",
-  history: [
-    { id: "xp-1", action: "Daily SMS Auto-Sync", xp: 50, timestamp: Date.now() - 3600000 },
-    { id: "xp-2", action: "Discipline Streak Spin", xp: 100, timestamp: Date.now() - 7200000 },
-  ],
-};
+const DEFAULT_XP_PROFILE: XpProfile = { totalXp: 0, level: 1, rankName: "Novice Saver", history: [] };
 
 export function calculateRank(xp: number): SaverRankTier {
   for (let i = SAVER_RANKS.length - 1; i >= 0; i--) {
@@ -89,19 +82,28 @@ export function calculateRank(xp: number): SaverRankTier {
 
 export function useSaverXp() {
   const [profile, setProfile] = useState<XpProfile>(DEFAULT_XP_PROFILE);
+  const storageKey = getPrivateStorageKey(XP_STORAGE_KEY, getPrivateStorageUserId());
 
   useEffect(() => {
-    AsyncStorage.getItem(XP_STORAGE_KEY).then((raw) => {
+    let cancelled = false;
+    setProfile(DEFAULT_XP_PROFILE);
+    AsyncStorage.getItem(storageKey).then((raw) => {
       if (raw) {
         try {
-          const parsed = JSON.parse(raw);
-          setProfile({ ...DEFAULT_XP_PROFILE, ...parsed });
+          const parsed = JSON.parse(raw) as Partial<XpProfile>;
+          if (!cancelled && parsed && typeof parsed === "object") {
+            const totalXp = Math.max(0, Number(parsed.totalXp) || 0);
+            const rank = calculateRank(totalXp);
+            setProfile({ totalXp, level: rank.level, rankName: rank.name, history: Array.isArray(parsed.history) ? parsed.history.filter((item) => item && typeof item.action === "string" && Number.isFinite(item.xp) && Number.isFinite(item.timestamp)).slice(0, 20) : [] });
+          }
         } catch {}
       }
-    });
-  }, []);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [storageKey]);
 
   const addXp = async (action: string, amount: number) => {
+    if (!Number.isFinite(amount) || amount <= 0 || !action.trim()) throw new Error("Points require a valid action and positive amount.");
     const newTotal = profile.totalXp + amount;
     const newRank = calculateRank(newTotal);
 
@@ -116,7 +118,7 @@ export function useSaverXp() {
     };
 
     setProfile(updated);
-    await AsyncStorage.setItem(XP_STORAGE_KEY, JSON.stringify(updated));
+    await AsyncStorage.setItem(storageKey, JSON.stringify(updated));
     return {
       updated,
       didLevelUp: newRank.level > profile.level,

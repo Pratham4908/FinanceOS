@@ -8,6 +8,7 @@ import {
   Text,
   TouchableOpacity,
   View,
+  ActivityIndicator,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
@@ -18,13 +19,25 @@ import { useFinanceStore } from "@/lib/store";
 export default function Automation() {
   const insets = useSafeAreaInsets();
   const { runAutomations } = useFinanceStore();
+  const [running, setRunning] = React.useState(false);
 
-  const handleRun = () => {
-    runAutomations();
-    Alert.alert(
-      "Automation Complete",
-      "Due local automation jobs, recurring rules, and portfolio snapshots were processed."
-    );
+  const handleRun = async () => {
+    if (running) return;
+    setRunning(true);
+    try {
+      await runAutomations();
+      Alert.alert(
+        "Automation Complete",
+        "Local recurring rules, snapshots, and alerts were processed."
+      );
+    } catch {
+      Alert.alert(
+        "Automation Failed",
+        "Finance OS could not finish the local automation run. Your saved records remain available."
+      );
+    } finally {
+      setRunning(false);
+    }
   };
 
   return (
@@ -67,14 +80,15 @@ export default function Automation() {
         Finance OS automatically captures your daily net-worth snapshot, processes due recurring rules, and refreshes predictive alerts in the background.
       </Text>
 
-      <Pressable style={s.btn} onPress={handleRun}>
-        <Text style={s.btnText}>Run automations now</Text>
+      <Pressable style={[s.btn, running && { opacity: 0.7 }]} onPress={() => void handleRun()} disabled={running}>
+        {running ? <ActivityIndicator color="#fff" /> : null}
+        <Text style={s.btnText}>{running ? "Running automations…" : "Run automations now"}</Text>
       </Pressable>
 
       <View style={s.noteCard}>
         <Ionicons name="shield-checkmark-outline" size={18} color={colors.primary} />
         <Text style={s.noteText}>
-          Automation tasks execute strictly within your device's sovereign encrypted vault. Your banking credentials are never required or transmitted.
+          Automation tasks run against records saved in this app. Finance OS does not need your bank password, UPI PIN, OTP, or CVV.
         </Text>
       </View>
     </ScrollView>

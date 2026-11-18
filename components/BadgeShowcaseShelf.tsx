@@ -39,7 +39,7 @@ export const BadgeShowcaseShelf: React.FC<BadgeShowcaseShelfProps> = ({ compact 
           </View>
           <View>
             <Text style={styles.title}>COLLECTIBLE BADGE SHELF</Text>
-            <Text style={styles.subtitle}>Financial Milestones & Achievements</Text>
+            <Text style={styles.subtitle}>Milestone ideas · criteria are not tracked yet</Text>
           </View>
         </View>
 

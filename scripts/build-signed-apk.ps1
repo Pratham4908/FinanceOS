@@ -1,5 +1,29 @@
 $ErrorActionPreference = "Stop"
 
+$signingEnvPath = Join-Path $PSScriptRoot "..\.env.signing.local"
+if (Test-Path -LiteralPath $signingEnvPath -PathType Leaf) {
+    foreach ($line in Get-Content -LiteralPath $signingEnvPath) {
+        if ($line -match '^\s*(FINANCEOS_KEYSTORE_PATH|FINANCEOS_KEYSTORE_PASSWORD|FINANCEOS_KEY_ALIAS|FINANCEOS_KEY_PASSWORD)\s*=(.*)$') {
+            $name = $matches[1]
+            $value = $matches[2]
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
+                [Environment]::SetEnvironmentVariable($name, $value, 'Process')
+            }
+        }
+    }
+}
+
+$requiredSigningVariables = @(
+    "FINANCEOS_KEYSTORE_PATH",
+    "FINANCEOS_KEYSTORE_PASSWORD",
+    "FINANCEOS_KEY_ALIAS",
+    "FINANCEOS_KEY_PASSWORD"
+)
+$missingSigningVariables = @($requiredSigningVariables | Where-Object { [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_)) })
+if ($missingSigningVariables.Count -gt 0) {
+    throw "Missing signing environment variables: $($missingSigningVariables -join ', ')"
+}
+
 $gradleCache = "C:\Users\VICTUS\.gradle\caches"
 
 $apksig = "C:\Users\VICTUS\.gradle\caches\modules-2\files-2.1\com.android.tools.build\apksig\8.12.0\f005788487574c7d6ba23dea63bf8cb3a4f164a6\apksig-8.12.0.jar"
@@ -24,16 +48,52 @@ if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
 
-# Attempt direct ADB install to connected device
-$adbPath = "C:\Users\VICTUS\platform-tools\adb.exe"
-if (Test-Path $adbPath) {
+# Install on authorized ADB devices when one is available. Set
+# FINANCEOS_ADB_DEVICE to target a single device (for example, an emulator).
+$projectRoot = Split-Path -Parent $PSScriptRoot
+$apkPath = Join-Path $projectRoot "FinanceOS-release.apk"
+$requestedDeviceId = $env:FINANCEOS_ADB_DEVICE
+$sdkRoot = $env:ANDROID_SDK_ROOT
+if ([string]::IsNullOrWhiteSpace($sdkRoot)) {
+    $sdkRoot = $env:ANDROID_HOME
+}
+if ([string]::IsNullOrWhiteSpace($sdkRoot) -and $env:LOCALAPPDATA) {
+    $sdkRoot = Join-Path $env:LOCALAPPDATA "Android\Sdk"
+}
+
+$adbCandidates = @()
+if (-not [string]::IsNullOrWhiteSpace($sdkRoot)) {
+    $adbCandidates += Join-Path $sdkRoot "platform-tools\adb.exe"
+}
+$adbOnPath = Get-Command adb.exe -ErrorAction SilentlyContinue
+if ($adbOnPath) {
+    $adbCandidates += $adbOnPath.Source
+}
+$adbPath = $adbCandidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+
+if ($adbPath) {
     Write-Host "Checking for connected Android devices via ADB..."
+    & $adbPath start-server | Out-Null
     $devices = & $adbPath devices
-    Write-Host $devices
-    if ($devices -match "device\b") {
-        Write-Host "Directly updating FinanceOS on connected phone via ADB..."
-        & $adbPath install -r -d "C:\FinanceOS final\FinanceOS\FinanceOS-release.apk"
-    } else {
-        Write-Host "Phone detected. Note: Please tap 'Allow USB debugging' on your phone screen to enable 1-click silent installs!"
+    $authorizedDevices = @($devices | Where-Object { $_ -match '^(\S+)\s+device(?:\s|$)' })
+    if (-not [string]::IsNullOrWhiteSpace($requestedDeviceId)) {
+        $authorizedDevices = @($authorizedDevices | Where-Object { ($_ -split '\s+')[0] -eq $requestedDeviceId })
+        if ($authorizedDevices.Count -eq 0) {
+            throw "Requested ADB device '$requestedDeviceId' is not connected and authorized. No other device was changed."
+        }
     }
+    if ($authorizedDevices.Count -gt 0) {
+        foreach ($deviceLine in $authorizedDevices) {
+            $deviceId = ($deviceLine -split '\s+')[0]
+            Write-Host "Installing FinanceOS on $deviceId..."
+            & $adbPath -s $deviceId install -r $apkPath
+            if ($LASTEXITCODE -ne 0) {
+                throw "ADB install failed for device $deviceId with exit code $LASTEXITCODE"
+            }
+        }
+    } else {
+        Write-Host "No authorized Android device is connected. The signed APK was built but was not installed."
+    }
+} else {
+    Write-Host "Android Debug Bridge was not found. The signed APK was built but was not installed."
 }

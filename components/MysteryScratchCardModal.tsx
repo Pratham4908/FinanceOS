@@ -12,7 +12,6 @@ import {
 import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
 import { MysteryCard, useScratchCards } from "../lib/scratchCards";
-import { CelebrationParticleEngine } from "./CelebrationParticleEngine";
 
 interface MysteryScratchCardModalProps {
   visible: boolean;
@@ -26,11 +25,12 @@ export const MysteryScratchCardModal: React.FC<MysteryScratchCardModalProps> = (
   const { cards, revealCard } = useScratchCards();
   const [activeCardIndex, setActiveCardIndex] = useState(0);
   const [scratchedProgress, setScratchedProgress] = useState(0);
-  const [showCelebration, setShowCelebration] = useState(false);
+  const [scratchError, setScratchError] = useState<string | null>(null);
 
   const foilOpacity = useRef(new Animated.Value(1)).current;
   const slideAnim = useRef(new Animated.Value(350)).current;
   const scratchedGrid = useRef(new Set<number>()).current;
+  const completionRef = useRef(false);
 
   const currentCard: MysteryCard | undefined = cards[activeCardIndex] || cards[0];
 
@@ -39,7 +39,8 @@ export const MysteryScratchCardModal: React.FC<MysteryScratchCardModalProps> = (
       scratchedGrid.clear();
       setScratchedProgress(currentCard?.isScratched ? 100 : 0);
       foilOpacity.setValue(currentCard?.isScratched ? 0 : 1);
-      setShowCelebration(false);
+      setScratchError(null);
+      completionRef.current = false;
 
       Animated.spring(slideAnim, {
         toValue: 0,
@@ -83,20 +84,30 @@ export const MysteryScratchCardModal: React.FC<MysteryScratchCardModalProps> = (
   };
 
   const completeScratch = () => {
+    if (!currentCard || currentCard.isScratched || completionRef.current) return;
+    completionRef.current = true;
     Animated.timing(foilOpacity, {
       toValue: 0,
       duration: 350,
       useNativeDriver: true,
-    }).start(async () => {
-      setScratchedProgress(100);
-      setShowCelebration(true);
+    }).start(async ({ finished }) => {
+      if (!finished) {
+        completionRef.current = false;
+        return;
+      }
       try {
         if (Platform.OS !== "web") {
           void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         }
       } catch {}
-      if (currentCard) {
-        await revealCard(currentCard.id);
+      try {
+        const saved = await revealCard(currentCard.id);
+        if (!saved) throw new Error("Tip could not be saved.");
+        setScratchedProgress(100);
+      } catch {
+        setScratchError("This tip could not be saved on this device. Try again.");
+        completionRef.current = false;
+        foilOpacity.setValue(1);
       }
     });
   };
@@ -142,9 +153,9 @@ export const MysteryScratchCardModal: React.FC<MysteryScratchCardModalProps> = (
                 <Ionicons name="sparkles" size={20} color="#F59E0B" />
               </View>
               <View>
-                <Text style={styles.title}>Mystery Milestone Scratch Cards</Text>
+                <Text style={styles.title}>Money Tips</Text>
                 <Text style={styles.subtitle}>
-                  Card {activeCardIndex + 1} of {cards.length} • Scratch to Reveal
+                  Tip {activeCardIndex + 1} of {cards.length} • Scratch to Reveal
                 </Text>
               </View>
             </View>
@@ -217,7 +228,7 @@ export const MysteryScratchCardModal: React.FC<MysteryScratchCardModalProps> = (
 
               <View style={styles.cardFooter}>
                 <Ionicons name="checkmark-circle" size={14} color="#10B981" />
-                <Text style={styles.cardFooterText}>Verified Financial Milestone</Text>
+                <Text style={styles.cardFooterText}>General information · consider your own circumstances</Text>
               </View>
             </View>
 
@@ -242,33 +253,27 @@ export const MysteryScratchCardModal: React.FC<MysteryScratchCardModalProps> = (
             </Animated.View>
           </View>
 
-          {/* Action Button: Auto-Scratch / Done */}
+          {scratchError && <Text style={styles.scratchError}>{scratchError}</Text>}
+
+          {/* Action Button: reveal the tip */}
           {!currentCard.isScratched ? (
             <Pressable
               style={styles.revealAllBtn}
               onPress={completeScratch}
               accessibilityRole="button"
-              accessibilityLabel="Quick Reveal Card"
+              accessibilityLabel="Reveal money tip"
             >
               <Ionicons name="color-wand-outline" size={16} color="#38BDF8" />
-              <Text style={styles.revealAllBtnText}>1-Tap Instant Scratch</Text>
+              <Text style={styles.revealAllBtnText}>Reveal tip</Text>
             </Pressable>
           ) : (
             <View style={styles.revealedBanner}>
               <Ionicons name="checkmark-circle" size={18} color="#10B981" />
-              <Text style={styles.revealedBannerText}>Milestone Claimed & Added to Wealth Profile</Text>
+              <Text style={styles.revealedBannerText}>Tip revealed and marked as read on this device</Text>
             </View>
           )}
         </Animated.View>
 
-        {/* Celebration Particle Engine overlay */}
-        <CelebrationParticleEngine
-          visible={showCelebration}
-          onDismiss={() => setShowCelebration(false)}
-          title="MYSTERY MILESTONE REVEALED!"
-          subtitle={currentCard.title}
-          rewardText={currentCard.rewardValue}
-        />
       </View>
     </Modal>
   );
@@ -494,6 +499,13 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "700",
     color: "#38BDF8",
+  },
+  scratchError: {
+    color: "#FCA5A5",
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: 10,
+    textAlign: "center",
   },
   revealedBanner: {
     flexDirection: "row",

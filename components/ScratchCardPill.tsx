@@ -22,11 +22,11 @@ export const ScratchCardPill: React.FC<ScratchCardPillProps> = ({ compact = fals
         ]}
         onPress={() => setModalOpen(true)}
         accessibilityRole="button"
-        accessibilityLabel={`Mystery Cards: ${unscratchedCount} unrevealed. Tap to scratch.`}
+        accessibilityLabel={`Money tips: ${unscratchedCount} unread. Tap to reveal.`}
       >
         <Ionicons name="sparkles" size={compact ? 12 : 14} color="#FBBF24" />
         <Text style={styles.labelText}>
-          {compact ? `${unscratchedCount}` : `${unscratchedCount} Cards`}
+          {compact ? `${unscratchedCount}` : `${unscratchedCount} Tips`}
         </Text>
       </Pressable>
 

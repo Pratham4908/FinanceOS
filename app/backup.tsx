@@ -74,20 +74,25 @@ export default function BackupScreen() {
       const text = await pickTextFile();
       if (!text) return;
 
+      let data: unknown;
       try {
-        const data = JSON.parse(text);
-        if (validateBackup(data)) {
-          const ok = importBackup(data);
-          Alert.alert(
-            ok ? "Restore Successful" : "Restore Failed",
-            ok
-              ? "All accounts, transactions, assets, and liabilities have been restored."
-              : "The backup data structure could not be applied."
-          );
+        data = JSON.parse(text);
+      } catch {
+        data = undefined;
+      }
+      if (data !== undefined) {
+        if (!validateBackup(data)) {
+          Alert.alert("Import Error", "The JSON file is not a valid Finance OS backup.");
           return;
         }
-      } catch {
-        // Not a JSON backup, try parsing as CSV transactions
+        const ok = importBackup(data);
+        Alert.alert(
+          ok ? "Restore Successful" : "Restore Failed",
+          ok
+            ? "Accounts, transactions, assets, and liabilities were restored locally."
+            : "The backup data structure could not be applied."
+        );
+        return;
       }
 
       const rows = csvToTransactions(text);
@@ -95,7 +100,9 @@ export default function BackupScreen() {
         const count = importTransactions(rows);
         Alert.alert(
           "CSV Import Complete",
-          `Successfully imported ${count} transactions into your accounts.`
+          count > 0
+            ? `Imported ${count} transactions.`
+            : "No new transactions were imported. Check for duplicates and include a matching accountId when your ledger has multiple accounts."
         );
       } else {
         Alert.alert("Import Error", "File did not contain valid Finance OS backup data or CSV rows.");
@@ -183,7 +190,7 @@ export default function BackupScreen() {
         </Pressable>
         <View style={{ flex: 1, marginLeft: 12 }}>
           <Text style={s.title}>Backup & Restore</Text>
-          <Text style={s.sub}>Enterprise cloud synchronization & offline vault</Text>
+      <Text style={s.sub}>Cloud synchronization and local record portability</Text>
         </View>
       </View>
 
@@ -194,7 +201,7 @@ export default function BackupScreen() {
             <Ionicons name="shield-checkmark" size={22} color={colors.primary} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={s.statusTitle}>Local Vault Protected</Text>
+            <Text style={s.statusTitle}>Records on this device</Text>
             <Text style={s.statusMeta}>
               {accounts.length} accounts • {transactions.length} transactions • {assets.length + liabilities.length} items
             </Text>
@@ -230,7 +237,7 @@ export default function BackupScreen() {
         </View>
         <View style={{ flex: 1 }}>
           <Text style={s.cardTitle}>Backup to Cloud</Text>
-          <Text style={s.cardDesc}>Push local encrypted records to your personal cloud partition</Text>
+          <Text style={s.cardDesc}>Sync local records to your signed-in cloud account</Text>
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.muted} />
       </Pressable>
@@ -255,7 +262,7 @@ export default function BackupScreen() {
       </Pressable>
 
       {/* Offline Vault Actions */}
-      <Text style={s.sectionHeader}>OFFLINE LOCAL PORTABILITY</Text>
+      <Text style={s.sectionHeader}>LOCAL DATA PORTABILITY</Text>
 
       <Pressable
         style={({ pressed }) => [s.actionCard, pressed && s.cardPressed]}

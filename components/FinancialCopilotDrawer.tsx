@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
+import { router } from "expo-router";
 import {
   answerFinancialQuery,
   COPILOT_SUGGESTION_CHIPS,
@@ -31,26 +32,28 @@ export const FinancialCopilotDrawer: React.FC<FinancialCopilotDrawerProps> = ({
   context,
 }) => {
   const fullContext: FinancialContext = {
-    cashBalance: context?.cashBalance ?? 64500,
-    monthlyIncome: context?.monthlyIncome ?? 85000,
-    monthlyExpenses: context?.monthlyExpenses ?? 34200,
-    foodSpend: context?.foodSpend ?? 8200,
-    shoppingSpend: context?.shoppingSpend ?? 5400,
-    largestExpense: context?.largestExpense ?? { merchant: "Landlord Rent", amount: 22000 },
-    savingsRate: context?.savingsRate ?? 28,
-    wellnessScore: context?.wellnessScore ?? 84,
+    cashBalance: context?.cashBalance ?? 0,
+    monthlyIncome: context?.monthlyIncome ?? 0,
+    monthlyExpenses: context?.monthlyExpenses ?? 0,
+    foodSpend: context?.foodSpend ?? 0,
+    shoppingSpend: context?.shoppingSpend ?? 0,
+    largestExpense: context?.largestExpense ?? { merchant: "", amount: 0 },
+    savingsRate: context?.savingsRate ?? 0,
+    wellnessScore: context?.wellnessScore ?? 0,
+    accountsCount: context?.accountsCount ?? 0,
+    monthlyIncomeCount: context?.monthlyIncomeCount ?? 0,
+    monthlyExpenseCount: context?.monthlyExpenseCount ?? 0,
   };
 
   const [messages, setMessages] = useState<CopilotMessage[]>([
     {
       id: "initial",
       sender: "copilot",
-      text: "👋 Hi Alex! I'm your **FinanceOS AI Copilot**.\nAsk me about affordability, category spending, savings rates, or investment allocations.",
+      text: "I can calculate answers from records saved in this app. I don't connect to your bank or use an external AI service.",
       timestamp: "Now",
     },
   ]);
   const [inputText, setInputText] = useState("");
-  const [isListening, setIsListening] = useState(false);
   const scrollViewRef = useRef<ScrollView>(null);
 
   const handleSendMessage = (textToSend?: string) => {
@@ -80,20 +83,15 @@ export const FinancialCopilotDrawer: React.FC<FinancialCopilotDrawerProps> = ({
     }, 150);
   };
 
-  const handleToggleVoice = () => {
-    try {
-      if (Platform.OS !== "web") {
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      }
-    } catch {}
-
-    setIsListening((prev) => !prev);
-    if (!isListening) {
-      setTimeout(() => {
-        handleSendMessage("Can I afford a ₹15,000 spend?");
-        setIsListening(false);
-      }, 2000);
-    }
+  const handleSuggestedAction = (actionKey: string) => {
+    const routes: Record<string, string> = {
+      transactions: "/transactions",
+      goals: "/goals",
+      health: "/health",
+      investments: "/investments",
+    };
+    const route = routes[actionKey];
+    if (route) router.push(route as any);
   };
 
   return (
@@ -110,8 +108,8 @@ export const FinancialCopilotDrawer: React.FC<FinancialCopilotDrawerProps> = ({
                 <Ionicons name="sparkles" size={20} color="#34D399" />
               </View>
               <View>
-                <Text style={styles.title}>FINANCIAL COPILOT AI</Text>
-                <Text style={styles.subtitle}>Natural Language Advisor & Calculator</Text>
+                <Text style={styles.title}>MONEY ASSISTANT</Text>
+                <Text style={styles.subtitle}>Calculations from records saved in this app</Text>
               </View>
             </View>
 
@@ -179,7 +177,12 @@ export const FinancialCopilotDrawer: React.FC<FinancialCopilotDrawerProps> = ({
 
                     {msg.suggestedAction && (
                       <View style={styles.actionBtnBox}>
-                        <Pressable style={styles.actionBtn}>
+                        <Pressable
+                          style={styles.actionBtn}
+                          onPress={() => handleSuggestedAction(msg.suggestedAction!.actionKey)}
+                          accessibilityRole="button"
+                          accessibilityLabel={msg.suggestedAction.label}
+                        >
                           <Text style={styles.actionBtnText}>{msg.suggestedAction.label} →</Text>
                         </Pressable>
                       </View>
@@ -189,12 +192,6 @@ export const FinancialCopilotDrawer: React.FC<FinancialCopilotDrawerProps> = ({
               );
             })}
 
-            {isListening && (
-              <View style={styles.listeningBox}>
-                <View style={styles.voicePulseDot} />
-                <Text style={styles.listeningText}>Listening to voice query...</Text>
-              </View>
-            )}
           </ScrollView>
 
           {/* Input Bar */}
@@ -202,7 +199,7 @@ export const FinancialCopilotDrawer: React.FC<FinancialCopilotDrawerProps> = ({
             <TextInput
               value={inputText}
               onChangeText={setInputText}
-              placeholder="Ask anything (e.g. Can I afford a watch?)"
+              placeholder="Ask about records saved in this app"
               placeholderTextColor="#64748B"
               style={styles.textInput}
               onSubmitEditing={() => handleSendMessage()}
@@ -210,16 +207,16 @@ export const FinancialCopilotDrawer: React.FC<FinancialCopilotDrawerProps> = ({
             />
 
             <Pressable
-              onPress={handleToggleVoice}
-              style={[
-                styles.voiceBtn,
-                isListening && styles.voiceBtnActive,
-              ]}
+              disabled
+              accessibilityRole="button"
+              accessibilityLabel="Voice input unavailable"
+              accessibilityState={{ disabled: true }}
+              style={[styles.voiceBtn, styles.voiceBtnUnavailable]}
             >
               <Ionicons
-                name={isListening ? "mic" : "mic-outline"}
+                name="mic-off-outline"
                 size={18}
-                color={isListening ? "#FFFFFF" : "#94A3B8"}
+                color="#64748B"
               />
             </Pressable>
 
@@ -436,6 +433,9 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255, 255, 255, 0.06)",
     alignItems: "center",
     justifyContent: "center",
+  },
+  voiceBtnUnavailable: {
+    opacity: 0.55,
   },
   voiceBtnActive: {
     backgroundColor: "#F43F5E",

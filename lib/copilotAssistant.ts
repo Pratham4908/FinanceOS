@@ -7,6 +7,9 @@ export interface FinancialContext {
   largestExpense: { merchant: string; amount: number };
   savingsRate: number;
   wellnessScore: number;
+  accountsCount?: number;
+  monthlyIncomeCount?: number;
+  monthlyExpenseCount?: number;
 }
 
 export interface CopilotMessage {
@@ -34,6 +37,14 @@ export function answerFinancialQuery(
 
   // 1. Can I afford
   if (q.includes("afford") || q.includes("buy")) {
+    if (!ctx.accountsCount) {
+      return {
+        id: `msg-${Date.now()}`,
+        sender: "copilot",
+        text: "I can't estimate this from the current ledger because no account balance is available. Add an account and keep its balance up to date first.",
+        timestamp,
+      };
+    }
     const amountMatch = q.match(/(\d+[\d,]*)/);
     const requestedAmount = amountMatch ? parseFloat(amountMatch[1].replace(/,/g, "")) : 15000;
     const safeBuffer = ctx.cashBalance - 15000; // Keep emergency buffer
@@ -43,40 +54,56 @@ export function answerFinancialQuery(
       return {
         id: `msg-${Date.now()}`,
         sender: "copilot",
-        text: `✅ **Yes, you can afford ₹${requestedAmount.toLocaleString("en-IN")}.**\n\nYour liquid balance is ₹${ctx.cashBalance.toLocaleString("en-IN")}. After this purchase and protecting your ₹15,000 emergency reserve, you will still have **₹${(safeBuffer - requestedAmount).toLocaleString("en-IN")}** remaining.`,
+        text: `Based on the saved liquid balance of ₹${ctx.cashBalance.toLocaleString("en-IN")} and a fixed ₹15,000 reserve, this purchase would leave approximately ₹${(safeBuffer - requestedAmount).toLocaleString("en-IN")} above that reserve. This is a simple ledger calculation, not financial advice.`,
         timestamp,
-        suggestedAction: { label: "Log as Planned Spend", actionKey: "plan_spend" },
+        suggestedAction: { label: "View Transactions", actionKey: "transactions" },
       };
     } else {
       return {
         id: `msg-${Date.now()}`,
         sender: "copilot",
-        text: `⚠️ **Caution recommended for ₹${requestedAmount.toLocaleString("en-IN")}.**\n\nYour liquid cash is ₹${ctx.cashBalance.toLocaleString("en-IN")}. Spending ₹${requestedAmount.toLocaleString("en-IN")} would deplete your buffer below the safety threshold. Consider deferring or splitting into 2 months.`,
+        text: `With the saved liquid balance of ₹${ctx.cashBalance.toLocaleString("en-IN")} and a fixed ₹15,000 reserve, spending ₹${requestedAmount.toLocaleString("en-IN")} would reduce the balance below that reserve. This calculation does not include bills or account data missing from your ledger.`,
         timestamp,
-        suggestedAction: { label: "Create Savings Goal", actionKey: "create_goal" },
+        suggestedAction: { label: "Open Goals", actionKey: "goals" },
       };
     }
   }
 
   // 2. Food spend
   if (q.includes("food") || q.includes("dining") || q.includes("eat")) {
-    const food = ctx.foodSpend > 0 ? ctx.foodSpend : 7850;
-    const pctOfExpenses = ctx.monthlyExpenses > 0 ? Math.round((food / ctx.monthlyExpenses) * 100) : 24;
+    const food = ctx.foodSpend;
+    if (food <= 0) {
+      return {
+        id: `msg-${Date.now()}`,
+        sender: "copilot",
+        text: "No Food-category expenses are recorded for the current month in this app.",
+        timestamp,
+        suggestedAction: { label: "View Transactions", actionKey: "transactions" },
+      };
+    }
+    const pctOfExpenses = ctx.monthlyExpenses > 0 ? Math.round((food / ctx.monthlyExpenses) * 100) : 0;
 
     return {
       id: `msg-${Date.now()}`,
       sender: "copilot",
       text: `🍱 **Food & Dining Outflow this month:**\n\nYou've spent **₹${food.toLocaleString("en-IN")}** across restaurants, delivery, and groceries (${pctOfExpenses}% of total monthly outflow). Average daily food burn is **₹${Math.round(food / 30)}/day**.`,
       timestamp,
-      suggestedAction: { label: "View Food Transactions", actionKey: "filter_food" },
+      suggestedAction: { label: "View Transactions", actionKey: "transactions" },
     };
   }
 
   // 3. Largest expense
   if (q.includes("largest") || q.includes("biggest") || q.includes("highest")) {
-    const largest = ctx.largestExpense.amount > 0
-      ? ctx.largestExpense
-      : { merchant: "Landlord Rent / Housing", amount: 22000 };
+    const largest = ctx.largestExpense;
+    if (largest.amount <= 0) {
+      return {
+        id: `msg-${Date.now()}`,
+        sender: "copilot",
+        text: "No expense transactions are recorded for the current month in this app.",
+        timestamp,
+        suggestedAction: { label: "View Transactions", actionKey: "transactions" },
+      };
+    }
 
     return {
       id: `msg-${Date.now()}`,
@@ -88,28 +115,54 @@ export function answerFinancialQuery(
 
   // 4. Savings rate
   if (q.includes("saving") || q.includes("rate") || q.includes("wellness")) {
+    if (!ctx.monthlyIncomeCount) {
+      return {
+        id: `msg-${Date.now()}`,
+        sender: "copilot",
+        text: "No income transactions are recorded for the current month, so a savings rate is not available from this ledger.",
+        timestamp,
+        suggestedAction: { label: "View Transactions", actionKey: "transactions" },
+      };
+    }
     return {
       id: `msg-${Date.now()}`,
       sender: "copilot",
-      text: `📈 **Financial Wellness & Savings Velocity:**\n\n• Current Savings Rate: **${ctx.savingsRate}%** (Target: 20%+)\n• Overall Wellness Score: **${ctx.wellnessScore}/100** (Grade A)\n• Net Cash Saved this cycle: **₹${Math.max(0, ctx.monthlyIncome - ctx.monthlyExpenses).toLocaleString("en-IN")}**.`,
+      text: `Savings rate from the records saved this month: **${ctx.savingsRate.toFixed(1)}%**.\n\nRecorded income: ₹${ctx.monthlyIncome.toLocaleString("en-IN")} · Recorded expenses: ₹${ctx.monthlyExpenses.toLocaleString("en-IN")} · Difference: ₹${(ctx.monthlyIncome - ctx.monthlyExpenses).toLocaleString("en-IN")}. This excludes bills or records missing from the ledger.`,
       timestamp,
-      suggestedAction: { label: "Open Wellness Radar", actionKey: "open_radar" },
+      suggestedAction: { label: "Open Health Summary", actionKey: "health" },
     };
   }
 
   // 5. SIP Recommendation
   if (q.includes("sip") || q.includes("invest") || q.includes("allocation")) {
+    if (!ctx.monthlyIncomeCount) {
+      return {
+        id: `msg-${Date.now()}`,
+        sender: "copilot",
+        text: "No income transactions are recorded for the current month, so I can't calculate an example allocation from your ledger.",
+        timestamp,
+        suggestedAction: { label: "View Transactions", actionKey: "transactions" },
+      };
+    }
     const recommendedSip = Math.round(ctx.monthlyIncome * 0.15);
     return {
       id: `msg-${Date.now()}`,
       sender: "copilot",
-      text: `🌱 **AI Capital Allocation Recommendation:**\n\nBased on your ₹${ctx.monthlyIncome.toLocaleString("en-IN")} monthly cash flow, we recommend an automated SIP of **₹${recommendedSip.toLocaleString("en-IN")}/month** (15% allocation):\n• 70% Nifty 50 Index Fund (₹${Math.round(recommendedSip * 0.7)})\n• 20% Midcap Compounder (₹${Math.round(recommendedSip * 0.2)})\n• 10% Sovereign Gold Bonds (₹${Math.round(recommendedSip * 0.1)}).`,
+      text: `An illustrative 15% allocation of the ₹${ctx.monthlyIncome.toLocaleString("en-IN")} income recorded this month is ₹${recommendedSip.toLocaleString("en-IN")}. This is only arithmetic from your ledger; it does not assess your goals, risk tolerance, or suitability and does not set up an investment.`,
       timestamp,
-      suggestedAction: { label: "Automate SIP Sweep", actionKey: "automate_sip" },
+      suggestedAction: { label: "Review Investments", actionKey: "investments" },
     };
   }
 
   // Default fallback
+  if (!ctx.accountsCount) {
+    return {
+      id: `msg-${Date.now()}`,
+      sender: "copilot",
+      text: "No account records are available in this app yet. Add accounts and transactions, then ask again.",
+      timestamp,
+    };
+  }
   return {
     id: `msg-${Date.now()}`,
     sender: "copilot",

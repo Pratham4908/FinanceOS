@@ -1,9 +1,11 @@
+import { Transaction } from "./types";
+
 export type DaySpendStatus = "no_spend" | "moderate" | "overspend" | "future";
 
 export interface CalendarDaySpend {
-  date: string; // YYYY-MM-DD
+  date: string;
   dayOfMonth: number;
-  dayOfWeek: number; // 0 = Sun, 1 = Mon ...
+  dayOfWeek: number;
   status: DaySpendStatus;
   amountSpent: number;
   budgetLimit: number;
@@ -12,6 +14,7 @@ export interface CalendarDaySpend {
 
 export interface NoSpendMonthSummary {
   monthName: string;
+  month: number;
   year: number;
   totalDays: number;
   noSpendDaysCount: number;
@@ -19,19 +22,23 @@ export interface NoSpendMonthSummary {
   overspendDaysCount: number;
   currentNoSpendStreak: number;
   longestNoSpendStreak: number;
-  totalSavedEstimate: number;
+  totalTransactions: number;
+  totalSpend: number;
   days: CalendarDaySpend[];
 }
 
 export function generateNoSpendMonthData(
   year: number = new Date().getFullYear(),
-  month: number = new Date().getMonth()
+  month: number = new Date().getMonth(),
+  transactions: Transaction[] = [],
+  monthlyBudget = 0,
+  referenceDate = new Date(),
 ): NoSpendMonthSummary {
   const dateObj = new Date(year, month, 1);
   const monthName = dateObj.toLocaleString("en-IN", { month: "long" });
   const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const today = new Date();
-
+  const today = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate());
+  const dailyBudget = monthlyBudget > 0 ? monthlyBudget / daysInMonth : 0;
   const days: CalendarDaySpend[] = [];
   let noSpendCount = 0;
   let moderateCount = 0;
@@ -39,70 +46,60 @@ export function generateNoSpendMonthData(
   let currentStreak = 0;
   let longestStreak = 0;
   let tempStreak = 0;
+  let totalTransactions = 0;
+  let totalSpend = 0;
 
-  for (let d = 1; d <= daysInMonth; d++) {
-    const currentDayDate = new Date(year, month, d);
-    const dateStr = `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-    const dayOfWeek = currentDayDate.getDay();
+  for (let day = 1; day <= daysInMonth; day++) {
+    const start = new Date(year, month, day);
+    const end = new Date(year, month, day + 1);
+    const dateStr = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    const rows = transactions.filter((transaction) => {
+      const date = new Date(transaction.date);
+      return Number.isFinite(date.getTime()) && date >= start && date < end &&
+        (transaction.type === "expense" || transaction.type === "fee");
+    });
+    const amountSpent = rows.reduce((sum, transaction) => sum + transaction.amount, 0);
+    const isFuture = start > today;
+    let status: DaySpendStatus = "future";
 
-    if (currentDayDate > today) {
-      days.push({
-        date: dateStr,
-        dayOfMonth: d,
-        dayOfWeek,
-        status: "future",
-        amountSpent: 0,
-        budgetLimit: 1200,
-        transactionCount: 0,
-      });
-      continue;
-    }
-
-    // Deterministic simulation based on day
-    const seed = (d * 17 + month * 31) % 10;
-    let status: DaySpendStatus = "no_spend";
-    let spent = 0;
-    let txCount = 0;
-
-    if (seed < 4) {
-      // 40% zero spend days
-      status = "no_spend";
-      spent = 0;
-      txCount = 0;
-      noSpendCount++;
-      tempStreak++;
-      if (tempStreak > longestStreak) longestStreak = tempStreak;
-    } else if (seed < 8) {
-      // 40% moderate spend days
-      status = "moderate";
-      spent = 450 + (seed * 85);
-      txCount = 2;
-      moderateCount++;
-      tempStreak = 0;
-    } else {
-      // 20% overspend days
-      status = "overspend";
-      spent = 2400 + (seed * 220);
-      txCount = 4;
-      overspendCount++;
-      tempStreak = 0;
+    if (!isFuture) {
+      if (amountSpent === 0) {
+        status = "no_spend";
+        noSpendCount++;
+        tempStreak++;
+        longestStreak = Math.max(longestStreak, tempStreak);
+      } else if (dailyBudget > 0 && amountSpent > dailyBudget) {
+        status = "overspend";
+        overspendCount++;
+        tempStreak = 0;
+      } else {
+        status = "moderate";
+        moderateCount++;
+        tempStreak = 0;
+      }
+      totalTransactions += rows.length;
+      totalSpend += amountSpent;
     }
 
     days.push({
       date: dateStr,
-      dayOfMonth: d,
-      dayOfWeek,
+      dayOfMonth: day,
+      dayOfWeek: start.getDay(),
       status,
-      amountSpent: spent,
-      budgetLimit: 1200,
-      transactionCount: txCount,
+      amountSpent,
+      budgetLimit: dailyBudget,
+      transactionCount: rows.length,
     });
   }
 
-  currentStreak = tempStreak;
+  const todayRow = days[today.getDate() - 1];
+  if (year === today.getFullYear() && month === today.getMonth() && todayRow?.status === "no_spend") {
+    currentStreak = tempStreak;
+  }
 
   return {
     monthName,
+    month,
     year,
     totalDays: daysInMonth,
     noSpendDaysCount: noSpendCount,
@@ -110,8 +107,8 @@ export function generateNoSpendMonthData(
     overspendDaysCount: overspendCount,
     currentNoSpendStreak: currentStreak,
     longestNoSpendStreak: Math.max(longestStreak, currentStreak),
-    totalSavedEstimate: noSpendCount * 1200,
+    totalTransactions,
+    totalSpend,
     days,
   };
 }
-

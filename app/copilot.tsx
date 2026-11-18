@@ -45,9 +45,9 @@ export default function CopilotScreen() {
       id: "initial_greeting",
       sender: "copilot",
       timestamp: new Date().toISOString(),
-      text: "Hello, I'm Bucky! 🤖 I'm your personal financial assistant. How can I help you?\n\n" +
-        "I have real-time visibility into your accounts, transactions, investments, and budgets. " +
-        "Ask me anything about your money, and I will show you the exact numbers behind every answer.",
+      text: "Hello, I'm Bucky! 🤖 I can calculate answers from the financial records saved in this app.\n\n" +
+        "I don't connect to your bank or use an external AI service. Ask about saved transactions, budgets, or goals. " +
+        "If information is missing from your ledger, the result may be incomplete.",
       followUps: [
         "How much can I spend this week?",
         "Where did my money go this month?",
@@ -93,7 +93,7 @@ export default function CopilotScreen() {
       <View style={s.header}>
         <Pressable
           style={s.backBtn}
-          onPress={() => router.back()}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace("/(tabs)/home"))}
           accessibilityRole="button"
           accessibilityLabel="Back"
         >
@@ -106,10 +106,10 @@ export default function CopilotScreen() {
           </View>
           <View>
             <View style={s.titleRow}>
-              <Text style={s.headerTitle}>Bucky (AI Copilot)</Text>
+              <Text style={s.headerTitle}>Bucky · Money Assistant</Text>
               <View style={s.onlineDot} />
             </View>
-            <Text style={s.headerSubtitle}>Deterministic Financial Brain • Zero Hallucination</Text>
+            <Text style={s.headerSubtitle}>Calculations from your saved ledger</Text>
           </View>
         </View>
 

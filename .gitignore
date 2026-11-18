@@ -1,6 +1,7 @@
 
 .env
 .env.local
+.env.signing.local
 
 # Expo local state
 .expo/
@@ -11,6 +12,7 @@ node_modules/
 # Build outputs
 dist/
 dist-web/
+dist-web-*/
 dist-android/
 build/
 

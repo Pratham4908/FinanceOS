@@ -79,7 +79,7 @@ export default function Connections(){
 
   const connect=async(provider:ProviderDescriptor)=>{
 
-    if(!provider.connector){
+    if(provider.availability!=="available"||!provider.connector){
 
       Alert.alert(
         "Provider not configured",
@@ -176,7 +176,7 @@ export default function Connections(){
         x=>x.name===connection.provider
       );
 
-    if(!provider?.connector){
+    if(provider?.availability!=="available"||!provider.connector){
 
       Alert.alert(
         "Provider unavailable",
@@ -368,7 +368,7 @@ export default function Connections(){
 
       </View>
 
-      {/* Live SMS Bank Tracker Banner */}
+      {/* Manual SMS parsing tool */}
       <Pressable
         style={s.panBanner}
         onPress={() => router.push("/sms-tracker")}
@@ -378,13 +378,13 @@ export default function Connections(){
         </View>
         <View style={{ flex: 1 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <Text style={s.panBannerTitle}>Live SMS Bank Tracker</Text>
+            <Text style={s.panBannerTitle}>SMS Transaction Parser</Text>
             <View style={s.panNewBadge}>
-              <Text style={s.panNewBadgeText}>LIVE SYNC</Text>
+              <Text style={s.panNewBadgeText}>MANUAL</Text>
             </View>
           </View>
           <Text style={s.panBannerDesc}>
-            Instant bank SMS extraction, clipboard auto-sync & multi-account tracking
+            Parse pasted messages and import them to a selected local account
           </Text>
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.primary} />

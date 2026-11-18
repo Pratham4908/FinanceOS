@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export interface RadialSpeedDialProps {
   visible: boolean;
@@ -80,8 +81,11 @@ export function RadialSpeedDial({
   onClose,
   onSelectAction,
 }: RadialSpeedDialProps) {
+  const insets = useSafeAreaInsets();
   const animValue = useRef(new Animated.Value(0)).current;
   const rotateAnim = useRef(new Animated.Value(0)).current;
+  const tabBarHeight = 60 + Math.max(insets.bottom, Platform.OS === "android" ? 6 : 10);
+  const anchorBottom = tabBarHeight - 2;
 
   useEffect(() => {
     if (visible) {
@@ -139,11 +143,16 @@ export function RadialSpeedDial({
       <View style={styles.overlay}>
         {/* Backdrop */}
         <Animated.View style={[styles.backdrop, { opacity: backdropOpacity }]}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Close quick actions"
+          />
         </Animated.View>
 
         {/* Action Items Fan Container */}
-        <View style={styles.fanAnchor}>
+        <View style={[styles.fanAnchor, { bottom: anchorBottom }]}>
           {ACTIONS.map((item, idx) => {
             const rad = (item.angle * Math.PI) / 180;
             const targetX = -Math.cos(rad) * item.distance;
@@ -193,12 +202,17 @@ export function RadialSpeedDial({
                     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                     onSelectAction(item.id);
                   }}
+                  accessibilityRole="button"
+                  accessibilityLabel={item.label}
+                  accessibilityHint={`Open ${item.label.toLocaleLowerCase()}`}
                 >
                   <Ionicons name={item.icon} size={22} color={item.color} />
                 </Pressable>
 
                 <View style={styles.labelPill}>
-                  <Text style={styles.labelText}>{item.label}</Text>
+                  <Text style={styles.labelText} numberOfLines={1}>
+                    {item.label}
+                  </Text>
                 </View>
               </Animated.View>
             );
@@ -211,6 +225,8 @@ export function RadialSpeedDial({
               void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
               onClose();
             }}
+            accessibilityRole="button"
+            accessibilityLabel="Close quick actions"
           >
             <Animated.View style={{ transform: [{ rotate: closeButtonRotate }] }}>
               <Ionicons name="add" size={32} color="#052E16" />
@@ -234,7 +250,6 @@ const styles = StyleSheet.create({
   },
   fanAnchor: {
     position: "absolute",
-    bottom: Platform.OS === "ios" ? 44 : 26,
     alignItems: "center",
     justifyContent: "center",
     width: 64,
@@ -260,6 +275,7 @@ const styles = StyleSheet.create({
   },
   labelPill: {
     backgroundColor: "rgba(15, 23, 42, 0.92)",
+    width: 106,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 8,
@@ -272,6 +288,7 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     color: "#FFFFFF",
     letterSpacing: 0.3,
+    textAlign: "center",
   },
   closeBtn: {
     width: 60,

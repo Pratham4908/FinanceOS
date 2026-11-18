@@ -1,206 +1,71 @@
-import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import React, { useMemo } from "react";
+import { StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useTheme } from "@/constants/theme";
-import { evaluateFinancialMastery } from "@/lib/financialMasteryEngine";
+import { formatCurrency, monthlyCashFlow } from "@/lib/finance";
+import { useFinanceStore } from "@/lib/store";
 
 export const FinancialMasteryDashboardCard: React.FC = () => {
-  const { colors } = useTheme();
-
-  const report = evaluateFinancialMastery({
-    totalLiquidAssetsInr: 650000,
-    totalMonthlyExpensesInr: 55000,
-    totalDebtInr: 250000,
-    monthlySavingsInr: 60000,
-    monthlyIncomeInr: 140000,
-    lifeInsuranceCoverInr: 20000000,
-    healthInsuranceCoverInr: 2500000,
-    hasNpsOrRetirementPlan: true,
-  });
+  const { accounts, liabilities, transactions } = useFinanceStore((state) => ({
+    accounts: state.accounts,
+    liabilities: state.liabilities,
+    transactions: state.transactions,
+  }));
+  const data = useMemo(() => {
+    const cash = accounts
+      .filter((account) => account.type === "bank" || account.type === "cash" || account.type === "wallet")
+      .reduce((sum, account) => sum + Math.max(0, account.balance), 0);
+    const creditCardDebt = accounts.filter((account) => account.type === "credit_card").reduce((sum, account) => sum + Math.abs(account.balance), 0);
+    const totalDebt = liabilities.reduce((sum, liability) => sum + Math.max(0, liability.outstandingAmount), creditCardDebt);
+    const flow = monthlyCashFlow(transactions, new Date());
+    const savingsRate = flow.income > 0 ? Math.round(((flow.income - flow.expenses) / flow.income) * 100) : null;
+    const runway = flow.expenses > 0 ? Math.round((cash / flow.expenses) * 10) / 10 : null;
+    return { cash, totalDebt, income: flow.income, expenses: flow.expenses, savingsRate, runway };
+  }, [accounts, liabilities, transactions]);
 
   return (
-    <View style={[styles.card, { backgroundColor: colors.surface, borderColor: "#10B981" }]}>
-      <View style={styles.headerRow}>
-        <View style={styles.titleWithIcon}>
-          <View style={[styles.iconBadge, { backgroundColor: "#10B98122" }]}>
-            <Ionicons name="diamond" size={20} color="#10B981" />
-          </View>
-          <View>
-            <Text style={[styles.title, { color: colors.text }]}>Financial Freedom Mastery</Text>
-            <Text style={[styles.subtitle, { color: colors.secondary }]}>
-              101 Features Landmark Achievement Matrix
-            </Text>
-          </View>
-        </View>
-        <View style={[styles.badge, { backgroundColor: "#10B981" }]}>
-          <Text style={styles.badgeText}>#101 MILESTONE</Text>
+    <View style={styles.card}>
+      <View style={styles.header}>
+        <View style={styles.iconBox}><Ionicons name="analytics-outline" size={19} color="#34D399" /></View>
+        <View style={styles.headerText}>
+          <Text style={styles.title}>FINANCIAL OVERVIEW</Text>
+          <Text style={styles.subtitle}>Partial estimate from records saved in this app</Text>
         </View>
       </View>
-
-      {/* Freedom Score Hero */}
-      <View style={[styles.scoreHero, { backgroundColor: colors.background }]}>
-        <View style={styles.scoreLeft}>
-          <Text style={[styles.scoreNumber, { color: "#10B981" }]}>
-            {report.overallFreedomScore}
-          </Text>
-          <Text style={[styles.scoreScale, { color: colors.secondary }]}>/ 100</Text>
-        </View>
-        <View style={styles.scoreRight}>
-          <Text style={[styles.tierTitle, { color: colors.text }]}>
-            {report.masteryTier.toUpperCase()}
-          </Text>
-          <Text style={[styles.tierSub, { color: colors.secondary }]}>
-            {report.emergencyRunwayMonths} Mo Runway • {report.savingsRatePct}% Savings Rate
-          </Text>
-        </View>
+      <View style={styles.grid}>
+        <Metric label="Cash runway" value={data.runway === null ? "—" : `${data.runway} mo`} detail={data.runway === null ? "Add monthly expenses" : `From ${formatCurrency(data.cash)} liquid balances`} />
+        <Metric label="Savings rate" value={data.savingsRate === null ? "—" : `${data.savingsRate}%`} detail={data.savingsRate === null ? "Add income records" : `${formatCurrency(data.income - data.expenses)} net this month`} />
+        <Metric label="Monthly expenses" value={formatCurrency(data.expenses)} detail="Current month ledger" />
+        <Metric label="Recorded debt" value={formatCurrency(data.totalDebt)} detail="Liabilities and card balances" />
       </View>
-
-      {/* 4 Pillars Grid */}
-      <View style={styles.pillarsGrid}>
-        <View style={[styles.pillarCard, { backgroundColor: colors.background }]}>
-          <Text style={[styles.pillarLabel, { color: colors.secondary }]}>Liquidity</Text>
-          <Text style={[styles.pillarVal, { color: "#3B82F6" }]}>
-            {report.pillarRatings.liquidity}%
-          </Text>
-        </View>
-        <View style={[styles.pillarCard, { backgroundColor: colors.background }]}>
-          <Text style={[styles.pillarLabel, { color: colors.secondary }]}>Protection</Text>
-          <Text style={[styles.pillarVal, { color: "#10B981" }]}>
-            {report.pillarRatings.protection}%
-          </Text>
-        </View>
-        <View style={[styles.pillarCard, { backgroundColor: colors.background }]}>
-          <Text style={[styles.pillarLabel, { color: colors.secondary }]}>Compounding</Text>
-          <Text style={[styles.pillarVal, { color: "#F59E0B" }]}>
-            {report.pillarRatings.wealthCompounding}%
-          </Text>
-        </View>
-        <View style={[styles.pillarCard, { backgroundColor: colors.background }]}>
-          <Text style={[styles.pillarLabel, { color: colors.secondary }]}>Tax Shield</Text>
-          <Text style={[styles.pillarVal, { color: "#6366F1" }]}>
-            {report.pillarRatings.taxEfficiency}%
-          </Text>
-        </View>
-      </View>
-
-      {/* Executive Verdict */}
-      <View style={[styles.verdictBox, { backgroundColor: "#10B98115" }]}>
-        <Ionicons name="sparkles" size={16} color="#10B981" />
-        <Text style={[styles.verdictText, { color: colors.text }]}>
-          {report.executiveVerdict}
-        </Text>
+      <View style={styles.noteBox}>
+        <Ionicons name="information-circle-outline" size={15} color="#94A3B8" />
+        <Text style={styles.note}>Insurance, tax, retirement, and external account data are not included. This is not a complete financial health score.</Text>
       </View>
     </View>
   );
 };
 
+function Metric({ label, value, detail }: { label: string; value: string; detail: string }) {
+  return <View style={styles.metric}>
+    <Text style={styles.metricLabel}>{label}</Text>
+    <Text style={styles.metricValue}>{value}</Text>
+    <Text style={styles.metricDetail}>{detail}</Text>
+  </View>;
+}
+
 const styles = StyleSheet.create({
-  card: {
-    borderRadius: 18,
-    padding: 16,
-    marginBottom: 16,
-    borderWidth: 2,
-  },
-  headerRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 12,
-  },
-  titleWithIcon: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    flex: 1,
-  },
-  iconBadge: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  title: {
-    fontSize: 16,
-    fontWeight: "800",
-  },
-  subtitle: {
-    fontSize: 11,
-  },
-  badge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
-  badgeText: {
-    color: "#fff",
-    fontSize: 10,
-    fontWeight: "800",
-  },
-  scoreHero: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: 14,
-    borderRadius: 12,
-    marginBottom: 12,
-  },
-  scoreLeft: {
-    flexDirection: "row",
-    alignItems: "baseline",
-    marginRight: 14,
-  },
-  scoreNumber: {
-    fontSize: 32,
-    fontWeight: "900",
-  },
-  scoreScale: {
-    fontSize: 14,
-    fontWeight: "600",
-    marginLeft: 2,
-  },
-  scoreRight: {
-    flex: 1,
-  },
-  tierTitle: {
-    fontSize: 15,
-    fontWeight: "800",
-  },
-  tierSub: {
-    fontSize: 11,
-    marginTop: 2,
-  },
-  pillarsGrid: {
-    flexDirection: "row",
-    gap: 8,
-    marginBottom: 10,
-  },
-  pillarCard: {
-    flex: 1,
-    padding: 8,
-    borderRadius: 10,
-    alignItems: "center",
-  },
-  pillarLabel: {
-    fontSize: 10,
-    fontWeight: "600",
-    marginBottom: 2,
-  },
-  pillarVal: {
-    fontSize: 13,
-    fontWeight: "800",
-  },
-  verdictBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    padding: 10,
-    borderRadius: 10,
-  },
-  verdictText: {
-    fontSize: 11,
-    flex: 1,
-    lineHeight: 16,
-  },
+  card: { backgroundColor: "#111827", borderRadius: 20, padding: 16, marginBottom: 16, borderWidth: 1, borderColor: "rgba(52,211,153,0.25)", gap: 12 },
+  header: { flexDirection: "row", alignItems: "center", gap: 10 },
+  iconBox: { width: 38, height: 38, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(52,211,153,0.13)" },
+  headerText: { flex: 1 },
+  title: { color: "#F8FAFC", fontSize: 14, fontWeight: "900" },
+  subtitle: { color: "#94A3B8", fontSize: 11, marginTop: 2 },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  metric: { width: "48%", minHeight: 85, flexGrow: 1, borderRadius: 12, padding: 10, backgroundColor: "#0D131F", justifyContent: "center" },
+  metricLabel: { color: "#94A3B8", fontSize: 10, fontWeight: "700" },
+  metricValue: { color: "#F8FAFC", fontSize: 16, fontWeight: "900", marginTop: 4 },
+  metricDetail: { color: "#64748B", fontSize: 9, lineHeight: 13, marginTop: 3 },
+  noteBox: { flexDirection: "row", alignItems: "flex-start", gap: 7 },
+  note: { flex: 1, color: "#94A3B8", fontSize: 10, lineHeight: 15 },
 });
 export default FinancialMasteryDashboardCard;
-

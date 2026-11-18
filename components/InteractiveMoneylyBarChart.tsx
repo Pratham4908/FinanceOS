@@ -13,6 +13,7 @@ import {
 import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
 import { formatCurrency } from "@/lib/finance";
+import { Transaction } from "@/lib/types";
 
 export interface BarDataPoint {
   id: string;
@@ -24,6 +25,7 @@ export interface BarDataPoint {
 }
 
 export interface InteractiveMoneylyBarChartProps {
+  transactions: Transaction[];
   incomeTotal?: number;
   expenseTotal?: number;
   hideBalances?: boolean;
@@ -31,76 +33,83 @@ export interface InteractiveMoneylyBarChartProps {
   onViewTransactions?: (periodLabel: string) => void;
 }
 
-const WEEKLY_EXPENSES: BarDataPoint[] = [
-  { id: "w38", label: "W38", subLabel: "Sep 15 - 21", amount: 1420, category: "Groceries & Milk" },
-  { id: "w39", label: "W39", subLabel: "Sep 22 - 28", amount: 2480, category: "Dining & Swiggy" },
-  { id: "w40", label: "W40", subLabel: "Sep 29 - Oct 05", amount: 2150, category: "Fuel & Metro" },
-  { id: "w41", label: "W41", subLabel: "Oct 06 - 12", amount: 1890, category: "Bills & Recharges" },
-  { id: "w42", label: "W42", subLabel: "Oct 13 - 19", amount: 2640, category: "Shopping & Amazon" },
-  { id: "w43", label: "W43", subLabel: "Oct 20 - 26", amount: 2980, category: "Festive Gifting" },
-  { id: "w44", label: "W44", subLabel: "Oct 27 - Nov 02", amount: 3450, category: "Electronics EMI", highlight: true },
-  { id: "w45", label: "W45", subLabel: "Nov 03 - 09", amount: 1720, category: "Essentials & Pharmacy" },
-];
+const formatDay = (date: Date) => date.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 
-const WEEKLY_INCOME: BarDataPoint[] = [
-  { id: "w38i", label: "W38", subLabel: "Sep 15 - 21", amount: 12500, category: "Consulting Payout" },
-  { id: "w39i", label: "W39", subLabel: "Sep 22 - 28", amount: 3500, category: "Dividend & Interest" },
-  { id: "w40i", label: "W40", subLabel: "Sep 29 - Oct 05", amount: 48000, category: "Monthly Salary Credit" },
-  { id: "w41i", label: "W41", subLabel: "Oct 06 - 12", amount: 4200, category: "Cashback & Refunds" },
-  { id: "w42i", label: "W42", subLabel: "Oct 13 - 19", amount: 8500, category: "Freelance Project" },
-  { id: "w43i", label: "W43", subLabel: "Oct 20 - 26", amount: 2800, category: "Peer Reimbursement" },
-  { id: "w44i", label: "W44", subLabel: "Oct 27 - Nov 02", amount: 52000, category: "Salary & Diwali Bonus", highlight: true },
-  { id: "w45i", label: "W45", subLabel: "Nov 03 - 09", amount: 6400, category: "FD Interest Payout" },
-];
+export function buildTransactionPeriodData(
+  transactions: Transaction[],
+  timeframe: "Weekly" | "Monthly" | "Daily",
+  activeTab: "expense" | "income",
+  referenceDate = new Date(),
+): BarDataPoint[] {
+  const income = activeTab === "income";
+  const matchingRows = transactions.filter((transaction) => {
+    const typeMatches = income
+      ? transaction.type === "income" || transaction.type === "refund"
+      : transaction.type === "expense" || transaction.type === "fee";
+    return typeMatches && Number.isFinite(new Date(transaction.date).getTime());
+  });
 
-const MONTHLY_EXPENSES: BarDataPoint[] = [
-  { id: "m5", label: "May", subLabel: "May 2026", amount: 28500, category: "Rent & Utilities" },
-  { id: "m6", label: "Jun", subLabel: "Jun 2026", amount: 34200, category: "Travel & Vacation" },
-  { id: "m7", label: "Jul", subLabel: "Jul 2026", amount: 31000, category: "Insurance Renewal" },
-  { id: "m8", label: "Aug", subLabel: "Aug 2026", amount: 39500, category: "Home Maintenance" },
-  { id: "m9", label: "Sep", subLabel: "Sep 2026", amount: 27800, category: "Standard Monthly" },
-  { id: "m10", label: "Oct", subLabel: "Oct 2026", amount: 42600, category: "Festive Shopping", highlight: true },
-];
+  let periods: Array<{ start: Date; end: Date; label: string }>;
+  if (timeframe === "Monthly") {
+    periods = Array.from({ length: 6 }, (_, index) => {
+      const offset = 5 - index;
+      const start = new Date(referenceDate.getFullYear(), referenceDate.getMonth() - offset, 1);
+      const end = new Date(start.getFullYear(), start.getMonth() + 1, 1);
+      return { start, end, label: start.toLocaleDateString("en-IN", { month: "short" }) };
+    });
+  } else if (timeframe === "Daily") {
+    periods = Array.from({ length: 7 }, (_, index) => {
+      const offset = 6 - index;
+      const start = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate() - offset);
+      const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1);
+      return { start, end, label: start.toLocaleDateString("en-IN", { weekday: "short" }) };
+    });
+  } else {
+    const today = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate());
+    const mondayOffset = (today.getDay() + 6) % 7;
+    const currentMonday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - mondayOffset);
+    periods = Array.from({ length: 8 }, (_, index) => {
+      const offset = 7 - index;
+      const start = new Date(currentMonday.getFullYear(), currentMonday.getMonth(), currentMonday.getDate() - offset * 7);
+      const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7);
+      return { start, end, label: formatDay(start) };
+    });
+  }
 
-const MONTHLY_INCOME: BarDataPoint[] = [
-  { id: "m5i", label: "May", subLabel: "May 2026", amount: 75000, category: "Salary & Bonus" },
-  { id: "m6i", label: "Jun", subLabel: "Jun 2026", amount: 72000, category: "Monthly Salary" },
-  { id: "m7i", label: "Jul", subLabel: "Jul 2026", amount: 81000, category: "Salary + Freelance" },
-  { id: "m8i", label: "Aug", subLabel: "Aug 2026", amount: 74000, category: "Monthly Salary" },
-  { id: "m9i", label: "Sep", subLabel: "Sep 2026", amount: 76500, category: "Salary + Consulting" },
-  { id: "m10i", label: "Oct", subLabel: "Oct 2026", amount: 98000, category: "Salary + Festive Bonus", highlight: true },
-];
-
-const DAILY_EXPENSES: BarDataPoint[] = [
-  { id: "d1", label: "Mon", subLabel: "Oct 28", amount: 450, category: "Morning Coffee & Metro" },
-  { id: "d2", label: "Tue", subLabel: "Oct 29", amount: 780, category: "Groceries & Milk" },
-  { id: "d3", label: "Wed", subLabel: "Oct 30", amount: 1250, category: "Fuel & Quick Mart" },
-  { id: "d4", label: "Thu", subLabel: "Oct 31", amount: 620, category: "Dining & Lunch" },
-  { id: "d5", label: "Fri", subLabel: "Nov 01", amount: 2450, category: "Dinner & Movies" },
-  { id: "d6", label: "Sat", subLabel: "Nov 02", amount: 3100, category: "Weekend Outing", highlight: true },
-  { id: "d7", label: "Sun", subLabel: "Nov 03", amount: 980, category: "Weekly Provisions" },
-];
-
-const DAILY_INCOME: BarDataPoint[] = [
-  { id: "d1i", label: "Mon", subLabel: "Oct 28", amount: 2000, category: "Freelance Milestone" },
-  { id: "d2i", label: "Tue", subLabel: "Oct 29", amount: 350, category: "Cashback Reward" },
-  { id: "d3i", label: "Wed", subLabel: "Oct 30", amount: 0, category: "No inflow" },
-  { id: "d4i", label: "Thu", subLabel: "Oct 31", amount: 52000, category: "Salary Credit", highlight: true },
-  { id: "d5i", label: "Fri", subLabel: "Nov 01", amount: 1200, category: "Splitwise settlement" },
-  { id: "d6i", label: "Sat", subLabel: "Nov 02", amount: 500, category: "Reward Points" },
-  { id: "d7i", label: "Sun", subLabel: "Nov 03", amount: 0, category: "Weekend" },
-];
+  return periods.map(({ start, end, label }) => {
+    const rows = matchingRows.filter((transaction) => {
+      const date = new Date(transaction.date);
+      return date >= start && date < end;
+    });
+    const amount = rows.reduce((sum, transaction) => sum + transaction.amount, 0);
+    const categoryTotals = new Map<string, number>();
+    rows.forEach((transaction) => {
+      const category = transaction.category || "Other";
+      categoryTotals.set(category, (categoryTotals.get(category) || 0) + transaction.amount);
+    });
+    const category = [...categoryTotals.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+    const lastDay = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 1);
+    return {
+      id: `${timeframe}-${start.toISOString()}`,
+      label,
+      subLabel: `${formatDay(start)} – ${formatDay(lastDay)}`,
+      amount,
+      category: category || (amount > 0 ? "Recorded transactions" : "No transactions"),
+    };
+  });
+}
 
 export function InteractiveMoneylyBarChart({
-  incomeTotal = 52000,
-  expenseTotal = 1952.77,
+  transactions,
+  incomeTotal = 0,
+  expenseTotal = 0,
   hideBalances = false,
   onBarSelected,
   onViewTransactions,
 }: InteractiveMoneylyBarChartProps) {
   const [activeTab, setActiveTab] = useState<"expense" | "income">("expense");
   const [timeframe, setTimeframe] = useState<"Weekly" | "Monthly" | "Daily">("Weekly");
-  const [selectedIndex, setSelectedIndex] = useState<number>(6); // Default to W44 or peak
+  const [selectedIndex, setSelectedIndex] = useState<number>(7);
   const [chartWidth, setChartWidth] = useState<number>(Dimensions.get("window").width - 64);
   const [isScrubbing, setIsScrubbing] = useState<boolean>(false);
 
@@ -108,20 +117,14 @@ export function InteractiveMoneylyBarChart({
   const tooltipAnimX = useRef(new Animated.Value(0)).current;
   const lastHapticIndex = useRef<number>(selectedIndex);
 
-  // Pick dataset
+  // Build each chart period from transactions saved in the local ledger.
   const dataset = useMemo(() => {
-    if (timeframe === "Monthly") {
-      return activeTab === "expense" ? MONTHLY_EXPENSES : MONTHLY_INCOME;
-    }
-    if (timeframe === "Daily") {
-      return activeTab === "expense" ? DAILY_EXPENSES : DAILY_INCOME;
-    }
-    return activeTab === "expense" ? WEEKLY_EXPENSES : WEEKLY_INCOME;
-  }, [timeframe, activeTab]);
+    return buildTransactionPeriodData(transactions, timeframe, activeTab);
+  }, [transactions, timeframe, activeTab]);
 
   // Make sure selected index is within bounds
   const safeIndex = Math.min(Math.max(0, selectedIndex), dataset.length - 1);
-  const activePoint = dataset[safeIndex] || dataset[0];
+  const activePoint = dataset[safeIndex] || { id: "empty", label: "", amount: 0, category: "No transactions" };
 
   // Calculate maximum value for relative bar heights
   const maxAmount = useMemo(() => {
@@ -211,11 +214,19 @@ export function InteractiveMoneylyBarChart({
   // Cycle timeframe on pill press
   const handleTimeframeCycle = () => {
     void Haptics.selectionAsync();
-    if (timeframe === "Weekly") setTimeframe("Monthly");
-    else if (timeframe === "Monthly") setTimeframe("Daily");
-    else setTimeframe("Weekly");
-    setSelectedIndex(0);
+    if (timeframe === "Weekly") {
+      setTimeframe("Monthly");
+      setSelectedIndex(5);
+    } else if (timeframe === "Monthly") {
+      setTimeframe("Daily");
+      setSelectedIndex(6);
+    } else {
+      setTimeframe("Weekly");
+      setSelectedIndex(7);
+    }
   };
+
+  const hasPeriodData = dataset.some((point) => point.amount > 0);
 
   return (
     <View style={s.card}>
@@ -224,6 +235,9 @@ export function InteractiveMoneylyBarChart({
         <View style={s.togglePillContainer}>
           <Pressable
             style={[s.toggleTab, activeTab === "income" && s.toggleTabActiveIncome]}
+            accessibilityRole="button"
+            accessibilityLabel="Show income chart"
+            accessibilityState={{ selected: activeTab === "income" }}
             onPress={() => {
               void Haptics.selectionAsync();
               setActiveTab("income");
@@ -247,6 +261,9 @@ export function InteractiveMoneylyBarChart({
 
           <Pressable
             style={[s.toggleTab, activeTab === "expense" && s.toggleTabActiveExpense]}
+            accessibilityRole="button"
+            accessibilityLabel="Show expense chart"
+            accessibilityState={{ selected: activeTab === "expense" }}
             onPress={() => {
               void Haptics.selectionAsync();
               setActiveTab("expense");
@@ -270,7 +287,12 @@ export function InteractiveMoneylyBarChart({
         </View>
 
         {/* Timeframe Selector Pill */}
-        <Pressable style={s.timeframePill} onPress={handleTimeframeCycle}>
+        <Pressable
+          style={s.timeframePill}
+          onPress={handleTimeframeCycle}
+          accessibilityRole="button"
+          accessibilityLabel={`Change chart period. Current period: ${timeframe}.`}
+        >
           <Ionicons name="calendar-outline" size={12} color="#10B981" />
           <Text style={s.timeframePillText}>{timeframe}</Text>
           <Ionicons name="swap-horizontal" size={11} color="#6EE7B7" />
@@ -299,10 +321,10 @@ export function InteractiveMoneylyBarChart({
                 color={activeTab === "income" ? "#10B981" : "#10B981"}
               />
               <Text style={s.trendText}>
-                {activeTab === "income" ? "+18.4% Total Inflow" : "-33% Total Expense"}
+                {activeTab === "income" ? "Income recorded" : "Expenses recorded"}
               </Text>
             </View>
-            <Text style={s.subContextText}>vs last period</Text>
+            <Text style={s.subContextText}>this month</Text>
           </View>
         </View>
 
@@ -329,7 +351,7 @@ export function InteractiveMoneylyBarChart({
         >
           <View style={s.tooltipBubble}>
             <Text style={s.tooltipTitle}>
-              {activePoint.category || "Top Expense"}
+              {activePoint.category || "No category details"}
             </Text>
             <Text style={s.tooltipValue}>
               {formatCurrency(activePoint.amount, hideBalances)}
@@ -356,22 +378,24 @@ export function InteractiveMoneylyBarChart({
         onLayout={handleLayout}
         {...panResponder.panHandlers}
       >
+        {!hasPeriodData && (
+          <Text style={s.emptyChartText}>No {activeTab} records for this {timeframe.toLowerCase()} period.</Text>
+        )}
         {/* Horizontal Average Baseline */}
-        <View style={[s.averageLine, { bottom: `${avgHeightPct}%` }]}>
+        {hasPeriodData && <View style={[s.averageLine, { bottom: `${avgHeightPct}%` }]}>
           <View style={s.averageLineDash} />
           <Text style={s.averageLineTag}>
             Avg {formatCurrency(averageAmount, hideBalances)}
           </Text>
-        </View>
+        </View>}
 
         {/* Bar Columns */}
         <View style={s.barsRow}>
           {dataset.map((bar, idx) => {
             const isSelected = idx === safeIndex;
-            const heightPct = Math.min(
-              100,
-              Math.max(12, Math.round((bar.amount / maxAmount) * 100))
-            );
+            const heightPct = bar.amount > 0
+              ? Math.min(100, Math.max(12, Math.round((bar.amount / maxAmount) * 100)))
+              : 0;
 
             // Active bar palette
             const barFillColor =
@@ -390,6 +414,9 @@ export function InteractiveMoneylyBarChart({
                 key={bar.id}
                 style={s.barColumn}
                 onPress={() => updateBarSelection(idx, true)}
+                accessibilityRole="button"
+                accessibilityLabel={`${timeframe} ${bar.subLabel || bar.label}: ${activeTab} ${formatCurrency(bar.amount, hideBalances)}`}
+                accessibilityState={{ selected: isSelected }}
               >
                 <View style={s.barTrack}>
                   <View
@@ -440,6 +467,8 @@ export function InteractiveMoneylyBarChart({
           <Pressable
             style={s.viewDetailsBtn}
             onPress={() => onViewTransactions(activePoint.label)}
+            accessibilityRole="button"
+            accessibilityLabel={`View transactions for ${activePoint.subLabel || activePoint.label}`}
           >
             <Text style={s.viewDetailsText}>View Tx</Text>
             <Ionicons name="chevron-forward" size={11} color="#34D399" />
@@ -644,6 +673,17 @@ const s = StyleSheet.create({
     position: "relative",
     justifyContent: "flex-end",
     paddingTop: 10,
+  },
+  emptyChartText: {
+    position: "absolute",
+    top: 42,
+    left: 0,
+    right: 0,
+    zIndex: 3,
+    textAlign: "center",
+    color: "#94A3B8",
+    fontSize: 11,
+    fontWeight: "700",
   },
   averageLine: {
     position: "absolute",

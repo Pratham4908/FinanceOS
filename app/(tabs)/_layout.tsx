@@ -5,6 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/constants/theme";
+import { getQuickActionRoute } from "@/lib/quickActions";
 import * as Haptics from "expo-haptics";
 
 export default function TabsLayout() {
@@ -75,13 +76,16 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="ai"
         options={{
-          title: "AI Coach",
+          title: "Money Coach",
           tabBarButton: () => (
             <Pressable
               onPress={() => {
                 void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
                 setShowSpeedDial(true);
               }}
+              accessibilityRole="button"
+              accessibilityLabel="Open quick actions"
+              accessibilityHint="Choose a transaction, transfer, SMS import, or Money Coach."
               style={{
                 top: -16,
                 justifyContent: "center",
@@ -115,12 +119,12 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="assets"
+        name="budgets"
         options={{
-          title: "Invest",
+          title: "Budgets",
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
-              name={focused ? "trending-up" : "trending-up-outline"}
+              name={focused ? "pie-chart" : "pie-chart-outline"}
               size={21}
               color={color}
             />
@@ -128,18 +132,20 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="analytics"
+        name="goals"
         options={{
-          title: "Insights",
+          title: "Goals",
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
-              name={focused ? "stats-chart" : "stats-chart-outline"}
+              name={focused ? "flag" : "flag-outline"}
               size={21}
               color={color}
             />
           ),
         }}
       />
+      <Tabs.Screen name="assets" options={{ href: null }} />
+      <Tabs.Screen name="analytics" options={{ href: null }} />
       <Tabs.Screen name="accounts" options={{ href: null }} />
       <Tabs.Screen name="more" options={{ href: null }} />
     </Tabs>
@@ -148,15 +154,7 @@ export default function TabsLayout() {
         onClose={() => setShowSpeedDial(false)}
         onSelectAction={(action) => {
           setShowSpeedDial(false);
-          if (action === "ai") {
-            router.push("/copilot" as any);
-          } else if (action === "sms") {
-            router.push("/sms-tracker" as any);
-          } else if (action === "expense" || action === "income") {
-            router.push("/(tabs)/transactions" as any);
-          } else if (action === "transfer") {
-            router.push("/(tabs)/home" as any);
-          }
+          router.push(getQuickActionRoute(action) as any);
         }}
       />
     </>

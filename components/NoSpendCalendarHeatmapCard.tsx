@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Platform,
   Pressable,
@@ -13,17 +13,27 @@ import {
   DaySpendStatus,
   generateNoSpendMonthData,
 } from "../lib/noSpendChallenge";
+import { useFinanceStore } from "../lib/store";
+import { formatCurrency } from "../lib/finance";
 
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
 
 export const NoSpendCalendarHeatmapCard: React.FC = () => {
-  const [data] = useState(() => generateNoSpendMonthData());
-  const [selectedDay, setSelectedDay] = useState<CalendarDaySpend | null>(() => {
-    // Default to the latest active day
-    const pastDays = data.days.filter((d) => d.status !== "future");
-    return pastDays[pastDays.length - 1] || data.days[0];
-  });
+  const { transactions, budgets } = useFinanceStore();
+  const year = new Date().getFullYear();
+  const month = new Date().getMonth();
+  const monthlyBudget = budgets.reduce((sum, budget) => sum + budget.monthlyLimit, 0);
+  const data = useMemo(
+    () => generateNoSpendMonthData(year, month, transactions, monthlyBudget),
+    [year, month, transactions, monthlyBudget],
+  );
+  const [selectedDay, setSelectedDay] = useState<CalendarDaySpend | null>(null);
   const [statusFilter, setStatusFilter] = useState<DaySpendStatus | "all">("all");
+
+  useEffect(() => {
+    const pastDays = data.days.filter((day) => day.status !== "future");
+    setSelectedDay(pastDays[pastDays.length - 1] || data.days[0] || null);
+  }, [data]);
 
   const handleSelectDay = (day: CalendarDaySpend) => {
     try {
@@ -48,7 +58,7 @@ export const NoSpendCalendarHeatmapCard: React.FC = () => {
     }
   };
 
-  const firstDayOfMonth = new Date(data.year, new Date().getMonth(), 1).getDay();
+  const firstDayOfMonth = new Date(data.year, data.month, 1).getDay();
   // Adjust so Monday is 0 (Sunday is 6)
   const offset = firstDayOfMonth === 0 ? 6 : firstDayOfMonth - 1;
   const paddingCells = Array.from({ length: offset });
@@ -62,14 +72,14 @@ export const NoSpendCalendarHeatmapCard: React.FC = () => {
             <Ionicons name="calendar" size={18} color="#10B981" />
           </View>
           <View>
-            <Text style={styles.title}>NO-SPEND CHALLENGE HEATMAP</Text>
-            <Text style={styles.subtitle}>{data.monthName} {data.year} • Zero-Leak Tracker</Text>
+            <Text style={styles.title}>LEDGER SPEND CALENDAR</Text>
+            <Text style={styles.subtitle}>{data.monthName} {data.year} • Expenses recorded in this app</Text>
           </View>
         </View>
 
         <View style={styles.streakPill}>
           <Ionicons name="flame" size={13} color="#F59E0B" />
-          <Text style={styles.streakText}>{data.currentNoSpendStreak}d Streak</Text>
+          <Text style={styles.streakText}>{data.currentNoSpendStreak}d without expense entries</Text>
         </View>
       </View>
 
@@ -77,22 +87,22 @@ export const NoSpendCalendarHeatmapCard: React.FC = () => {
       <View style={styles.statsRow}>
         <View style={styles.statBox}>
           <Text style={[styles.statVal, { color: "#10B981" }]}>{data.noSpendDaysCount}d</Text>
-          <Text style={styles.statLabel}>No-Spend</Text>
+          <Text style={styles.statLabel}>No entries</Text>
         </View>
 
         <View style={styles.statBox}>
-          <Text style={[styles.statVal, { color: "#F59E0B" }]}>{data.moderateDaysCount}d</Text>
-          <Text style={styles.statLabel}>Moderate</Text>
+          <Text style={[styles.statVal, { color: "#F59E0B" }]}>{data.moderateDaysCount + data.overspendDaysCount}d</Text>
+          <Text style={styles.statLabel}>Spend logged</Text>
         </View>
 
         <View style={styles.statBox}>
           <Text style={[styles.statVal, { color: "#F43F5E" }]}>{data.overspendDaysCount}d</Text>
-          <Text style={styles.statLabel}>Surges</Text>
+          <Text style={styles.statLabel}>Over daily budget</Text>
         </View>
 
         <View style={styles.statBox}>
-          <Text style={[styles.statVal, { color: "#38BDF8" }]}>₹{(data.totalSavedEstimate / 1000).toFixed(1)}k</Text>
-          <Text style={styles.statLabel}>Retained</Text>
+          <Text style={[styles.statVal, { color: "#38BDF8" }]}>{formatCurrency(data.totalSpend)}</Text>
+          <Text style={styles.statLabel}>Spend logged</Text>
         </View>
       </View>
 
@@ -127,7 +137,7 @@ export const NoSpendCalendarHeatmapCard: React.FC = () => {
               ]}
               onPress={() => handleSelectDay(day)}
               accessibilityRole="button"
-              accessibilityLabel={`Day ${day.dayOfMonth}, ${day.status.replace("_", " ")}`}
+              accessibilityLabel={`Day ${day.dayOfMonth}, ${day.status === "no_spend" ? "no expenses recorded" : day.status.replace("_", " ")}`}
             >
               <Text
                 style={[
@@ -153,10 +163,12 @@ export const NoSpendCalendarHeatmapCard: React.FC = () => {
               </Text>
               <Text style={styles.dayDrawerSub}>
                 {selectedDay.status === "no_spend"
-                  ? "Zero Discretionary Spend • +50 XP"
+                  ? "No expenses recorded in this app. Other spending may be missing."
                   : selectedDay.status === "moderate"
-                  ? `₹${selectedDay.amountSpent} Spent • Within Daily Limit`
-                  : `₹${selectedDay.amountSpent} Spent • Surpassed Limit`}
+                  ? `${formatCurrency(selectedDay.amountSpent)} recorded${selectedDay.budgetLimit > 0 ? " · Within estimated daily budget" : ""}`
+                  : selectedDay.status === "overspend"
+                    ? `${formatCurrency(selectedDay.amountSpent)} recorded · Above estimated daily budget`
+                    : "Future date"}
               </Text>
             </View>
 
@@ -179,7 +191,7 @@ export const NoSpendCalendarHeatmapCard: React.FC = () => {
                 ]}
               >
                 {selectedDay.status === "no_spend"
-                  ? "NO SPEND"
+                  ? "NO ENTRIES"
                   : selectedDay.status.toUpperCase()}
               </Text>
             </View>
@@ -206,7 +218,7 @@ export const NoSpendCalendarHeatmapCard: React.FC = () => {
                 statusFilter === f && styles.filterChipTextActive,
               ]}
             >
-              {f === "all" ? "All Days" : f === "no_spend" ? "No-Spend" : "Surges"}
+              {f === "all" ? "All Days" : f === "no_spend" ? "No entries" : "Over budget"}
             </Text>
           </Pressable>
         ))}

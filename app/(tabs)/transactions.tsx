@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Keyboard,
@@ -22,18 +22,21 @@ import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { BatchActionToolbar } from "@/components/BatchActionToolbar";
 import { SwipeableTransactionItem } from "@/components/SwipeableTransactionItem";
-import { SplitExpenseModal } from "@/components/SplitExpenseModal";
 import { SmartBillSplitterModal } from "@/components/SmartBillSplitterModal";
 import { ReceiptAttachmentModal } from "@/components/ReceiptAttachmentModal";
 import { TimelineHeatmapView, TimelineResolution } from "@/components/TimelineHeatmapView";
 import { Transaction } from "@/lib/types";
+import { router, useLocalSearchParams } from "expo-router";
+import {
+  filterTransactions,
+  TransactionDateRange,
+} from "@/lib/transactionFilters";
 import {
   parseFinancialSMS,
   parseMultipleSMS,
   importParsedSMSAlert,
   importBatchSMSAlerts,
   checkClipboardForFinancialSMS,
-  SAMPLE_INDIAN_SMS_PRESETS,
 } from "@/lib/smsTracker";
 
 const expenseCategories = [
@@ -77,6 +80,7 @@ const paymentMethods = [
 type FilterType = "all" | "income" | "expense" | "upi" | "card";
 
 export default function Transactions() {
+  const { quickAction } = useLocalSearchParams<{ quickAction?: string | string[] }>();
   const { colors, isLight } = useTheme();
   const s = useMemo(() => createStyles(colors), [colors, isLight]);
   const insets = useSafeAreaInsets();
@@ -95,6 +99,9 @@ export default function Transactions() {
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState("");
   const [filterType, setFilterType] = useState<FilterType>("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [dateRange, setDateRange] = useState<TransactionDateRange>("all");
+  const [showFilters, setShowFilters] = useState(false);
 
   // Modals
   const [showForm, setShowForm] = useState(false);
@@ -111,6 +118,18 @@ export default function Transactions() {
   // Feature 12: Quick Multi-Select Batch Actions
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [showBulkCategoryModal, setShowBulkCategoryModal] = useState(false);
+
+  useEffect(() => {
+    const action = Array.isArray(quickAction) ? quickAction[0] : quickAction;
+    if (action !== "expense" && action !== "income") return;
+
+    setType(action);
+    setCategory(action === "income" ? "Salary" : "Food");
+    setAmount("");
+    setMerchant("");
+    setShowForm(true);
+    router.setParams({ quickAction: undefined });
+  }, [quickAction]);
 
   const isSelectionMode = selectedIds.size > 0;
 
@@ -319,44 +338,39 @@ export default function Transactions() {
     }
   };
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+  const transactionCategories = useMemo(
+    () => Array.from(new Set(transactions.map((transaction) => transaction.category.trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b)),
+    [transactions],
+  );
 
-    return transactions
-      .filter((t) => {
-        if (filterType === "expense" && t.type !== "expense") return false;
-        if (filterType === "income" && t.type !== "income") return false;
-        if (filterType === "upi" && (t.paymentMethod || "").toLowerCase() !== "upi") return false;
-        if (
-          filterType === "card" &&
-          !(t.paymentMethod || "").toLowerCase().includes("card")
-        )
-          return false;
+  const filtered = useMemo(
+    () => filterTransactions(transactions, {
+      query: search,
+      type: filterType,
+      category: categoryFilter,
+      dateRange,
+      selectedDate: selectedHeatmapDate,
+      selectedWeek: selectedHeatmapWeek,
+    }),
+    [transactions, search, filterType, categoryFilter, dateRange, selectedHeatmapDate, selectedHeatmapWeek],
+  );
 
-        if (selectedHeatmapDate) {
-          const d = new Date(t.date);
-          const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-          if (key !== selectedHeatmapDate) return false;
-        }
+  const activeFilterCount = [
+    Boolean(search.trim()),
+    filterType !== "all",
+    categoryFilter !== "all",
+    dateRange !== "all",
+    Boolean(selectedHeatmapDate || selectedHeatmapWeek),
+  ].filter(Boolean).length;
 
-        if (selectedHeatmapWeek) {
-          const d = new Date(t.date);
-          const firstJan = new Date(d.getFullYear(), 0, 1);
-          const weekNum = Math.ceil(((d.getTime() - firstJan.getTime()) / 86400000 + firstJan.getDay() + 1) / 7);
-          if (`W${weekNum}` !== selectedHeatmapWeek) return false;
-        }
-
-        if (q) {
-          const matchMerchant = (t.merchant || "").toLowerCase().includes(q);
-          const matchCategory = (t.category || "").toLowerCase().includes(q);
-          const matchAmount = String(t.amount).includes(q);
-          if (!matchMerchant && !matchCategory && !matchAmount) return false;
-        }
-
-        return true;
-      })
-      .sort((a, b) => +new Date(b.date) - +new Date(a.date));
-  }, [transactions, search, filterType, selectedHeatmapDate, selectedHeatmapWeek]);
+  const clearFilters = () => {
+    setSearch("");
+    setFilterType("all");
+    setCategoryFilter("all");
+    setDateRange("all");
+    setSelectedHeatmapDate(null);
+    setSelectedHeatmapWeek(null);
+  };
 
   const summary = useMemo(() => {
     const expenses = filtered
@@ -460,8 +474,8 @@ export default function Transactions() {
       >
         <View style={s.headerTop}>
           <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
-            <Text style={s.pageTitle} numberOfLines={1}>Activity Ledger</Text>
-            <Text style={s.pageSub} numberOfLines={1}>Realtime multi-account transactions</Text>
+            <Text style={s.pageTitle} numberOfLines={1}>Activity</Text>
+            <Text style={s.pageSub} numberOfLines={1}>Your transactions</Text>
           </View>
 
           <View style={s.topActions}>
@@ -525,16 +539,35 @@ export default function Transactions() {
           <Ionicons name="search" size={18} color={colors.secondary} />
           <TextInput
             style={s.searchInput}
-            placeholder="Search merchants, categories, or amounts..."
+            placeholder="Search transactions"
             placeholderTextColor={colors.muted}
             value={search}
             onChangeText={setSearch}
+            accessibilityLabel="Search transactions"
+            returnKeyType="search"
           />
           {search ? (
-            <Pressable onPress={() => setSearch("")}>
+            <Pressable
+              onPress={() => setSearch("")}
+              accessibilityRole="button"
+              accessibilityLabel="Clear transaction search"
+              hitSlop={8}
+            >
               <Ionicons name="close-circle" size={16} color={colors.muted} />
             </Pressable>
           ) : null}
+          <Pressable
+            style={[s.filterToggle, activeFilterCount > 0 && s.filterToggleActive]}
+            onPress={() => setShowFilters((isVisible) => !isVisible)}
+            accessibilityRole="button"
+            accessibilityLabel={`Transaction filters${activeFilterCount ? `, ${activeFilterCount} active` : ""}`}
+            accessibilityHint="Show date range and category filters"
+            accessibilityState={{ expanded: showFilters }}
+          >
+            <Ionicons name="options-outline" size={17} color={activeFilterCount ? colors.primary : colors.secondary} />
+            <Text style={[s.filterToggleText, activeFilterCount > 0 && s.filterToggleTextActive]}>Filter</Text>
+            {activeFilterCount > 0 && <Text style={s.filterCount}>{activeFilterCount}</Text>}
+          </Pressable>
         </View>
 
         {/* Filter Chips */}
@@ -561,11 +594,71 @@ export default function Transactions() {
           })}
         </ScrollView>
 
+        {showFilters && (
+          <View style={s.filterPanel}>
+            <View style={s.filterPanelHeading}>
+              <Text style={s.filterPanelTitle}>Date range</Text>
+              {activeFilterCount > 0 && (
+                <Pressable
+                  onPress={clearFilters}
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear all transaction filters and search"
+                  hitSlop={8}
+                >
+                  <Text style={s.clearFiltersText}>Clear all</Text>
+                </Pressable>
+              )}
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filterOptionsRow}>
+              {([
+                { id: "all", label: "Any time" },
+                { id: "7days", label: "Last 7 days" },
+                { id: "30days", label: "Last 30 days" },
+                { id: "month", label: "This month" },
+              ] as { id: TransactionDateRange; label: string }[]).map((option) => {
+                const isSelected = dateRange === option.id;
+                return (
+                  <Pressable
+                    key={option.id}
+                    style={[s.chip, s.filterOptionChip, isSelected && s.chipSelected]}
+                    onPress={() => setDateRange(option.id)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isSelected }}
+                  >
+                    <Text style={[s.chipText, isSelected && s.chipTextSelected]}>{option.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            <Text style={s.filterPanelTitle}>Category</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filterOptionsRow}>
+              {["all", ...transactionCategories].map((option) => {
+                const isSelected = categoryFilter.toLocaleLowerCase() === option.toLocaleLowerCase();
+                return (
+                  <Pressable
+                    key={option}
+                    style={[s.chip, s.filterOptionChip, isSelected && s.chipSelected]}
+                    onPress={() => setCategoryFilter(option)}
+                    accessibilityRole="button"
+                    accessibilityLabel={option === "all" ? "All categories" : option}
+                    accessibilityState={{ selected: isSelected }}
+                  >
+                    <Text style={[s.chipText, isSelected && s.chipTextSelected]}>
+                      {option === "all" ? "All categories" : option}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        )}
+
         {/* Swipe Interaction Helper */}
         <View style={s.swipeHintBanner}>
           <Ionicons name="swap-horizontal" size={13} color="#10B981" />
           <Text style={s.swipeHintText}>
-            Swipe right to Duplicate • Swipe left to Split or Delete
+            Swipe right to duplicate • Swipe left for transaction actions
           </Text>
         </View>
 
@@ -601,7 +694,9 @@ export default function Transactions() {
             <Ionicons name="receipt-outline" size={44} color={colors.muted} />
             <Text style={s.emptyTitle}>No matching transactions</Text>
             <Text style={s.emptySub}>
-              {search ? "Try searching for a different term" : "Sync bank SMS alerts or add transactions"}
+              {activeFilterCount > 0
+                ? "Adjust or clear your search and filters"
+                : "Sync bank SMS alerts or add transactions"}
             </Text>
           </View>
         ) : (
@@ -981,18 +1076,6 @@ export default function Transactions() {
               </Pressable>
             </View>
 
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
-              {SAMPLE_INDIAN_SMS_PRESETS.map((preset, idx) => (
-                <Pressable
-                  key={idx}
-                  style={s.chip}
-                  onPress={() => setSmsText(preset.text)}
-                >
-                  <Text style={s.chipText}>{preset.bank}: {preset.type === "income" ? "+" : "-"}{formatINR(preset.expectedAmount)}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-
             <TextInput
               style={[s.inputBox, { height: 90, textAlignVertical: "top" }]}
               multiline
@@ -1104,13 +1187,13 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     marginBottom: 16,
   },
   pageTitle: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: "900",
     color: colors.text,
     letterSpacing: -0.3,
   },
   pageSub: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: "600",
     color: colors.secondary,
     marginTop: 2,
@@ -1118,11 +1201,11 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   topActions: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 5,
   },
   iconActionBtn: {
-    width: 40,
-    height: 40,
+    width: 36,
+    height: 36,
     borderRadius: 12,
     backgroundColor: colors.card,
     borderWidth: 1,
@@ -1131,8 +1214,8 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     justifyContent: "center",
   },
   primaryAddBtn: {
-    width: 40,
-    height: 40,
+    width: 38,
+    height: 38,
     borderRadius: 12,
     backgroundColor: colors.primary,
     alignItems: "center",
@@ -1154,6 +1237,42 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     marginLeft: 8,
     color: colors.text,
     fontSize: 13,
+  },
+  filterToggle: {
+    minHeight: 34,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+    paddingHorizontal: 9,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.background,
+  },
+  filterToggleActive: {
+    borderColor: colors.primary,
+    backgroundColor: `${colors.primary}14`,
+  },
+  filterToggleText: {
+    color: colors.secondary,
+    fontSize: 11,
+    fontWeight: "800",
+  },
+  filterToggleTextActive: {
+    color: colors.primary,
+  },
+  filterCount: {
+    minWidth: 17,
+    textAlign: "center",
+    paddingHorizontal: 4,
+    overflow: "hidden",
+    borderRadius: 8,
+    backgroundColor: colors.primary,
+    color: "#000",
+    fontSize: 10,
+    lineHeight: 17,
+    fontWeight: "900",
   },
   chipRow: {
     marginBottom: 12,
@@ -1179,6 +1298,39 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   chipTextSelected: {
     color: "#000",
     fontWeight: "900",
+  },
+  filterPanel: {
+    padding: 12,
+    marginBottom: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+  },
+  filterPanelHeading: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 8,
+  },
+  filterPanelTitle: {
+    marginBottom: 8,
+    color: colors.text,
+    fontSize: 12,
+    fontWeight: "900",
+  },
+  clearFiltersText: {
+    color: colors.primary,
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  filterOptionsRow: {
+    paddingBottom: 10,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  filterOptionChip: {
+    marginRight: 7,
   },
   summaryRibbon: {
     flexDirection: "row",

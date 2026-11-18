@@ -12,7 +12,7 @@ describe("Feature 20: Badge Showcase Shelf", () => {
   });
 
   it("defines standard storage key for unlocked badges", () => {
-    expect(BADGES_STORAGE_KEY).toBe("@financeos_trophy_badges");
+    expect(BADGES_STORAGE_KEY).toBe("@financeos_trophy_badges:v2");
   });
 
   describe("Trophy Badge Catalog", () => {
@@ -31,8 +31,8 @@ describe("Feature 20: Badge Showcase Shelf", () => {
     it("verifies unlock state distribution", () => {
       const unlocked = TROPHY_BADGES.filter((b) => b.isUnlocked);
       const locked = TROPHY_BADGES.filter((b) => !b.isUnlocked);
-      expect(unlocked.length).toBeGreaterThan(0);
-      expect(locked.length).toBeGreaterThan(0);
+      expect(unlocked).toHaveLength(0);
+      expect(locked).toHaveLength(TROPHY_BADGES.length);
     });
   });
 });

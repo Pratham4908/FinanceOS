@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React from "react";
 import {
   Platform,
   Pressable,
@@ -13,7 +13,6 @@ import { colors, useTheme, ThemeColors } from "@/constants/theme";
 import { router } from "expo-router";
 import { signOut } from "@/lib/auth";
 import { BrandLogo } from "@/components/BrandLogo";
-import { useFinanceStore } from "@/lib/store";
 
 interface HubItem {
   icon: string;
@@ -27,25 +26,17 @@ interface HubItem {
 const FINTECH_INTEGRATIONS: HubItem[] = [
   {
     icon: "chatbubbles-outline",
-    title: "Live SMS Tracker",
-    sub: "Instant bank SMS extraction & clipboard sync",
+    title: "SMS Transaction Parser",
+    sub: "Manually parse pasted messages or clipboard text",
     path: "/sms-tracker",
-    badge: "LIVE SYNC",
+    badge: "MANUAL",
     badgeColor: colors.primary,
   },
   {
     icon: "wallet-outline",
     title: "Accounts & Banks",
-    sub: "HDFC, SBI, ICICI & credit cards",
+    sub: "Manage local account records and balances",
     path: "/accounts",
-  },
-  {
-    icon: "sparkles-outline",
-    title: "Pro & Elite Membership",
-    sub: "Live AA sync, SMS tracker & all themes",
-    path: "/premium",
-    badge: "PRO",
-    badgeColor: colors.gold,
   },
   {
     icon: "document-text-outline",
@@ -58,59 +49,6 @@ const FINTECH_INTEGRATIONS: HubItem[] = [
     title: "Financial Documents",
     sub: "Receipts, tax filings & guarantees",
     path: "/documents",
-  },
-];
-
-const WEALTH_MODULES: HubItem[] = [
-  {
-    icon: "sparkles",
-    title: "FinancesOS AI Copilot",
-    sub: "Answers any question with your live numbers",
-    path: "/copilot",
-    badge: "AI COPILOT",
-    badgeColor: colors.green,
-  },
-  {
-    icon: "lock-closed-outline",
-    title: "Fixed Deposits (FDs)",
-    sub: "Term deposits, quarterly compounding & 80C",
-    path: "/fixed-deposits",
-    badge: "GUARANTEED",
-    badgeColor: colors.gold,
-  },
-  {
-    icon: "shield-checkmark-outline",
-    title: "Savings & Budget Sweep",
-    sub: "Month-end automated budget surplus vault",
-    path: "/savings",
-    badge: "AUTOMATED",
-    badgeColor: colors.green,
-  },
-  {
-    icon: "trending-up-outline",
-    title: "Investments & Demat",
-    sub: "CDSL/NSDL stocks, mutual fund folios & XIRR",
-    path: "/investments",
-    badge: "PORTFOLIO",
-    badgeColor: colors.green,
-  },
-  {
-    icon: "card-outline",
-    title: "Liabilities & Loans",
-    sub: "Home loans, car loans & credit utilization",
-    path: "/liabilities",
-  },
-  {
-    icon: "analytics-outline",
-    title: "Net Worth Analytics",
-    sub: "Historical balance sheet & trajectory",
-    path: "/networth",
-  },
-  {
-    icon: "pulse-outline",
-    title: "Investment Ledger",
-    sub: "Capital gains, buys, sells & dividends",
-    path: "/investment-ledger",
   },
 ];
 
@@ -128,36 +66,24 @@ const PLANNING_MODULES: HubItem[] = [
     path: "/recurring",
   },
   {
-    icon: "bar-chart-outline",
-    title: "Executive Reports",
-    sub: "Monthly financial summaries & audits",
-    path: "/reports",
-  },
-  {
     icon: "flag-outline",
     title: "Financial Goals",
     sub: "Milestones, targets & progress",
     path: "/goals",
-  },
-  {
-    icon: "sparkles-outline",
-    title: "Spending Insights",
-    sub: "Anomaly detection & merchant signals",
-    path: "/insights",
   },
 ];
 
 const SECURITY_VAULT: HubItem[] = [
   {
     icon: "shield-checkmark-outline",
-    title: "Biometrics & Vault Lock",
-    sub: "Fingerprint / FaceID & app security",
+    title: "Security & Privacy",
+    sub: "Privacy mode and credential safety",
     path: "/security",
   },
   {
     icon: "cloud-upload-outline",
     title: "Supabase Cloud Sync",
-    sub: "Multi-device real-time ledger sync",
+    sub: "Manual ledger and cloud sync when configured",
     path: "/sync",
   },
   {
@@ -168,18 +94,10 @@ const SECURITY_VAULT: HubItem[] = [
   },
 ];
 
-const DEV_DIAGNOSTICS: HubItem[] = [
-  { icon: "medkit-outline", title: "App Health & Diagnostics", sub: "Runtime probe", path: "/diagnostics" },
-  { icon: "sync-outline", title: "Sync Queue & Conflicts", sub: "Offline sync audit", path: "/sync-queue" },
-  { icon: "shield-outline", title: "Security Architecture", sub: "Integrity review", path: "/audit" },
-];
-
 export default function More() {
   const { colors, isLight } = useTheme();
   const s = React.useMemo(() => createStyles(colors), [colors, isLight]);
   const insets = useSafeAreaInsets();
-  const [showDevTools, setShowDevTools] = useState(false);
-  const { isPremium, subscriptionTier } = useFinanceStore();
 
   const handleSignOut = async () => {
     await signOut();
@@ -200,6 +118,9 @@ export default function More() {
               pressed && s.itemRowPressed,
             ]}
             onPress={() => router.push(item.path as any)}
+            accessibilityRole="button"
+            accessibilityLabel={item.title}
+            accessibilityHint={item.sub}
           >
             <View style={s.iconWrapper}>
               <Ionicons name={item.icon as any} size={20} color={colors.primary} />
@@ -243,117 +164,39 @@ export default function More() {
       <View style={s.headerBanner}>
         <BrandLogo size="sm" />
         <View style={{ flex: 1, marginLeft: 14 }}>
-          <Text style={s.headerTitle}>Control Hub</Text>
-          <Text style={s.headerSub}>Executive modules & FinTech services</Text>
+          <Text style={s.headerTitle}>More</Text>
+          <Text style={s.headerSub}>Manage your money and preferences</Text>
         </View>
       </View>
-
-      {/* Pro Membership Banner */}
-      <Pressable
-        style={s.proBanner}
-        onPress={() => router.push("/premium")}
-        accessibilityRole="button"
-        accessibilityLabel="FinanceOS Pro Membership"
-      >
-        <View style={s.proBannerLeft}>
-          <View style={s.proIconCircle}>
-            <Ionicons name="sparkles" size={20} color="#FBBF24" />
-          </View>
-          <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-              <Text style={s.proBannerTitle} numberOfLines={1}>FinanceOS {isPremium ? "Pro Edition" : "Standard"}</Text>
-              <View style={s.proPill}>
-                <Text style={s.proPillText}>
-                  {subscriptionTier === "elite" ? "ELITE" : isPremium ? "PRO" : "UPGRADE"}
-                </Text>
-              </View>
-            </View>
-            <Text style={s.proBannerSub} numberOfLines={1}>
-              Bank Auto-Sync • Live SMS Tracking • All Themes
-            </Text>
-          </View>
-        </View>
-        <Ionicons name="chevron-forward" size={16} color={colors.gold} />
-      </Pressable>
 
       {/* FinTech Integrations */}
       {renderSection(
-        "FinTech Integrations & Data Feeds",
-        "Direct Indian banking, statements & live SMS",
+        "Manage",
+        "Accounts and your financial data",
         FINTECH_INTEGRATIONS
       )}
 
-      {/* Wealth & Balance Sheet */}
       {renderSection(
-        "Wealth & Portfolios",
-        "Demat holdings, mutual funds, FDs & loan tracking",
-        WEALTH_MODULES
-      )}
-
-      {/* Planning & Intelligence */}
-      {renderSection(
-        "Planning & Intelligence",
-        "Budgets, subscriptions, goals & analytical insights",
+        "Plan ahead",
+        "Budgets, recurring payments, and goals",
         PLANNING_MODULES
       )}
 
-      {/* Security & Cloud Vault */}
       {renderSection(
-        "Security & Vault",
-        "Supabase cloud persistence, biometrics & settings",
+        "Preferences",
+        "App security and settings",
         SECURITY_VAULT
       )}
-
-      {/* Developer Diagnostic Toggle */}
-      <View style={{ marginTop: 8, marginBottom: 14 }}>
-        <Pressable
-          style={s.devToggleBtn}
-          onPress={() => setShowDevTools(!showDevTools)}
-        >
-          <Ionicons name="code-slash-outline" size={16} color={colors.secondary} />
-          <Text style={s.devToggleText}>
-            {showDevTools ? "Hide Advanced Developer Tools" : "Advanced Developer Tools"}
-          </Text>
-          <Ionicons
-            name={showDevTools ? "chevron-up" : "chevron-down"}
-            size={14}
-            color={colors.secondary}
-          />
-        </Pressable>
-
-        {showDevTools && (
-          <View style={[s.sectionCard, { marginTop: 10 }]}>
-            {DEV_DIAGNOSTICS.map((item, idx) => (
-              <Pressable
-                key={item.title}
-                style={({ pressed }) => [
-                  s.itemRow,
-                  idx < DEV_DIAGNOSTICS.length - 1 && s.itemBorder,
-                  pressed && s.itemRowPressed,
-                ]}
-                onPress={() => router.push(item.path as any)}
-              >
-                <View style={[s.iconWrapper, { backgroundColor: "rgba(255, 255, 255, 0.05)" }]}>
-                  <Ionicons name={item.icon as any} size={18} color={colors.secondary} />
-                </View>
-                <View style={{ flex: 1, marginLeft: 12 }}>
-                  <Text style={s.itemName}>{item.title}</Text>
-                  <Text style={s.itemSub}>{item.sub}</Text>
-                </View>
-                <Ionicons name="chevron-forward" size={16} color={colors.muted} />
-              </Pressable>
-            ))}
-          </View>
-        )}
-      </View>
 
       {/* Sign Out Button */}
       <Pressable
         style={({ pressed }) => [s.logoutBtn, pressed && s.logoutPressed]}
         onPress={handleSignOut}
+        accessibilityRole="button"
+        accessibilityLabel="Sign out of FinanceOS"
       >
         <Ionicons name="log-out-outline" size={18} color={colors.rose} />
-        <Text style={s.logoutText}>Sign Out & Lock Vault</Text>
+        <Text style={s.logoutText}>Sign Out</Text>
       </Pressable>
     </ScrollView>
   );
@@ -461,18 +304,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontWeight: "900",
     letterSpacing: 0.5,
   },
-  devToggleBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingVertical: 12,
-  },
-  devToggleText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.secondary,
-  },
   logoutBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -492,54 +323,5 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontSize: 14,
     fontWeight: "900",
     color: colors.rose,
-  },
-  proBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: colors.card,
-    borderRadius: 20,
-    padding: 16,
-    marginBottom: 20,
-    borderWidth: 1,
-    borderColor: "rgba(245, 158, 11, 0.35)",
-  },
-  proBannerLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    flex: 1,
-  },
-  proIconCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: "rgba(245, 158, 11, 0.15)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  proBannerTitle: {
-    fontSize: 15,
-    fontWeight: "900",
-    color: colors.text,
-  },
-  proPill: {
-    backgroundColor: "rgba(245, 158, 11, 0.15)",
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: "rgba(245, 158, 11, 0.3)",
-  },
-  proPillText: {
-    fontSize: 9,
-    fontWeight: "900",
-    color: "#FBBF24",
-    letterSpacing: 0.5,
-  },
-  proBannerSub: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: colors.secondary,
-    marginTop: 3,
   },
 });

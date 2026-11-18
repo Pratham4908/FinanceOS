@@ -129,15 +129,6 @@ const CATEGORY_STYLES: Record<
   },
 };
 
-const DEFAULT_SAMPLE_CATEGORIES: { name: string; amount: number }[] = [
-  { name: "Food & Dining", amount: 14200 },
-  { name: "Rent & Housing", amount: 18000 },
-  { name: "Shopping", amount: 8900 },
-  { name: "Bills & Utilities", amount: 4850 },
-  { name: "Travel & Transport", amount: 3750 },
-  { name: "Subscriptions", amount: 1999 },
-];
-
 export function InteractiveCategoryBubbleCloud({
   transactions,
   hideBalances = false,
@@ -196,25 +187,6 @@ export function InteractiveCategoryBubbleCloud({
   const categoryData = useMemo(() => {
     const expenseTx = transactions.filter((t) => t.type === "expense");
     const catMap = new Map<string, { amount: number; txs: Transaction[] }>();
-
-    if (expenseTx.length === 0) {
-      // Use defaults so bubble cloud always looks glorious
-      const totalSample = DEFAULT_SAMPLE_CATEGORIES.reduce((s, c) => s + c.amount, 0);
-      return DEFAULT_SAMPLE_CATEGORIES.map((c, idx) => {
-        const style = CATEGORY_STYLES[c.name] || CATEGORY_STYLES.Other;
-        return {
-          id: `sample-${idx}`,
-          name: c.name,
-          amount: c.amount,
-          pct: Math.round((c.amount / totalSample) * 100),
-          icon: style.icon,
-          color: style.color,
-          borderColor: style.borderColor,
-          bgColor: style.bgColor,
-          transactions: [],
-        };
-      });
-    }
 
     let totalExpense = 0;
     for (const t of expenseTx) {
@@ -316,7 +288,7 @@ export function InteractiveCategoryBubbleCloud({
       {viewMode === "cloud" ? (
         <View style={s.cloudContainer}>
           <View style={s.bubblesCluster}>
-            {categoryData.slice(0, 8).map((cat, idx) => {
+            {categoryData.length === 0 ? <Text style={s.emptyTxText}>No expense records to show yet.</Text> : categoryData.slice(0, 8).map((cat, idx) => {
               const size = getBubbleSize(cat.amount);
               const driftAnim = getFloatingAnim(idx);
 
@@ -392,7 +364,7 @@ export function InteractiveCategoryBubbleCloud({
       ) : (
         /* LIST VIEW: Ranked Breakdown */
         <View style={s.listContainer}>
-          {categoryData.map((cat) => (
+          {categoryData.length === 0 ? <Text style={s.emptyTxText}>No expense records to show yet.</Text> : categoryData.map((cat) => (
             <Pressable
               key={cat.id}
               style={s.listItem}

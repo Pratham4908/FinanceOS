@@ -1,3 +1,4 @@
+import { logger } from "@/lib/logger";
 import {useMemo,useState} from "react";
 import {
   ActivityIndicator,
@@ -106,10 +107,7 @@ export default function Accounts(){
   },[accounts,search,filter]);
 
   const open=(account?:Account)=>{
-    console.log("ACCOUNTS OPEN CALLED", {
-      accountId: account?.id || null,
-      accountName: account?.name || null,
-    });
+    logger.info("ACCOUNTS OPEN CALLED");
 
     setEdit(account||null);
     setName(account?.name||"");
@@ -117,7 +115,7 @@ export default function Accounts(){
     setBalance(account?String(account.balance):"");
     setType(account?.type||"bank");
 
-    console.log("ACCOUNTS SETTING SHOW TRUE");
+    logger.info("ACCOUNTS SETTING SHOW TRUE");
     setShow(true);
   };
 
@@ -176,7 +174,15 @@ export default function Accounts(){
         {
           text:"Delete",
           style:"destructive",
-          onPress:()=>deleteAccount(account.id)
+          onPress:()=>{
+            const removed=deleteAccount(account.id);
+            if(!removed){
+              Alert.alert(
+                "Account is in use",
+                "Move or remove its transactions, recurring rules, and savings sweeps before deleting this account."
+              );
+            }
+          }
         }
       ]
     );
@@ -241,8 +247,10 @@ export default function Accounts(){
                 try {
                   const res = await triggerFullFinancialSync();
                   Alert.alert(
-                    "Accounts Synced",
-                    `Synced ${res.accountsSynced} bank accounts and cards.\n\nTransactions reconciled and live balances updated.`
+                    res.success ? "Cloud Sync Complete" : "Sync Not Complete",
+                    res.success
+                      ? `Synced ${res.accountsSynced ?? 0} local account record(s) with your cloud backup.`
+                      : res.message
                   );
                 } catch (err: any) {
                   Alert.alert("Sync Error", err?.message || "Failed to sync accounts.");
@@ -250,7 +258,7 @@ export default function Accounts(){
               }}
               disabled={isAutoSyncing}
               accessibilityRole="button"
-              accessibilityLabel="Sync All Accounts"
+              accessibilityLabel="Sync cloud records"
             >
               {isAutoSyncing ? (
                 <ActivityIndicator size="small" color={colors.primary} />
@@ -263,7 +271,7 @@ export default function Accounts(){
               style={s.add}
               activeOpacity={0.7}
               onPress={()=>{
-                console.log("ADD ACCOUNT TOUCHABLE PRESS");
+                logger.info("ADD ACCOUNT TOUCHABLE PRESS");
                 open();
               }}
               accessibilityRole="button"
@@ -578,7 +586,7 @@ export default function Accounts(){
                     color={colors.primary}
                   />
                   <Text style={s.emptyButtonSecondaryText}>
-                    Live SMS & Statement Sync
+                    SMS Transaction Parser
                   </Text>
                 </Pressable>
 

@@ -30,39 +30,39 @@ interface Step {
 const STEPS: Step[] = [
   {
     icon: "shield-checkmark",
-    badge: "HARDWARE-ISOLATED",
+    badge: "YOUR FINANCIAL HOME",
     badgeColor: colors.primary,
     title: "Welcome to FinanceOS",
     description:
-      "Your financial command center is completely private. Every user receives a cryptographically isolated ledger with zero third-party telemetry.",
-    highlight: "100% Sovereign Privacy",
+      "Keep accounts, spending, budgets and goals together. Optional cloud sync works when your account and service are configured.",
+    highlight: "Your money, clearly organized",
   },
   {
     icon: "business",
-    badge: "REAL BANK LINKING",
+    badge: "ACCOUNTS & ACTIVITY",
     badgeColor: colors.green,
-    title: "Live Banking & PAN Sync",
+    title: "Bring your records together",
     description:
-      "Connect your actual bank accounts and PAN through RBI-regulated Account Aggregators. View your true net worth with zero fake or mock data.",
-    highlight: "Automated Bank Ingestion",
+      "Track accounts and transactions you add. Bank-provider connections are available only when the required service is configured.",
+    highlight: "See your full financial picture",
   },
   {
     icon: "trending-up",
-    badge: "WEALTH INTELLIGENCE",
+    badge: "PLANNING & INSIGHTS",
     badgeColor: "#F59E0B",
-    title: "Automations & AI Insights",
+    title: "Plan the next step",
     description:
-      "Schedule recurring rules, receive intelligent spending anomaly alerts, and get real-time cash flow diagnostics built to protect and grow your capital.",
-    highlight: "Zero Manual Bookkeeping",
+      "Set recurring reminders and use spending insights to spot patterns in the information you record.",
+    highlight: "Make clearer money decisions",
   },
   {
-    icon: "finger-print",
-    badge: "BIOMETRIC VAULT",
+    icon: "eye-off",
+    badge: "PRIVACY CONTROLS",
     badgeColor: colors.violet,
-    title: "Biometric & Offline Protection",
+    title: "Choose what stays visible",
     description:
-      "Secure your vault with Face ID, Fingerprint, or Master PIN. All data is cached on your device for lightning-fast offline operation.",
-    highlight: "You Own Your Financial Future",
+      "Hide sensitive balances with Privacy Mode. Your phone’s screen lock stays managed separately in its own settings.",
+    highlight: "Privacy on your terms",
   },
 ];
 

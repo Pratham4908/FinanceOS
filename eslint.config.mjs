@@ -7,6 +7,7 @@ export default [
       ".expo/**",
       "dist/**",
       "dist-web/**",
+      "dist-web-*/**",
       "build/**",
       "android/**"
     ]
@@ -17,6 +18,8 @@ export default [
   {
     files: [
       "app.config.js",
+      "metro.config.js",
+      "lib/query-string-compat.js",
       "scripts/**/*.mjs",
       "jest.setup.js"
     ],
@@ -24,7 +27,9 @@ export default [
       globals: {
         console: "readonly",
         process: "readonly",
-        module: "readonly"
+        module: "readonly",
+        require: "readonly",
+        __dirname: "readonly"
       }
     }
   },

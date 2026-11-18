@@ -1,7 +1,8 @@
+import { logger } from "@/lib/logger";
 import { Stack, router, usePathname } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useEffect, useState } from "react";
-import { Platform, View, StyleSheet, StatusBar } from "react-native";
+import { ActivityIndicator, Platform, View, StyleSheet, StatusBar } from "react-native";
 import { useFonts } from "expo-font";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
@@ -11,24 +12,19 @@ import Feather from "@expo/vector-icons/Feather";
 
 import { useFinanceStore } from "@/lib/store";
 import { supabase } from "@/lib/supabase";
-import { colors, lightColors, darkColors, resolveEffectiveTheme, useTheme } from "@/constants/theme";
-
-import {
-  getSecurityPrefs,
-  isFinanceOSUnlocked,
-  setFinanceOSUnlocked,
-} from "@/lib/session";
-
+import { colors, useTheme } from "@/constants/theme";
+import { getSecurityPrefs } from "@/lib/session";
 import { subscribeToFinanceChanges } from "@/lib/realtime";
 import { registerFinanceBackgroundTask } from "@/lib/background";
+import { installWebAlertPolyfill } from "@/lib/webAlertPolyfill";
+import { WebAlertHost } from "@/components/WebAlertHost";
+
+installWebAlertPolyfill();
 
 export default function RootLayout() {
+  logger.info("FINANCE ROOT LAYOUT FUNCTION ENTERED");
 
-  console.log(
-    "FINANCE ROOT LAYOUT FUNCTION ENTERED"
-  );
-
-  const [fontsLoaded] = useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     ...Ionicons.font,
     ...MaterialIcons.font,
     ...MaterialCommunityIcons.font,
@@ -39,12 +35,21 @@ export default function RootLayout() {
   const hydrate = useFinanceStore((s) => s.hydrate);
   const pathname = usePathname();
 
-  const [checking, setChecking] = useState(true);
+  const [fontTimedOut, setFontTimedOut] = useState(false);
   const [sessionChecked, setSessionChecked] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
 
+  const fontsReady = fontsLoaded || !!fontError || fontTimedOut;
+
+  // Never let a stalled/offline font load leave the app on a blank screen.
   useEffect(() => {
-    console.log("FINANCE ROUTE PATHNAME", pathname);
+    if (fontsLoaded || fontError) return;
+    const timer = setTimeout(() => setFontTimedOut(true), 2500);
+    return () => clearTimeout(timer);
+  }, [fontsLoaded, fontError]);
+
+  useEffect(() => {
+    logger.info("FINANCE ROUTE PATHNAME");
   }, [pathname]);
 
   /*
@@ -55,10 +60,19 @@ export default function RootLayout() {
       .then(() => {
         void useFinanceStore.getState().refreshTransactions();
       })
-      .catch((error) => {
-        console.error("STARTUP HYDRATE FAILED", error);
+      .catch(() => {
+        logger.error("STARTUP HYDRATE FAILED");
       });
   }, [hydrate]);
+
+  // Sync security preferences and remove retired in-app lock preference from older installs.
+  useEffect(() => {
+    void getSecurityPrefs().then((prefs) => {
+      if (prefs.privacyMode) {
+        useFinanceStore.getState().setHideBalances(true);
+      }
+    });
+  }, []);
 
   /*
    * Supabase authentication state and user data isolation.
@@ -79,7 +93,7 @@ export default function RootLayout() {
       try {
         const { data, error } = await supabase.auth.getSession();
         if (error) {
-          console.warn("AUTH SESSION CHECK FAILED", error);
+          logger.warn("AUTH SESSION CHECK FAILED");
         }
 
         if (!mounted) return;
@@ -92,8 +106,8 @@ export default function RootLayout() {
           setSignedIn(false);
           await hydrate();
         }
-      } catch (err) {
-        console.warn("AUTH BOOTSTRAP FAILED", err);
+      } catch {
+        logger.warn("AUTH BOOTSTRAP FAILED");
       } finally {
         if (mounted) setSessionChecked(true);
       }
@@ -117,7 +131,6 @@ export default function RootLayout() {
 
       if (event === "SIGNED_OUT" || !nextSignedIn) {
         useFinanceStore.getState().clearUserData();
-        setFinanceOSUnlocked(false);
         if (pathname !== "/auth" && !pathname.startsWith("/auth/")) {
           router.replace("/auth");
         }
@@ -141,39 +154,24 @@ export default function RootLayout() {
    * never prevent Finance OS from opening normally.
    */
   useEffect(() => {
+    if (Platform.OS === "web") {
+      return;
+    }
 
-    console.log(
-      "FINANCE ROOT BACKGROUND EFFECT ENTERED"
-    );
+    logger.info("FINANCE ROOT BACKGROUND EFFECT ENTERED");
 
     let active = true;
 
-    console.log(
-      "FINANCE ROOT BACKGROUND BEFORE REGISTER"
-    );
-
-    console.log(
-      "FINANCE ROOT BEFORE REGISTER INVOCATION"
-    );
+    logger.info("FINANCE ROOT BACKGROUND BEFORE REGISTER");
+    logger.info("FINANCE ROOT BEFORE REGISTER INVOCATION");
 
     let registrationPromise;
 
     try {
-
-      registrationPromise =
-        registerFinanceBackgroundTask();
-
-      console.log(
-        "FINANCE ROOT REGISTER INVOCATION RETURNED"
-      );
-
-    } catch(error) {
-
-      console.error(
-        "FINANCE ROOT REGISTER INVOCATION THREW",
-        error
-      );
-
+      registrationPromise = registerFinanceBackgroundTask();
+      logger.info("FINANCE ROOT REGISTER INVOCATION RETURNED");
+    } catch {
+      logger.error("FINANCE ROOT REGISTER INVOCATION THREW");
       return () => {
         active = false;
       };
@@ -181,51 +179,24 @@ export default function RootLayout() {
 
     void registrationPromise
       .then(async (registered) => {
-
-        console.log(
-          "FINANCE ROOT REGISTER THEN ENTERED",
-          registered
-        );
+        logger.info("FINANCE ROOT REGISTER THEN ENTERED");
 
         if (!active) {
-
-          console.log(
-            "FINANCE ROOT REGISTER THEN INACTIVE"
-          );
-
+          logger.info("FINANCE ROOT REGISTER THEN INACTIVE");
           return;
         }
 
-        console.log(
-          "FINANCE BACKGROUND STARTUP",
-          registered ? "REGISTERED" : "NOT REGISTERED"
-        );
-
-        console.log(
-          "FINANCE ROOT BACKGROUND REGISTER PROMISE RESOLVED",
-          registered
-        );
+        logger.info("FINANCE BACKGROUND STARTUP");
+        logger.info("FINANCE ROOT BACKGROUND REGISTER PROMISE RESOLVED");
 
         if (registered) {
-
-          console.log(
-            "FINANCE ROOT BACKGROUND REGISTERED — AUTO TEST DISABLED"
-          );
+          logger.info("FINANCE ROOT BACKGROUND REGISTERED — AUTO TEST DISABLED");
         }
-
       })
-      .catch((error) => {
-
-        console.error(
-          "FINANCE ROOT REGISTER PROMISE REJECTED",
-          error
-        );
+      .catch(() => {
+        logger.error("FINANCE ROOT REGISTER PROMISE REJECTED");
         if (!active) return;
-
-        console.warn(
-          "FINANCE BACKGROUND STARTUP FAILED",
-          error
-        );
+        logger.warn("FINANCE BACKGROUND STARTUP FAILED");
       });
 
     return () => {
@@ -234,19 +205,17 @@ export default function RootLayout() {
   }, []);
 
   /*
-   * Realtime finance changes.
+   * Realtime finance changes (subscribe only when signed in with Supabase).
    */
   useEffect(() => {
+    if (!signedIn || !supabase) return;
     const unsubscribe = subscribeToFinanceChanges();
     return unsubscribe;
-  }, []);
+  }, [signedIn]);
 
-  /*
-   * Authentication + Finance OS security routing.
-   */
+  /* Authentication routing. Device app locking is managed by the phone. */
   useEffect(() => {
-    if (!sessionChecked) {
-      setChecking(true);
+    if (!sessionChecked || !fontsReady) {
       return;
     }
 
@@ -254,7 +223,6 @@ export default function RootLayout() {
      * Auth screens are always accessible without a session.
      */
     if (pathname === "/auth" || pathname.startsWith("/auth/")) {
-      setChecking(false);
       return;
     }
 
@@ -264,72 +232,23 @@ export default function RootLayout() {
      */
     if (!supabase) {
       setSignedIn(true);
+      return;
     }
 
     /*
      * Real Supabase configuration requires a session.
      */
     if (supabase && !signedIn) {
-      setFinanceOSUnlocked(false);
-      setChecking(false);
-
       router.replace("/auth");
-      return;
     }
-
-    let active = true;
-
-    const checkSecurity = async () => {
-      const prefs = await getSecurityPrefs();
-
-      if (!active) return;
-
-      /*
-       * Biometric lock disabled.
-       */
-      if (!prefs.biometricEnabled) {
-        setFinanceOSUnlocked(true);
-        setChecking(false);
-        return;
-      }
-
-      /*
-       * Already unlocked during this app session.
-       */
-      if (isFinanceOSUnlocked()) {
-        setChecking(false);
-        return;
-      }
-
-      /*
-       * Finance OS needs its local security lock.
-       */
-      console.log("FINANCE LOCK CHECK", {
-        pathname,
-        unlocked: isFinanceOSUnlocked(),
-      });
-
-      setFinanceOSUnlocked(false);
-      setChecking(false);
-
-      router.replace("/lock");
-    };
-
-    void checkSecurity();
-
-    return () => {
-      active = false;
-    };
-  }, [pathname, sessionChecked, signedIn]);
+  }, [pathname, sessionChecked, signedIn, fontsReady]);
 
   const { colors: activeColors, effectiveTheme, isLight } = useTheme();
   const outerBg = isLight ? "#E2E8F0" : "#05070B";
   const innerBg = activeColors.background;
   const innerBorder = isLight ? "rgba(15, 23, 42, 0.12)" : "rgba(255, 255, 255, 0.08)";
 
-  if (checking || !sessionChecked || !fontsLoaded) {
-    return null;
-  }
+  const bootReady = sessionChecked && fontsReady;
 
   return (
     <SafeAreaProvider key={effectiveTheme}>
@@ -346,8 +265,24 @@ export default function RootLayout() {
               contentStyle: { backgroundColor: innerBg },
             }}
           />
+          {!bootReady ? (
+            <View
+              style={[
+                StyleSheet.absoluteFillObject,
+                {
+                  backgroundColor: innerBg,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  zIndex: 999,
+                },
+              ]}
+            >
+              <ActivityIndicator size="large" color={activeColors.primary} />
+            </View>
+          ) : null}
         </View>
       </View>
+      <WebAlertHost />
     </SafeAreaProvider>
   );
 }

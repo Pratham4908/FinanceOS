@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { getPrivateStorageKey } from "./privateStorage";
 import {
   ConsentConnection
 } from "./consent";
@@ -10,7 +11,7 @@ export async function loadConnections():Promise<ConsentConnection[]>{
   try{
 
     const raw=
-      await AsyncStorage.getItem(KEY);
+      await AsyncStorage.getItem(getPrivateStorageKey(KEY));
 
     if(!raw)return [];
 
@@ -32,7 +33,7 @@ export async function saveConnections(
 ){
 
   await AsyncStorage.setItem(
-    KEY,
+    getPrivateStorageKey(KEY),
     JSON.stringify(connections)
   );
 }

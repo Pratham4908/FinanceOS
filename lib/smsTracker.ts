@@ -1,5 +1,5 @@
 import * as Clipboard from "expo-clipboard";
-import { Transaction } from "./types";
+import { Account, Transaction } from "./types";
 import { createId } from "./id";
 import { useFinanceStore } from "./store";
 import { saveTransaction } from "./cloud";
@@ -27,6 +27,34 @@ export interface BankSMSPreset {
   text: string;
   expectedAmount: number;
   type: "expense" | "income";
+}
+
+export function resolveSmsImportAccount(
+  accounts: Account[],
+  alert: Pick<ParsedSMSAlert, "accountTail" | "matchedAccountId">,
+  targetAccountId?: string
+): Account {
+  const matched = alert.matchedAccountId
+    ? accounts.find((account) => account.id === alert.matchedAccountId)
+    : undefined;
+  if (matched) return matched;
+
+  const byTail = alert.accountTail
+    ? accounts.find((account) =>
+        account.name.includes(alert.accountTail!) ||
+        (account as Account & { accountNumber?: string }).accountNumber?.endsWith(alert.accountTail!)
+      )
+    : undefined;
+  if (byTail) return byTail;
+
+  const target = targetAccountId
+    ? accounts.find((account) => account.id === targetAccountId)
+    : undefined;
+  if (target) return target;
+
+  if (accounts.length === 1) return accounts[0];
+  if (accounts.length === 0) throw new Error("Add an account before importing this message.");
+  throw new Error("Choose the account for this message before importing it.");
 }
 
 export const SAMPLE_INDIAN_SMS_PRESETS: BankSMSPreset[] = [
@@ -374,24 +402,11 @@ export async function importParsedSMSAlert(
     };
   }
 
-  // Match or select best account based on account tail
-  let matchedAccount = store.accounts.find(
-    (a) => alert.accountTail && (a.name.includes(alert.accountTail) || (a as any).accountNumber?.endsWith(alert.accountTail))
-  );
-
-  if (!matchedAccount && targetAccountId) {
-    matchedAccount = store.accounts.find((a) => a.id === targetAccountId);
-  }
-
-  if (!matchedAccount) {
-    matchedAccount = store.accounts[0];
-  }
-
-  const accountId = matchedAccount ? matchedAccount.id : "a1";
+  const account = resolveSmsImportAccount(store.accounts, alert, targetAccountId);
 
   const txn: Transaction = {
     id: createId(),
-    accountId,
+    accountId: account.id,
     amount: alert.amount,
     type: alert.type,
     category: alert.category,

@@ -1,5 +1,4 @@
 import { SwipeableTransactionItem } from "../components/SwipeableTransactionItem";
-import { SplitExpenseModal } from "../components/SplitExpenseModal";
 import { Transaction } from "../lib/types";
 
 describe("Feature 6: Swipeable Transaction Actions", () => {
@@ -14,11 +13,9 @@ describe("Feature 6: Swipeable Transaction Actions", () => {
     source: "manual",
   };
 
-  it("exports SwipeableTransactionItem and SplitExpenseModal cleanly", () => {
+  it("exports SwipeableTransactionItem cleanly", () => {
     expect(SwipeableTransactionItem).toBeDefined();
     expect(typeof SwipeableTransactionItem).toBe("function");
-    expect(SplitExpenseModal).toBeDefined();
-    expect(typeof SplitExpenseModal).toBe("function");
   });
 
   it("calculates accurate split amounts for 2, 3, 4 people", () => {

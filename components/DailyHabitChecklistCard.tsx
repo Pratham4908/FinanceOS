@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import {
+  Alert,
   Animated,
   Platform,
   Pressable,
@@ -82,27 +83,6 @@ const HabitItemRow: React.FC<HabitItemRowProps> = ({ habit, onToggle }) => {
         <Text style={styles.habitSubtitle}>{habit.subtitle}</Text>
       </View>
 
-      {/* XP Reward Badge */}
-      <View
-        style={[
-          styles.xpBadge,
-          habit.completed && styles.xpBadgeCompleted,
-        ]}
-      >
-        <Ionicons
-          name="flash"
-          size={11}
-          color={habit.completed ? "#10B981" : "#F59E0B"}
-        />
-        <Text
-          style={[
-            styles.xpBadgeText,
-            habit.completed && { color: "#10B981" },
-          ]}
-        >
-          +{habit.xpReward} XP
-        </Text>
-      </View>
     </Pressable>
   );
 };
@@ -113,7 +93,13 @@ export const DailyHabitChecklistCard: React.FC = () => {
 
   const handleToggle = async (habitId: string) => {
     const wasAll = isAllCompleted;
-    const updated = await toggleHabit(habitId);
+    let updated: FinancialHabit[];
+    try {
+      updated = await toggleHabit(habitId);
+    } catch {
+      Alert.alert("Could not save checklist", "Your habit selection was not saved. Please try again.");
+      return;
+    }
     const nowAll = updated.every((h) => h.completed);
 
     if (!wasAll && nowAll) {
@@ -138,8 +124,8 @@ export const DailyHabitChecklistCard: React.FC = () => {
             <Ionicons name="checkbox-outline" size={18} color="#10B981" />
           </View>
           <View>
-            <Text style={styles.cardHeaderTitle}>DAILY DISCIPLINE ROUTINE</Text>
-            <Text style={styles.cardHeaderSub}>Small Daily Steps • Massive Wealth</Text>
+            <Text style={styles.cardHeaderTitle}>DAILY MONEY CHECKLIST</Text>
+            <Text style={styles.cardHeaderSub}>Selections reset each day and stay on this device</Text>
           </View>
         </View>
 
@@ -167,7 +153,7 @@ export const DailyHabitChecklistCard: React.FC = () => {
         <View style={styles.completionBanner}>
           <Ionicons name="sparkles" size={16} color="#FBBF24" />
           <Text style={styles.completionBannerText}>
-            All Habits Complete! +120 Daily XP Credited.
+            Today's checklist is complete.
           </Text>
         </View>
       )}
@@ -176,9 +162,9 @@ export const DailyHabitChecklistCard: React.FC = () => {
       <CelebrationParticleEngine
         visible={showCelebration}
         onDismiss={() => setShowCelebration(false)}
-        title="ALL DAILY HABITS COMPLETED!"
-        subtitle="100% Financial Discipline Achieved"
-        rewardText="+120 Wealth XP"
+        title="Checklist complete"
+        subtitle="Your selections are saved for today."
+        rewardText="Saved on this device"
       />
     </View>
   );

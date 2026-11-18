@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useState } from "react";
+import { getPrivateStorageKey } from "./privateStorage";
 
 export interface FinancialHabit {
   id: string;
@@ -21,8 +22,8 @@ export const INITIAL_HABITS: FinancialHabit[] = [
   },
   {
     id: "habit-sms",
-    title: "Live Bank SMS Verification",
-    subtitle: "Confirm today's auto-synced transactions",
+    title: "Review SMS Imports",
+    subtitle: "Check messages you pasted into the ledger",
     icon: "chatbubble-ellipses-outline",
     xpReward: 30,
     completed: false,
@@ -57,7 +58,7 @@ export function useDailyHabits() {
   const [lastDateKey, setLastDateKey] = useState<string>(getTodayDateKey());
 
   useEffect(() => {
-    AsyncStorage.getItem(HABITS_STORAGE_KEY).then((raw) => {
+    AsyncStorage.getItem(getPrivateStorageKey(HABITS_STORAGE_KEY)).then((raw) => {
       if (raw) {
         try {
           const parsed = JSON.parse(raw);
@@ -72,20 +73,19 @@ export function useDailyHabits() {
           }
         } catch {}
       }
-    });
+    }).catch(() => {});
   }, []);
 
   const toggleHabit = async (habitId: string) => {
     const updated = habits.map((h) =>
       h.id === habitId ? { ...h, completed: !h.completed } : h
     );
-    setHabits(updated);
-
     const payload = {
       dateKey: getTodayDateKey(),
       habits: updated,
     };
-    await AsyncStorage.setItem(HABITS_STORAGE_KEY, JSON.stringify(payload));
+    await AsyncStorage.setItem(getPrivateStorageKey(HABITS_STORAGE_KEY), JSON.stringify(payload));
+    setHabits(updated);
     return updated;
   };
 

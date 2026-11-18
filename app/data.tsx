@@ -34,19 +34,32 @@ export default function Data() {
   const importFile = async () => {
     const text = await pickTextFile();
     if (!text) return;
+    let data: unknown;
     try {
-      const data = JSON.parse(text);
-      if (!validateBackup(data)) throw new Error("Invalid Finance OS backup");
+      data = JSON.parse(text);
+    } catch {
+      data = undefined;
+    }
+    if (data !== undefined) {
+      if (!validateBackup(data)) {
+        Alert.alert("Import Error", "The JSON file is not a valid Finance OS backup.");
+        return;
+      }
       const ok = importBackup(data);
       Alert.alert(
         ok ? "Import Complete" : "Import Failed",
         ok ? "Your backup was restored locally." : "The backup could not be applied."
       );
-    } catch {
-      const rows = csvToTransactions(text);
-      const n = importTransactions(rows);
-      Alert.alert("CSV Import", `${n} new transactions imported.`);
+      return;
     }
+    const rows = csvToTransactions(text);
+    const n = importTransactions(rows);
+    Alert.alert(
+      "CSV Import",
+      rows.length > 0
+        ? `${n} new transactions imported. Check account IDs and duplicates if none were added.`
+        : "No valid transaction rows found. Check the supported CSV columns and values."
+    );
   };
 
   return (
@@ -87,7 +100,7 @@ export default function Data() {
         [
           "download-outline",
           "Export JSON Backup",
-          "Full encrypted structured Finance OS backup",
+          "Full structured Finance OS backup",
           exportJSONFile,
         ],
         [

@@ -6,7 +6,7 @@
  * 2. State Management (Zustand Store & Hydration)
  * 3. SMS Live Financial Tracking Engine (Real Bank SMS, UPI Alerts & Auto-Sync)
  * 4. Financial Calculations & Intelligence (Net Worth, Budget, XIRR, Insights)
- * 5. Device Security & Biometric Sovereignty
+ * 5. Privacy Controls & Credential Safety
  * 6. Cloud Synchronization & Auth Infrastructure
  */
 
@@ -59,21 +59,6 @@ export {
   SAMPLE_INDIAN_SMS_ALERTS,
 } from "./smsTracker";
 export type { ParsedSMSAlert, BankSMSPreset } from "./smsTracker";
-
-// 5. Security & Biometrics
-export {
-  getAuthenticationInfo,
-  authenticateFinanceOS,
-  biometricAvailability,
-  biometricDiagnostics,
-} from "./deviceSecurity";
-export type { DeviceLockState, AuthenticationInfo } from "./deviceSecurity";
-
-export {
-  AUTO_LOCK_DELAY_OPTIONS,
-  normalizeAutoLockDelay,
-  shouldAutoLockAfterBackground,
-} from "./appLock";
 
 export { deleteFinanceAccountAndLocalData } from "./accountDeletion";
 

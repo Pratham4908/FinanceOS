@@ -35,11 +35,11 @@ export function computeCashflowForecast(params: {
 
   const averageDailyBurn = currentDay > 0
     ? Math.round(params.monthlyExpensesSoFar / currentDay)
-    : 1200;
+    : 0;
 
-  const upcomingScheduledBills = params.upcomingScheduledBills ?? 8500;
+  const upcomingScheduledBills = params.upcomingScheduledBills ?? 0;
   const expectedIncome = params.expectedIncome ?? 0;
-  const minimumReserve = params.minimumReserve ?? 15000;
+  const minimumReserve = params.minimumReserve ?? 0;
 
   // Forecast month end balance
   const projectedFutureExpenses = (averageDailyBurn * daysRemaining) + upcomingScheduledBills;

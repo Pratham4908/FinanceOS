@@ -254,16 +254,20 @@ export default function Budgets(){
           
 
 
-          <Pressable
-            style={s.add}
-            onPress={openCreate}
-          >
-            <Ionicons
-              name="add"
-              size={24}
-              color="#fff"
-            />
-          </Pressable>
+          {budgets.length > 0 && (
+            <Pressable
+              style={s.add}
+              onPress={openCreate}
+              accessibilityRole="button"
+              accessibilityLabel="Create a budget"
+            >
+              <Ionicons
+                name="add"
+                size={24}
+                color="#fff"
+              />
+            </Pressable>
+          )}
 
         </View>
 
@@ -271,7 +275,7 @@ export default function Budgets(){
 
           <View style={s.summaryCard}>
             <Text style={s.summaryLabel}>
-              MONTHLY LIMIT
+              LIMIT
             </Text>
 
             <Text style={s.summaryValue}>
@@ -301,7 +305,7 @@ export default function Budgets(){
 
           <View style={s.summaryCard}>
             <Text style={s.summaryLabel}>
-              REMAINING
+              LEFT
             </Text>
 
             <Text
@@ -330,27 +334,23 @@ export default function Budgets(){
 
         </View>
 
-        {/* Month-End Savings Sweep Banner */}
+        {/* Savings Vault shortcut */}
         <Pressable
           style={s.savingsBanner}
           onPress={() => router.push("/savings" as any)}
           accessibilityRole="button"
           accessibilityLabel="Open Savings Vault"
+          accessibilityHint="Review your savings and make a transfer."
         >
           <View style={s.savingsBannerIcon}>
             <Ionicons name="shield-checkmark" size={22} color={colors.green} />
           </View>
           <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              <Text style={s.savingsBannerTitle}>Automated Savings Sweep</Text>
-              <View style={s.savingsLiveBadge}>
-                <Text style={s.savingsLiveBadgeText}>MONTH-END</Text>
-              </View>
-            </View>
-            <Text style={s.savingsBannerSub}>
-              {totalRemaining > 0
-                ? `${formatINR(totalRemaining)} surplus will transfer to Savings Vault on month-end`
-                : "Automatic month-end rollover into sovereign Savings Vault"}
+            <Text style={s.savingsBannerTitle} numberOfLines={1}>
+              Savings Vault
+            </Text>
+            <Text style={s.savingsBannerSub} numberOfLines={2}>
+              Review your savings and transfer money when you’re ready.
             </Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.secondary} />
@@ -368,6 +368,9 @@ export default function Budgets(){
             <Pressable
               key={b.id}
               style={s.card}
+              accessibilityRole="button"
+              accessibilityLabel={`${b.category} budget, ${formatINR(b.monthlyLimit)} monthly limit. Tap to edit.`}
+              accessibilityHint="Long press to delete this budget."
               onPress={()=>
                 openEdit(b)
               }
@@ -706,6 +709,8 @@ export default function Budgets(){
             <Pressable
               style={s.emptyButton}
               onPress={openCreate}
+              accessibilityRole="button"
+              accessibilityLabel="Create budget"
             >
               <Text style={s.emptyButtonText}>
                 Create budget
@@ -717,17 +722,6 @@ export default function Budgets(){
         )}
 
       </ScrollView>
-
-      <Pressable
-        style={s.fab}
-        onPress={openCreate}
-      >
-        <Ionicons
-          name="add"
-          size={30}
-          color="#fff"
-        />
-      </Pressable>
 
       {show&&(
 
@@ -753,6 +747,8 @@ export default function Budgets(){
 
               <Pressable
                 onPress={closeForm}
+                accessibilityRole="button"
+                accessibilityLabel="Close budget form"
               >
                 <Ionicons
                   name="close"
@@ -864,6 +860,8 @@ export default function Budgets(){
             <Pressable
               style={s.save}
               onPress={save}
+              accessibilityRole="button"
+              accessibilityLabel={editing ? "Save budget changes" : "Create budget"}
             >
               <Text style={s.saveText}>
                 {editing
@@ -891,6 +889,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
 
   content:{
     padding:20,
+    paddingBottom:120,
     maxWidth:800,
     width:"100%",
     alignSelf:"center",
@@ -959,10 +958,10 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
   summaryLabel:{
-    fontSize:9,
+    fontSize:8,
     fontWeight:"800",
     color:colors.secondary,
-    letterSpacing:.4
+    letterSpacing:0
   },
 
   summaryValue:{
@@ -1210,19 +1209,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontWeight:"900"
   },
 
-  fab:{
-    position:"absolute",
-    right:20,
-    bottom:25,
-    width:58,
-    height:58,
-    borderRadius:29,
-    backgroundColor:colors.primary,
-    alignItems:"center",
-    justifyContent:"center",
-    elevation:6
-  },
-
   overlay:{
     position:"absolute",
     left:0,
@@ -1234,7 +1220,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
   sheet:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     borderTopLeftRadius:26,
     borderTopRightRadius:26,
     padding:20,
@@ -1365,18 +1351,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontSize: 14,
     fontWeight: "800",
     color: colors.text,
-  },
-  savingsLiveBadge: {
-    backgroundColor: "rgba(16, 185, 129, 0.15)",
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  savingsLiveBadgeText: {
-    fontSize: 9,
-    fontWeight: "800",
-    color: colors.green,
-    letterSpacing: 0.3,
   },
   savingsBannerSub: {
     fontSize: 11,

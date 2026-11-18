@@ -13,19 +13,20 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "@/constants/theme";
 
 const checks = [
-  ["Sensitive Client Credentials", "Provider secrets & OAuth tokens isolated in secure hardware enclave"],
-  ["Row-Level Security (RLS)", "Every user-owned table enforces strict Supabase auth.uid() isolation"],
-  ["Realtime Channel Isolation", "Only approved authenticated user tenant channels exposed"],
-  ["Offline Sync Queue", "Queue is fully persistent, atomic and retryable without duplicates"],
-  ["Conflict Resolution", "Deterministic timestamp & version reconciliation handles distributed updates"],
-  ["Regulatory PAN Integration", "Indian ITD & Setu direct API integration with zero demo data injection"],
-  ["Account Aggregator Protocol", "RBI approved AA consent architecture without password or OTP storage"],
-  ["Encrypted Local Storage", "Hardware biometric security and AES session unlock protection"],
+  { name: "Private data logging", status: "Reviewed in source", tone: "positive", desc: "App logs use static messages and do not include transaction details or account identifiers." },
+  { name: "Local data storage", status: "Not encrypted", tone: "warning", desc: "Ledger data is stored in AsyncStorage. Encryption at rest and secure migration are not implemented." },
+  { name: "User data separation", status: "Scoped in source", tone: "positive", desc: "Local connection, sync, idempotency and cloud ID mapping keys are namespaced by signed-in user." },
+  { name: "Database row security", status: "Live check required", tone: "warning", desc: "Migration files define user ownership policies. The deployed Supabase project was not inspected." },
+  { name: "Cloud sync", status: "Configuration required", tone: "warning", desc: "Sync code exists, but live authentication, policies and network behavior need project credentials to verify." },
+  { name: "Financial data providers", status: "Unavailable", tone: "warning", desc: "No production provider consent connector is configured. Bank account aggregation is not available." },
+  { name: "PAN and tax services", status: "Unavailable", tone: "warning", desc: "Direct ITD or PAN verification services are not configured or connected." },
+  { name: "App billing", status: "Unavailable", tone: "warning", desc: "No purchase provider is configured; premium purchase and restore actions are disabled." },
+  { name: "SMS import", status: "Manual only", tone: "neutral", desc: "SMS is parsed only after a user pastes it or explicitly checks the clipboard. There is no background SMS reader." },
 ];
 
 export default function Audit() {
   const insets = useSafeAreaInsets();
-  const rows = useMemo(() => checks.map(([name, desc]) => ({ name, desc })), []);
+  const rows = useMemo(() => checks, []);
 
   return (
     <ScrollView
@@ -60,16 +61,17 @@ export default function Audit() {
 
       <Text style={s.t}>Security Architecture</Text>
       <Text style={s.sub}>
-        Bank-grade fintech compliance & institutional data protection verification.
+        Source-level review of storage, logging and integrations. Live services and device security need separate verification.
       </Text>
 
       {rows.map((x) => (
         <View style={s.row} key={x.name}>
-          <View style={s.icon}>
-            <Ionicons name="shield-checkmark" size={18} color={colors.green} />
+          <View style={[s.icon, x.tone === "warning" && s.warningIcon]}>
+            <Ionicons name={x.tone === "positive" ? "checkmark-circle" : "alert-circle"} size={18} color={x.tone === "positive" ? colors.green : colors.gold} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={s.name}>{x.name}</Text>
+            <Text style={[s.status, x.tone === "positive" ? s.statusPositive : x.tone === "warning" ? s.statusWarning : s.statusNeutral]}>{x.status}</Text>
             <Text style={s.desc}>{x.desc}</Text>
           </View>
         </View>
@@ -78,7 +80,7 @@ export default function Audit() {
       <View style={s.note}>
         <Ionicons name="lock-closed" size={16} color={colors.primary} />
         <Text style={s.noteT}>
-          Finance OS adheres to RBI Account Aggregator specifications and Income Tax Department direct integration security mandates.
+          This page reports what was verified in the repository. It is not a certification or live security assessment of deployed services.
         </Text>
       </View>
     </ScrollView>
@@ -157,6 +159,11 @@ const s = StyleSheet.create({
     fontWeight: "800",
     color: colors.text,
   },
+  status: { fontSize: 10, fontWeight: "800", marginTop: 3, textTransform: "uppercase", letterSpacing: 0.3 },
+  statusPositive: { color: colors.green },
+  statusWarning: { color: colors.gold },
+  statusNeutral: { color: colors.secondary },
+  warningIcon: { backgroundColor: "rgba(245, 158, 11, 0.12)" },
   desc: {
     fontSize: 11,
     lineHeight: 16,

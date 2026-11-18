@@ -1,6 +1,5 @@
 import {supabase,isSupabaseConfigured} from "./supabase";
 import {loadSyncQueue} from "./syncQueue";
-import {getSecurityPrefs} from "./session";
 import {useFinanceStore} from "./store";
 import {getRealtimeStatus} from "./realtimeStatus";
 
@@ -209,34 +208,12 @@ export async function runSystemHealth():Promise<SystemHealth>{
 
   }
 
-  /*
-   * Security preferences
-   */
-  try{
-
-    const security=
-      await getSecurityPrefs();
-
-    checks.push({
-      id:"security",
-      name:"Security",
-      state:"ok",
-      message:
-        security.biometricEnabled
-          ?"App lock enabled"
-          :"App lock disabled"
-    });
-
-  }catch{
-
-    checks.push({
-      id:"security",
-      name:"Security",
-      state:"error",
-      message:"Unable to read security preferences"
-    });
-
-  }
+  checks.push({
+    id:"security",
+    name:"Security",
+    state:"ok",
+    message:"App lock removed; phone-level protection stays in device settings"
+  });
 
   /*
    * Realtime

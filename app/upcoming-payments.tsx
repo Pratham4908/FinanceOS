@@ -6,7 +6,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   View,
@@ -16,7 +15,7 @@ import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme, ThemeColors } from "@/constants/theme";
 import { formatCompactINR, formatCurrency, formatDateIndian } from "@/lib/finance";
-import { useFinanceStore, RecurringRule } from "@/lib/store";
+import { useFinanceStore } from "@/lib/store";
 
 interface UpcomingItem {
   id: string;
@@ -24,12 +23,9 @@ interface UpcomingItem {
   amount: number;
   dueDate: string;
   daysRemaining: number;
-  hoursRemaining?: number;
   category: "emi" | "sip" | "card" | "utility";
-  tag1: string; // e.g. "Account ending 4264", "Folio 19767045"
-  tag2: string; // e.g. "Axis Bank Ltd, Axis", "REGULAR SIP"
-  reminderActive: boolean;
-  accountId?: string;
+  tag1: string;
+  tag2: string;
 }
 
 export default function UpcomingPaymentsScreen() {
@@ -45,133 +41,58 @@ export default function UpcomingPaymentsScreen() {
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
   const [category, setCategory] = useState<"emi" | "sip" | "card" | "utility">("emi");
-  const [accountTag, setAccountTag] = useState("");
-  const [bankTag, setBankTag] = useState("");
   const [dueDays, setDueDays] = useState("5");
 
-  // Local reminders toggle map
-  const [reminderMap, setReminderMap] = useState<Record<string, boolean>>({
-    "up-1": true,
-    "up-2": true,
-    "up-3": true,
-    "up-4": true,
-    "up-5": true,
-  });
-
-  // Built items: Merge recurring rules with structured demo schedule
   const items: UpcomingItem[] = useMemo(() => {
-    const list: UpcomingItem[] = [
-      {
-        id: "up-1",
-        title: "Loan EMI Payment",
-        amount: 14240,
-        dueDate: "2026-11-05T00:00:00.000Z",
-        daysRemaining: 0,
-        hoursRemaining: 8,
-        category: "emi",
-        tag1: "Account ending 4264",
-        tag2: "Axis Bank Ltd, Axis",
-        reminderActive: reminderMap["up-1"] ?? true,
-      },
-      {
-        id: "up-2",
-        title: "SIP Due",
-        amount: 5000,
-        dueDate: "2026-11-05T00:00:00.000Z",
-        daysRemaining: 0,
-        hoursRemaining: 8,
-        category: "sip",
-        tag1: "Folio 19767045",
-        tag2: "REGULAR SIP",
-        reminderActive: reminderMap["up-2"] ?? true,
-      },
-      {
-        id: "up-3",
-        title: "SIP Due",
-        amount: 10000,
-        dueDate: "2026-11-05T00:00:00.000Z",
-        daysRemaining: 0,
-        hoursRemaining: 8,
-        category: "sip",
-        tag1: "Folio 3073403445",
-        tag2: "Regular SIP",
-        reminderActive: reminderMap["up-3"] ?? true,
-      },
-      {
-        id: "up-4",
-        title: "Loan EMI Payment",
-        amount: 3000,
-        dueDate: "2026-11-10T00:00:00.000Z",
-        daysRemaining: 5,
-        category: "emi",
-        tag1: "Account ending 4264",
-        tag2: "Axis Bank Ltd, Axis",
-        reminderActive: reminderMap["up-4"] ?? true,
-      },
-      {
-        id: "up-5",
-        title: "Credit Card Payment",
-        amount: 8500,
-        dueDate: "2026-11-13T00:00:00.000Z",
-        daysRemaining: 8,
-        category: "card",
-        tag1: "Card ending 9012",
-        tag2: "HDFC Bank Regalia",
-        reminderActive: reminderMap["up-5"] ?? true,
-      },
-    ];
-
-    // Also include user-defined recurring items
-    recurring.forEach((r, idx) => {
-      list.push({
-        id: r.id,
-        title: r.name || "Recurring Payment",
-        amount: r.amount,
-        dueDate: r.nextRun || new Date(Date.now() + (idx + 2) * 86400000).toISOString(),
-        daysRemaining: idx + 3,
-        category: r.category.toLowerCase().includes("loan") ? "emi" : r.category.toLowerCase().includes("sip") ? "sip" : "utility",
-        tag1: `Account: ${accounts.find((a) => a.id === r.accountId)?.name || "Primary"}`,
-        tag2: r.frequency.toUpperCase(),
-        reminderActive: reminderMap[r.id] ?? true,
-      });
-    });
-
-    return list.sort((a, b) => a.daysRemaining - b.daysRemaining);
-  }, [recurring, accounts, reminderMap]);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return recurring
+      .filter((rule) => rule.active && rule.type === "expense" && Number.isFinite(new Date(rule.nextRun).getTime()))
+      .map((rule) => {
+        const due = new Date(rule.nextRun);
+        const dueDay = new Date(due.getFullYear(), due.getMonth(), due.getDate());
+        const daysRemaining = Math.round((dueDay.getTime() - today.getTime()) / 86400000);
+        const category: UpcomingItem["category"] = /loan|emi/i.test(`${rule.name} ${rule.category}`) ? "emi" : /sip|investment/i.test(`${rule.name} ${rule.category}`) ? "sip" : /card|credit/i.test(`${rule.name} ${rule.category}`) ? "card" : "utility";
+        const accountName = accounts.find((account) => account.id === rule.accountId)?.name || "Account not assigned";
+        return { id: rule.id, title: rule.name || "Recurring payment", amount: rule.amount, dueDate: rule.nextRun, daysRemaining, category, tag1: accountName, tag2: rule.frequency.toUpperCase() };
+      })
+      .sort((a, b) => a.daysRemaining - b.daysRemaining);
+  }, [recurring, accounts]);
 
   // Cash flow summary
   const summary = useMemo(() => {
     const next7Days = items
-      .filter((i) => i.daysRemaining <= 7)
+      .filter((i) => i.daysRemaining >= 0 && i.daysRemaining <= 7)
       .reduce((sum, i) => sum + i.amount, 0);
-    const next30Days = items.reduce((sum, i) => sum + i.amount, 0);
+    const next30Days = items.filter((i) => i.daysRemaining >= 0 && i.daysRemaining <= 30).reduce((sum, i) => sum + i.amount, 0);
     return { next7Days, next30Days };
   }, [items]);
 
-  const toggleReminder = (id: string) => {
-    setReminderMap((prev) => {
-      const next = !prev[id];
-      return { ...prev, [id]: next };
-    });
-  };
-
   const handleAddNewPayment = () => {
-    const num = parseFloat(amount);
-    if (!title.trim() || isNaN(num) || num <= 0) {
+    const num = Number(amount.trim());
+    const days = Number(dueDays.trim());
+    if (!title.trim() || !Number.isFinite(num) || num <= 0 || num > 1_000_000_000) {
       Alert.alert("Invalid Input", "Please enter a valid title and payment amount.");
       return;
     }
-    const days = parseInt(dueDays, 10) || 5;
+    if (!Number.isInteger(days) || days < 1 || days > 365) {
+      Alert.alert("Invalid Due Date", "Enter a whole number from 1 to 365 days.");
+      return;
+    }
+    if (accounts.length === 0) {
+      Alert.alert("No Account", "Add an account before scheduling a payment.");
+      return;
+    }
     const dueDate = new Date(Date.now() + days * 86400000).toISOString();
 
     addRecurring({
-      id: "rec-" + Date.now(),
+      id: `rec-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       name: title.trim(),
       amount: num,
-      category: category === "emi" ? "Loan EMI" : category === "sip" ? "Investments" : "Bills",
+      category: category === "emi" ? "Loan EMI" : category === "sip" ? "Investments" : category === "card" ? "Credit Card" : "Bills",
       type: "expense",
       frequency: "monthly",
-      accountId: accounts[0]?.id || "a1",
+      accountId: accounts[0].id,
       nextRun: dueDate,
       active: true,
     });
@@ -179,9 +100,8 @@ export default function UpcomingPaymentsScreen() {
     setShowAddModal(false);
     setTitle("");
     setAmount("");
-    setAccountTag("");
-    setBankTag("");
-    Alert.alert("Payment Scheduled", `Reminder set for ${title} due in ${days} days.`);
+    setDueDays("5");
+    Alert.alert("Payment Saved", `Saved “${title.trim()}” as a recurring entry in this ledger. Push notifications are not configured.`);
   };
 
   return (
@@ -199,7 +119,7 @@ export default function UpcomingPaymentsScreen() {
         <View style={s.header}>
           <Pressable
             style={s.backBtn}
-            onPress={() => router.back()}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace("/(tabs)/home"))}
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
@@ -212,7 +132,7 @@ export default function UpcomingPaymentsScreen() {
             style={s.infoBtn}
             onPress={() => setShowRemindersModal(true)}
             accessibilityRole="button"
-            accessibilityLabel="About Reminders"
+            accessibilityLabel="About payment schedules"
           >
             <Ionicons name="information-circle-outline" size={24} color={colors.text} />
           </Pressable>
@@ -226,7 +146,7 @@ export default function UpcomingPaymentsScreen() {
               {formatCurrency(summary.next7Days, hideBalances)}
             </Text>
             <Text style={s.forecastSub}>
-              {items.filter((i) => i.daysRemaining <= 7).length} payments due this week
+              {items.filter((i) => i.daysRemaining >= 0 && i.daysRemaining <= 7).length} payments due this week
             </Text>
           </View>
 
@@ -236,7 +156,7 @@ export default function UpcomingPaymentsScreen() {
               {formatCurrency(summary.next30Days, hideBalances)}
             </Text>
             <Text style={s.forecastSub}>
-              {items.length} total scheduled payments
+              {items.filter((i) => i.daysRemaining >= 0 && i.daysRemaining <= 30).length} payments in the next 30 days
             </Text>
           </View>
         </View>
@@ -249,13 +169,14 @@ export default function UpcomingPaymentsScreen() {
           accessibilityLabel="Add New Upcoming Payment"
         >
           <Ionicons name="add-circle" size={18} color="#000" />
-          <Text style={s.addBtnText}>Schedule Payment Reminder</Text>
+          <Text style={s.addBtnText}>Add a recurring payment</Text>
         </Pressable>
 
         {/* Payments List */}
         <View style={s.cardsStack}>
+          {items.length === 0 && <Text style={s.emptyState}>No upcoming recurring expenses are recorded. Add one to see it here.</Text>}
           {items.map((item) => {
-            const isUrgent = item.daysRemaining === 0 || (item.hoursRemaining !== undefined && item.hoursRemaining <= 24);
+            const isUrgent = item.daysRemaining <= 0;
             const isMedium = item.daysRemaining > 0 && item.daysRemaining <= 5;
 
             return (
@@ -289,9 +210,9 @@ export default function UpcomingPaymentsScreen() {
                         },
                       ]}
                     >
-                      {item.hoursRemaining !== undefined
-                        ? `Due in ${item.hoursRemaining} hr (s)`
-                        : `Due in ${item.daysRemaining} Days`}
+                      {item.daysRemaining < 0
+                        ? `Overdue by ${Math.abs(item.daysRemaining)} day${Math.abs(item.daysRemaining) === 1 ? "" : "s"}`
+                        : item.daysRemaining === 0 ? "Due today" : `Due in ${item.daysRemaining} day${item.daysRemaining === 1 ? "" : "s"}`}
                     </Text>
                   </View>
 
@@ -311,22 +232,6 @@ export default function UpcomingPaymentsScreen() {
                     </Text>
                   </View>
 
-                  {/* Bell Reminder Toggle */}
-                  <Pressable
-                    style={[
-                      s.bellToggle,
-                      item.reminderActive && s.bellToggleActive,
-                    ]}
-                    onPress={() => toggleReminder(item.id)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Toggle reminder for ${item.title}`}
-                  >
-                    <Ionicons
-                      name={item.reminderActive ? "notifications" : "notifications-off-outline"}
-                      size={18}
-                      color={item.reminderActive ? "#38BDF8" : colors.muted}
-                    />
-                  </Pressable>
                 </View>
 
                 {/* Tags Row */}
@@ -392,14 +297,14 @@ export default function UpcomingPaymentsScreen() {
               </View>
             </View>
 
-            <Text style={s.modalHeading}>Introducing Reminders</Text>
+            <Text style={s.modalHeading}>About payment schedules</Text>
 
             <Text style={s.modalSubheading}>
-              Get notified about upcoming payouts with Reminders
+              Entries here are local recurring payment records
             </Text>
 
             <Text style={s.modalBody}>
-              This helps you in automatically keeping track of upcoming SIP Payments, Loan EMI bills, Credit Card Payouts and much more.
+              The app shows the next due date and estimated outflow from records you add. It does not scan bank accounts or send push notifications.
             </Text>
 
             <Pressable
@@ -435,6 +340,8 @@ export default function UpcomingPaymentsScreen() {
               placeholderTextColor={colors.muted}
               value={title}
               onChangeText={setTitle}
+              maxLength={80}
+              accessibilityLabel="Payment title"
             />
 
             <Text style={s.inputLabel}>AMOUNT (₹)</Text>
@@ -444,21 +351,40 @@ export default function UpcomingPaymentsScreen() {
               placeholderTextColor={colors.muted}
               keyboardType="numeric"
               value={amount}
-              onChangeText={setAmount}
+              onChangeText={(value) => setAmount(value.replace(/[^0-9.]/g, ""))}
+              maxLength={12}
+              accessibilityLabel="Payment amount in rupees"
             />
 
             <Text style={s.inputLabel}>DUE IN (DAYS)</Text>
             <TextInput
               style={s.input}
-              placeholder="e.g. 5"
+              placeholder="1 to 365"
               placeholderTextColor={colors.muted}
               keyboardType="numeric"
               value={dueDays}
-              onChangeText={setDueDays}
+              maxLength={3}
+              onChangeText={(value) => setDueDays(value.replace(/[^0-9]/g, ""))}
+              accessibilityLabel="Due in days"
             />
 
-            <Pressable style={s.sheetSaveBtn} onPress={handleAddNewPayment}>
-              <Text style={s.sheetSaveBtnText}>Set Payment Reminder</Text>
+            <Text style={s.inputLabel}>PAYMENT TYPE</Text>
+            <View style={s.categoryRow}>
+              {(["emi", "sip", "card", "utility"] as const).map((option) => (
+                <Pressable
+                  key={option}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: category === option }}
+                  onPress={() => setCategory(option)}
+                  style={[s.categoryOption, category === option && s.categoryOptionActive]}
+                >
+                  <Text style={[s.categoryOptionText, category === option && s.categoryOptionTextActive]}>{option === "emi" ? "EMI" : option === "sip" ? "SIP" : option === "card" ? "Card" : "Bill"}</Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <Pressable accessibilityRole="button" accessibilityState={{ disabled: accounts.length === 0 }} style={[s.sheetSaveBtn, accounts.length === 0 && s.submitDisabled]} onPress={handleAddNewPayment}>
+              <Text style={s.sheetSaveBtnText}>Save recurring payment</Text>
             </Pressable>
           </View>
         </View>
@@ -552,6 +478,43 @@ function createStyles(colors: ThemeColors) {
     },
     cardsStack: {
       gap: 12,
+    },
+    emptyState: {
+      color: colors.secondary,
+      fontSize: 13,
+      lineHeight: 20,
+      padding: 16,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 12,
+    },
+    categoryRow: {
+      flexDirection: "row",
+      gap: 8,
+      marginBottom: 12,
+    },
+    categoryOption: {
+      flex: 1,
+      minHeight: 38,
+      alignItems: "center",
+      justifyContent: "center",
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.card,
+    },
+    categoryOptionActive: {
+      borderColor: colors.primary,
+      backgroundColor: `${colors.primary}22`,
+    },
+    categoryOptionText: {
+      color: colors.secondary,
+      fontSize: 11,
+      fontWeight: "700",
+    },
+    categoryOptionTextActive: {
+      color: colors.primary,
     },
     paymentCard: {
       backgroundColor: colors.card,
@@ -781,6 +744,9 @@ function createStyles(colors: ThemeColors) {
       borderRadius: 12,
       alignItems: "center",
       marginTop: 20,
+    },
+    submitDisabled: {
+      opacity: 0.5,
     },
     sheetSaveBtnText: {
       fontSize: 14,

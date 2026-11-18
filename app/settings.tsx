@@ -1,15 +1,14 @@
+import { logger } from "@/lib/logger";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Switch,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -19,6 +18,7 @@ import { colors, ThemeMode, useTheme, ThemeColors } from "@/constants/theme";
 import { getSecurityPrefs, setSecurityPrefs } from "@/lib/session";
 import { signOut } from "@/lib/auth";
 import { useFinanceStore } from "@/lib/store";
+import { isSupabaseConfigured } from "@/lib/supabase";
 import { BrandLogo } from "@/components/BrandLogo";
 import { AppUpdateModal } from "@/components/AppUpdateModal";
 import { AppIconSelectorModal } from "@/components/AppIconSelectorModal";
@@ -39,8 +39,6 @@ export default function Settings() {
   const {
     themeMode,
     setThemeMode,
-    isPremium,
-    subscriptionTier,
     lastAutoSyncTime,
     isAutoSyncing,
     triggerFullFinancialSync,
@@ -77,17 +75,8 @@ export default function Settings() {
   };
 
   const [prefs, setPrefs] = useState({
-    biometricEnabled: false,
     privacyMode: false,
-    autoLockMinutes: 5,
   });
-
-  // FinTech API Gateways Modal State
-  const [showApiModal, setShowApiModal] = useState(false);
-  const [apiProvider, setApiProvider] = useState<string>("setu");
-  const [apiClientId, setApiClientId] = useState("");
-  const [apiSecret, setApiSecret] = useState("");
-  const [apiEnv, setApiEnv] = useState<"production" | "sandbox">("production");
 
   useEffect(() => {
     void getSecurityPrefs().then(setPrefs);
@@ -96,14 +85,9 @@ export default function Settings() {
   const patch = async (updates: any) => {
     const updated = await setSecurityPrefs(updates);
     setPrefs(updated);
-  };
-
-  const handleSaveApiKeys = async () => {
-        setShowApiModal(false);
-    Alert.alert(
-      "FinTech API Gateways Saved",
-      `API Gateway configured to ${apiProvider.toUpperCase()} (${apiEnv.toUpperCase()}). Live verification and Account Aggregation calls will now use these credentials.`
-    );
+    if (typeof updated.privacyMode === "boolean") {
+      useFinanceStore.getState().setHideBalances(updated.privacyMode);
+    }
   };
 
   const handleResetToClean = () => {
@@ -121,7 +105,7 @@ export default function Settings() {
           );
         }
       } catch (err: any) {
-        console.error("Clean ledger reset error", err);
+        logger.error("Clean ledger reset error");
         Alert.alert("Reset Error", err?.message || "Failed to purge ledger.");
       }
     };
@@ -201,8 +185,8 @@ export default function Settings() {
     try {
       const result = await triggerFullFinancialSync();
       Alert.alert(
-        "Financial Sync Complete",
-        result.message || `Successfully synced ${result.accountsSynced} bank account(s).`,
+        result.success ? "Cloud Sync Complete" : "Sync Not Complete",
+        result.message,
         [{ text: "OK" }]
       );
     } catch (err: any) {
@@ -251,46 +235,9 @@ export default function Settings() {
 
         <View style={{ flex: 1, marginLeft: 12 }}>
           <Text style={s.title}>Settings</Text>
-          <Text style={s.sub}>Preferences, theme, sync & API gateways</Text>
+          <Text style={s.sub}>Preferences, appearance, cloud sync & security</Text>
         </View>
       </View>
-
-      {/* Membership & Pro Monetization Card */}
-      <Pressable
-        style={s.membershipCard}
-        onPress={() => router.push("/premium")}
-        accessibilityRole="button"
-        accessibilityLabel="Manage Subscription"
-      >
-        <View style={s.membershipGlow} />
-        <View style={s.membershipHeader}>
-          <View style={s.membershipBadge}>
-            <Ionicons name="sparkles" size={13} color="#FBBF24" />
-            <Text style={s.membershipBadgeText}>
-              {subscriptionTier === "elite"
-                ? "ELITE WEALTH SUBSCRIBER"
-                : isPremium
-                ? "PRO ACTIVE"
-                : "UPGRADE TO PRO"}
-            </Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.gold} />
-        </View>
-
-        <Text style={s.membershipTitle}>FinanceOS {isPremium ? "Pro Edition" : "Standard"}</Text>
-        <Text style={s.membershipSub}>
-          {isPremium
-            ? "RBI Account Aggregator • Live SMS Tracker • Unlimited Bank Links"
-            : "Upgrade for live bank auto-sync, Live SMS tracking & predictive AI."}
-        </Text>
-
-        <View style={s.membershipActionRow}>
-          <Text style={s.membershipActionText}>
-            {isPremium ? "Manage Subscription & Entitlements" : "View Pro Plans & Pricing"}
-          </Text>
-          <Ionicons name="arrow-forward" size={12} color={colors.gold} />
-        </View>
-      </Pressable>
 
       {/* Theme & Appearance Section */}
       <Text style={s.sectionHeader}>APPEARANCE & THEME</Text>
@@ -376,22 +323,24 @@ export default function Settings() {
         </Pressable>
       </View>
 
-      {/* Automated Banking & Live Sync Section */}
-      <Text style={[s.sectionHeader, { marginTop: 20 }]}>AUTOMATED BANKING & DATA SYNC</Text>
+      {/* Cloud Sync Section */}
+      <Text style={[s.sectionHeader, { marginTop: 20 }]}>CLOUD BACKUP</Text>
       <View style={s.syncCard}>
         <View style={s.syncHeaderRow}>
           <View style={s.syncIconBox}>
             <Ionicons name="sync" size={20} color={colors.primary} />
           </View>
           <View style={{ flex: 1, marginLeft: 12 }}>
-            <Text style={s.cardTitle}>Live Financial Auto-Sync</Text>
+            <Text style={s.cardTitle}>Cloud Record Sync</Text>
             <Text style={s.cardSub}>
-              Last synced: <Text style={{ color: colors.text }}>{formatLastSync(lastAutoSyncTime)}</Text>
+              Last successful sync: <Text style={{ color: colors.text }}>{formatLastSync(lastAutoSyncTime)}</Text>
             </Text>
           </View>
-          <View style={s.statusPill}>
-            <View style={s.statusDot} />
-            <Text style={s.statusPillText}>CONNECTED</Text>
+          <View style={[s.statusPill, !isSupabaseConfigured() && s.statusPillUnavailable]}>
+            <View style={[s.statusDot, !isSupabaseConfigured() && s.statusDotUnavailable]} />
+            <Text style={[s.statusPillText, !isSupabaseConfigured() && s.statusPillTextUnavailable]}>
+              {isSupabaseConfigured() ? "CONFIGURED" : "NOT CONFIGURED"}
+            </Text>
           </View>
         </View>
 
@@ -400,7 +349,7 @@ export default function Settings() {
           onPress={handleManualSync}
           disabled={isAutoSyncing}
           accessibilityRole="button"
-          accessibilityLabel="Sync financial data"
+            accessibilityLabel="Sync cloud records"
         >
           {isAutoSyncing ? (
             <ActivityIndicator size="small" color="#0B0F19" />
@@ -408,26 +357,26 @@ export default function Settings() {
             <Ionicons name="refresh" size={16} color="#0B0F19" />
           )}
           <Text style={s.syncBtnText}>
-            {isAutoSyncing ? "Syncing Live Ledgers..." : "Sync Real Bank Accounts Now"}
+            {isAutoSyncing ? "Syncing records…" : "Sync cloud records"}
           </Text>
         </Pressable>
       </View>
 
-      {/* FinTech Integrations Navigation */}
-      <Text style={[s.sectionHeader, { marginTop: 20 }]}>FINTECH INTEGRATIONS</Text>
+      {/* Data Import Tools */}
+      <Text style={[s.sectionHeader, { marginTop: 20 }]}>DATA IMPORT TOOLS</Text>
 
       <Pressable
         style={s.rowBtn}
         onPress={() => router.push("/sms-tracker" as any)}
         accessibilityRole="button"
-        accessibilityLabel="Live SMS Tracker"
+        accessibilityLabel="Open SMS transaction parser"
       >
         <View style={s.rowIconBox}>
           <Ionicons name="chatbubbles-outline" size={18} color={colors.violet} />
         </View>
         <View style={{ flex: 1, marginLeft: 12 }}>
-          <Text style={s.cardTitle}>Live SMS Tracking Hub</Text>
-          <Text style={s.cardSub}>NSDL verification & AIS/26AS tax records</Text>
+          <Text style={s.cardTitle}>SMS Transaction Parser</Text>
+          <Text style={s.cardSub}>Parse messages you paste or copy; no automatic SMS access</Text>
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.secondary} />
       </Pressable>
@@ -448,22 +397,22 @@ export default function Settings() {
         <Ionicons name="chevron-forward" size={18} color={colors.secondary} />
       </Pressable>
 
-      {/* Production API Gateways & Credentials */}
-      <Text style={[s.sectionHeader, { marginTop: 20 }]}>API GATEWAYS & CREDENTIALS (PLAY STORE)</Text>
+      {/* Provider Setup */}
+      <Text style={[s.sectionHeader, { marginTop: 20 }]}>FINANCIAL PROVIDERS</Text>
 
       <Pressable
         style={s.rowBtn}
-        onPress={() => setShowApiModal(true)}
+        onPress={() => router.push("/connections")}
         accessibilityRole="button"
-        accessibilityLabel="FinTech API Gateways"
+        accessibilityLabel="View financial provider connections"
       >
         <View style={[s.rowIconBox, { backgroundColor: "rgba(56, 189, 248, 0.12)" }]}>
           <Ionicons name="key-outline" size={18} color={colors.primary} />
         </View>
         <View style={{ flex: 1, marginLeft: 12 }}>
-          <Text style={s.cardTitle}>FinTech API Gateways</Text>
+          <Text style={s.cardTitle}>Provider Connections</Text>
           <Text style={s.cardSub}>
-            Setu / Sandbox.co.in / Cashfree API credentials
+            Credentials are configured on the server and are never entered in this app
           </Text>
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.secondary} />
@@ -471,18 +420,6 @@ export default function Settings() {
 
       {/* Security & Privacy Section */}
       <Text style={[s.sectionHeader, { marginTop: 20 }]}>SECURITY & PRIVACY</Text>
-
-      <View style={s.card}>
-        <View style={{ flex: 1 }}>
-          <Text style={s.cardTitle}>Biometric Authentication</Text>
-          <Text style={s.cardSub}>Fingerprint / FaceID lock when opening</Text>
-        </View>
-        <Switch
-          value={prefs.biometricEnabled}
-          onValueChange={(v) => patch({ biometricEnabled: v })}
-          trackColor={{ false: colors.border, true: colors.primary }}
-        />
-      </View>
 
       <View style={s.card}>
         <View style={{ flex: 1 }}>
@@ -500,14 +437,14 @@ export default function Settings() {
         style={s.rowBtn}
         onPress={() => router.push("/security")}
         accessibilityRole="button"
-        accessibilityLabel="Device Security Diagnostics"
+        accessibilityLabel="Privacy and credential safety"
       >
         <View style={s.rowIconBox}>
           <Ionicons name="shield-checkmark-outline" size={18} color={colors.green} />
         </View>
         <View style={{ flex: 1, marginLeft: 12 }}>
-          <Text style={s.cardTitle}>Device Security Diagnostics</Text>
-          <Text style={s.cardSub}>Hardware integrity, biometrics & keys</Text>
+          <Text style={s.cardTitle}>Privacy & Credential Safety</Text>
+          <Text style={s.cardSub}>Privacy mode and sensitive-data guidance</Text>
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.secondary} />
       </Pressable>
@@ -549,102 +486,6 @@ export default function Settings() {
         </Text>
       </View>
 
-      {/* FinTech API Gateways Modal */}
-      <Modal visible={showApiModal} transparent animationType="slide">
-        <View style={s.modalOverlay}>
-          <View style={s.modalSheet}>
-            <View style={s.modalHeader}>
-              <View>
-                <Text style={s.modalTitle}>FinTech API Gateways</Text>
-                <Text style={s.modalSub}>Configure real credentials for NSDL & AA</Text>
-              </View>
-              <Pressable
-                style={s.modalCloseBtn}
-                onPress={() => setShowApiModal(false)}
-                accessibilityRole="button"
-                accessibilityLabel="Close"
-              >
-                <Ionicons name="close" size={20} color={colors.secondary} />
-              </Pressable>
-            </View>
-
-            <ScrollView style={{ maxHeight: 420 }}>
-              <Text style={s.inputLabel}>Gateway Provider</Text>
-              <View style={s.providerRow}>
-                {(
-                  [
-                    { id: "setu", label: "Setu DG / AA" },
-                    { id: "sandbox", label: "Sandbox.co.in" },
-                    { id: "cashfree", label: "Cashfree" },
-                    { id: "itd_direct", label: "ITD Direct" },
-                  ] as { id: string; label: string }[]
-                ).map((p) => (
-                  <Pressable
-                    key={p.id}
-                    style={[s.providerPill, apiProvider === p.id && s.providerPillActive]}
-                    onPress={() => setApiProvider(p.id)}
-                  >
-                    <Text
-                      style={[
-                        s.providerPillText,
-                        apiProvider === p.id && s.providerPillTextActive,
-                      ]}
-                    >
-                      {p.label}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-
-              <Text style={s.inputLabel}>Environment</Text>
-              <View style={s.providerRow}>
-                {(["production", "sandbox"] as const).map((env) => (
-                  <Pressable
-                    key={env}
-                    style={[s.providerPill, apiEnv === env && s.providerPillActive]}
-                    onPress={() => setApiEnv(env)}
-                  >
-                    <Text
-                      style={[
-                        s.providerPillText,
-                        apiEnv === env && s.providerPillTextActive,
-                      ]}
-                    >
-                      {env.toUpperCase()}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-
-              <Text style={s.inputLabel}>Client ID / API Key</Text>
-              <TextInput
-                style={s.modalInput}
-                value={apiClientId}
-                onChangeText={setApiClientId}
-                placeholder="Enter Client ID or API Key"
-                placeholderTextColor={colors.muted}
-                autoCapitalize="none"
-              />
-
-              <Text style={s.inputLabel}>Client Secret / Auth Token</Text>
-              <TextInput
-                style={s.modalInput}
-                value={apiSecret}
-                onChangeText={setApiSecret}
-                placeholder="Enter Client Secret or Token"
-                placeholderTextColor={colors.muted}
-                secureTextEntry
-                autoCapitalize="none"
-              />
-
-              <Pressable style={s.saveApiBtn} onPress={handleSaveApiKeys}>
-                <Ionicons name="checkmark-circle" size={18} color="#0B0F19" />
-                <Text style={s.saveApiBtnText}>Save Gateway Credentials</Text>
-              </Pressable>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
       <AmbientTimeThemeModal visible={showAmbientModal} onClose={() => setShowAmbientModal(false)} />
       <AppIconSelectorModal visible={showIconModal} onClose={() => setShowIconModal(false)} />
     </ScrollView>
@@ -694,71 +535,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     letterSpacing: 0.8,
     color: colors.secondary,
     marginBottom: 10,
-  },
-  membershipCard: {
-    backgroundColor: colors.card,
-    borderRadius: 20,
-    padding: 18,
-    marginBottom: 24,
-    borderWidth: 1,
-    borderColor: "rgba(245, 158, 11, 0.35)",
-    overflow: "hidden",
-    position: "relative",
-  },
-  membershipGlow: {
-    position: "absolute",
-    top: -20,
-    right: -20,
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    backgroundColor: "rgba(245, 158, 11, 0.08)",
-  },
-  membershipHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 10,
-  },
-  membershipBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: "rgba(245, 158, 11, 0.15)",
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "rgba(245, 158, 11, 0.3)",
-  },
-  membershipBadgeText: {
-    fontSize: 10,
-    fontWeight: "900",
-    letterSpacing: 0.6,
-    color: "#FBBF24",
-  },
-  membershipTitle: {
-    fontSize: 18,
-    fontWeight: "900",
-    color: colors.text,
-    marginBottom: 4,
-  },
-  membershipSub: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: colors.secondary,
-    lineHeight: 18,
-    marginBottom: 14,
-  },
-  membershipActionRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  membershipActionText: {
-    fontSize: 12,
-    fontWeight: "800",
-    color: colors.gold,
   },
   themeSelectorContainer: {
     gap: 8,
@@ -831,17 +607,27 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     borderWidth: 1,
     borderColor: "rgba(16, 185, 129, 0.25)",
   },
+  statusPillUnavailable: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+  },
   statusDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
     backgroundColor: colors.green,
   },
+  statusDotUnavailable: {
+    backgroundColor: colors.muted,
+  },
   statusPillText: {
     fontSize: 9,
     fontWeight: "900",
     letterSpacing: 0.5,
     color: colors.green,
+  },
+  statusPillTextUnavailable: {
+    color: colors.secondary,
   },
   syncBtn: {
     height: 44,
@@ -954,103 +740,5 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontSize: 14,
     fontWeight: "900",
     color: colors.rose,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.7)",
-    justifyContent: "flex-end",
-  },
-  modalSheet: {
-    backgroundColor: colors.cardElevated,
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
-    padding: 20,
-    borderTopWidth: 1,
-    borderColor: colors.border,
-  },
-  modalHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 16,
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: "900",
-    color: colors.text,
-  },
-  modalSub: {
-    fontSize: 12,
-    color: colors.secondary,
-    marginTop: 2,
-  },
-  modalCloseBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: colors.surface,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  inputLabel: {
-    fontSize: 11,
-    fontWeight: "800",
-    color: colors.secondary,
-    marginTop: 12,
-    marginBottom: 6,
-    letterSpacing: 0.5,
-  },
-  providerRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginBottom: 8,
-  },
-  providerPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 10,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  providerPillActive: {
-    backgroundColor: "rgba(56, 189, 248, 0.15)",
-    borderColor: colors.primary,
-  },
-  providerPillText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.secondary,
-  },
-  providerPillTextActive: {
-    color: colors.primary,
-    fontWeight: "900",
-  },
-  modalInput: {
-    height: 48,
-    borderRadius: 12,
-    backgroundColor: colors.background,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 14,
-    color: colors.text,
-    fontSize: 13,
-  },
-  saveApiBtn: {
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: colors.primary,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    marginTop: 20,
-    marginBottom: 10,
-  },
-  saveApiBtnText: {
-    fontSize: 13,
-    fontWeight: "900",
-    color: "#0B0F19",
   },
 });

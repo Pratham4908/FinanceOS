@@ -22,7 +22,7 @@ export const StreakWheelPill: React.FC<StreakWheelPillProps> = ({ compact = fals
         ]}
         onPress={() => setModalOpen(true)}
         accessibilityRole="button"
-        accessibilityLabel={`Discipline Streak: ${streakData.currentStreak} Days. Tap to spin daily wheel.`}
+        accessibilityLabel={`Daily app check-in streak: ${streakData.currentStreak} days. Tap to record today's check-in.`}
       >
         <Ionicons name="flame" size={compact ? 13 : 15} color="#F59E0B" />
         <Text style={styles.streakText}>{streakData.currentStreak}d</Text>

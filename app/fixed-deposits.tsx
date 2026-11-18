@@ -268,7 +268,7 @@ export default function FixedDepositsScreen() {
       <View style={[s.header, { paddingTop: Math.max(insets.top, 16) }]}>
         <Pressable
           style={s.backButton}
-          onPress={() => router.back()}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace("/(tabs)/home"))}
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
