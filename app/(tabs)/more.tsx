@@ -54,6 +54,14 @@ const FINTECH_INTEGRATIONS: HubItem[] = [
 
 const PLANNING_MODULES: HubItem[] = [
   {
+    icon: "calculator-outline",
+    title: "Sovereign Tax & Wealth Vault",
+    sub: "315 Indian tax rules, SGB, PPF, SCSS & SSY sentinels",
+    path: "/sovereign-tax",
+    badge: "315 RULES",
+    badgeColor: colors.primary,
+  },
+  {
     icon: "pie-chart-outline",
     title: "Category Budgets",
     sub: "Monthly spending limits & alerts",

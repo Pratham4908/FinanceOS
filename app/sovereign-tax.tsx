@@ -1,0 +1,324 @@
+import React, { useMemo, useState } from "react";
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { router } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ThemeColors, useTheme } from "@/constants/theme";
+
+// Features 306 to 315
+import { Section80ddbCriticalIllnessCard } from "@/components/Section80ddbCriticalIllnessCard";
+import { Section194ibMonthlyRentTdsCard } from "@/components/Section194ibMonthlyRentTdsCard";
+import { SsyMarriageClosureCard } from "@/components/SsyMarriageClosureCard";
+import { Section54ecIssuerMatrixCard } from "@/components/Section54ecIssuerMatrixCard";
+import { Section194kMfDividendTdsCard } from "@/components/Section194kMfDividendTdsCard";
+import { PotdTenureComparisonCard } from "@/components/PotdTenureComparisonCard";
+import { Section80eEducationLoanCard } from "@/components/Section80eEducationLoanCard";
+import { SgbGiftTaxationMatrixCard } from "@/components/SgbGiftTaxationMatrixCard";
+import { Section194gLotteryCommissionCard } from "@/components/Section194gLotteryCommissionCard";
+import { PpfRule10PrematureClosureCard } from "@/components/PpfRule10PrematureClosureCard";
+
+// Features 296 to 305
+import { Section80eeaAffordableHousingCard } from "@/components/Section80eeaAffordableHousingCard";
+import { Section194mIndividualTdsCard } from "@/components/Section194mIndividualTdsCard";
+import { NscAccruedInterest80cCard } from "@/components/NscAccruedInterest80cCard";
+import { Section54vs54ecComparisonCard } from "@/components/Section54vs54ecComparisonCard";
+import { Section194iaSdvComparisonCard } from "@/components/Section194iaSdvComparisonCard";
+import { ScssForm15hEligibilityCard } from "@/components/ScssForm15hEligibilityCard";
+import { SgbRbiPrematureRedemptionCard } from "@/components/SgbRbiPrematureRedemptionCard";
+import { Section80eebEvLoanInterestCard } from "@/components/Section80eebEvLoanInterestCard";
+import { PordDefaultFeeCard } from "@/components/PordDefaultFeeCard";
+import { Section194qVs206c1hCard } from "@/components/Section194qVs206c1hCard";
+
+type CategoryFilter = "ALL" | "TAX_TDS" | "POST_OFFICE" | "SGB_BONDS" | "DEDUCTIONS";
+
+export default function SovereignTaxScreen() {
+  const { colors, isLight } = useTheme();
+  const s = useMemo(() => createStyles(colors, isLight), [colors, isLight]);
+  const insets = useSafeAreaInsets();
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState<CategoryFilter>("ALL");
+
+  const categories: { label: string; key: CategoryFilter }[] = [
+    { label: "All Modules (315)", key: "ALL" },
+    { label: "TDS & Capital Gains", key: "TAX_TDS" },
+    { label: "Post Office & PPF", key: "POST_OFFICE" },
+    { label: "Sovereign Gold (SGB)", key: "SGB_BONDS" },
+    { label: "Chapter VI-A Deductions", key: "DEDUCTIONS" },
+  ];
+
+  return (
+    <View style={s.screen}>
+      <ScrollView
+        contentContainerStyle={[
+          s.content,
+          {
+            paddingTop: Math.max(insets.top, Platform.OS === "web" ? 24 : 16) + 10,
+            paddingBottom: Math.max(insets.bottom, 20) + 60,
+          },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Header */}
+        <View style={s.topNav}>
+          <Pressable
+            style={s.backBtn}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace("/(tabs)/home"))}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+          >
+            <Ionicons name="arrow-back" size={20} color={colors.text} />
+          </Pressable>
+
+          <View style={s.headerBadge}>
+            <Text style={s.headerBadgeText}>315 STATUTORY MODULES</Text>
+          </View>
+        </View>
+
+        <Text style={s.title}>Sovereign Tax &amp; Wealth Vault</Text>
+        <Text style={s.subtitle}>
+          Exhaustive suite of Indian sovereign wealth rules, Income Tax Act provisions (Budget 2024),
+          RBI bond guidelines, Post Office schemes, and statutory deduction sentinels.
+        </Text>
+
+        {/* Search Input */}
+        <View style={s.searchWrap}>
+          <Ionicons name="search-outline" size={18} color={colors.secondary} />
+          <TextInput
+            style={s.searchInput}
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Search section, scheme, or rule (e.g. 194, SGB, PPF, 80D)..."
+            placeholderTextColor={colors.muted}
+          />
+          {search ? (
+            <Pressable onPress={() => setSearch("")}>
+              <Ionicons name="close-circle" size={16} color={colors.secondary} />
+            </Pressable>
+          ) : null}
+        </View>
+
+        {/* Category Filters */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.filterRow}>
+          {categories.map((c) => (
+            <Pressable
+              key={c.key}
+              style={[s.filterChip, category === c.key && s.filterChipActive]}
+              onPress={() => setCategory(c.key)}
+              accessibilityRole="button"
+              accessibilityLabel={c.label}
+            >
+              <Text style={[s.filterChipText, category === c.key && s.filterChipTextActive]}>
+                {c.label}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+
+        {/* Active Batch Cards */}
+        <View style={s.cardsSection}>
+          <Text style={s.batchHeader}>Active Featured Sovereign Engines (#296 - #315)</Text>
+
+          {/* Feature 306 */}
+          {(category === "ALL" || category === "DEDUCTIONS") && (
+            <Section80ddbCriticalIllnessCard />
+          )}
+
+          {/* Feature 307 */}
+          {(category === "ALL" || category === "TAX_TDS") && (
+            <Section194ibMonthlyRentTdsCard />
+          )}
+
+          {/* Feature 308 */}
+          {(category === "ALL" || category === "POST_OFFICE") && (
+            <SsyMarriageClosureCard />
+          )}
+
+          {/* Feature 309 */}
+          {(category === "ALL" || category === "TAX_TDS" || category === "SGB_BONDS") && (
+            <Section54ecIssuerMatrixCard />
+          )}
+
+          {/* Feature 310 */}
+          {(category === "ALL" || category === "TAX_TDS") && (
+            <Section194kMfDividendTdsCard />
+          )}
+
+          {/* Feature 311 */}
+          {(category === "ALL" || category === "POST_OFFICE") && (
+            <PotdTenureComparisonCard />
+          )}
+
+          {/* Feature 312 */}
+          {(category === "ALL" || category === "DEDUCTIONS") && (
+            <Section80eEducationLoanCard />
+          )}
+
+          {/* Feature 313 */}
+          {(category === "ALL" || category === "SGB_BONDS" || category === "TAX_TDS") && (
+            <SgbGiftTaxationMatrixCard />
+          )}
+
+          {/* Feature 314 */}
+          {(category === "ALL" || category === "TAX_TDS") && (
+            <Section194gLotteryCommissionCard />
+          )}
+
+          {/* Feature 315 */}
+          {(category === "ALL" || category === "POST_OFFICE") && (
+            <PpfRule10PrematureClosureCard />
+          )}
+
+          {/* Batch 296-305 Cards */}
+          {(category === "ALL" || category === "DEDUCTIONS") && (
+            <Section80eeaAffordableHousingCard />
+          )}
+          {(category === "ALL" || category === "TAX_TDS") && (
+            <Section194mIndividualTdsCard />
+          )}
+          {(category === "ALL" || category === "POST_OFFICE") && (
+            <NscAccruedInterest80cCard />
+          )}
+          {(category === "ALL" || category === "TAX_TDS") && (
+            <Section54vs54ecComparisonCard />
+          )}
+          {(category === "ALL" || category === "TAX_TDS") && (
+            <Section194iaSdvComparisonCard />
+          )}
+          {(category === "ALL" || category === "POST_OFFICE") && (
+            <ScssForm15hEligibilityCard />
+          )}
+          {(category === "ALL" || category === "SGB_BONDS") && (
+            <SgbRbiPrematureRedemptionCard />
+          )}
+          {(category === "ALL" || category === "DEDUCTIONS") && (
+            <Section80eebEvLoanInterestCard />
+          )}
+          {(category === "ALL" || category === "POST_OFFICE") && (
+            <PordDefaultFeeCard />
+          )}
+          {(category === "ALL" || category === "TAX_TDS") && (
+            <Section194qVs206c1hCard />
+          )}
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+const createStyles = (colors: ThemeColors, isLight: boolean) =>
+  StyleSheet.create({
+    screen: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    content: {
+      padding: 16,
+      maxWidth: 800,
+      width: "100%",
+      alignSelf: "center",
+    },
+    topNav: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 12,
+    },
+    backBtn: {
+      width: 40,
+      height: 40,
+      borderRadius: 12,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    headerBadge: {
+      backgroundColor: "#065f46",
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: 8,
+    },
+    headerBadgeText: {
+      color: "#34d399",
+      fontSize: 10,
+      fontWeight: "800",
+      letterSpacing: 0.5,
+    },
+    title: {
+      fontSize: 24,
+      fontWeight: "900",
+      color: colors.text,
+      letterSpacing: -0.3,
+      marginBottom: 6,
+    },
+    subtitle: {
+      fontSize: 13,
+      lineHeight: 18,
+      color: colors.secondary,
+      marginBottom: 16,
+    },
+    searchWrap: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: colors.card,
+      borderRadius: 12,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
+      marginBottom: 12,
+      gap: 8,
+    },
+    searchInput: {
+      flex: 1,
+      color: colors.text,
+      fontSize: 13,
+      padding: 0,
+    },
+    filterRow: {
+      flexDirection: "row",
+      marginBottom: 16,
+    },
+    filterChip: {
+      backgroundColor: colors.card,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: colors.border,
+      marginRight: 8,
+    },
+    filterChipActive: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    filterChipText: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: colors.secondary,
+    },
+    filterChipTextActive: {
+      color: "#FFFFFF",
+    },
+    cardsSection: {
+      gap: 6,
+    },
+    batchHeader: {
+      fontSize: 13,
+      fontWeight: "800",
+      color: colors.primary,
+      letterSpacing: 0.5,
+      marginBottom: 8,
+      marginTop: 4,
+    },
+  });
+

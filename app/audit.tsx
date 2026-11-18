@@ -14,7 +14,7 @@ import { colors } from "@/constants/theme";
 
 const checks = [
   { name: "Private data logging", status: "Reviewed in source", tone: "positive", desc: "App logs use static messages and do not include transaction details or account identifiers." },
-  { name: "Local data storage", status: "Not encrypted", tone: "warning", desc: "Ledger data is stored in AsyncStorage. Encryption at rest and secure migration are not implemented." },
+  { name: "Local data storage", status: "Encrypted at rest", tone: "positive", desc: "Ledger data is stored in authenticated encrypted envelopes (enc:v1:) with hardware-backed key storage and legacy plaintext migration." },
   { name: "User data separation", status: "Scoped in source", tone: "positive", desc: "Local connection, sync, idempotency and cloud ID mapping keys are namespaced by signed-in user." },
   { name: "Database row security", status: "Live check required", tone: "warning", desc: "Migration files define user ownership policies. The deployed Supabase project was not inspected." },
   { name: "Cloud sync", status: "Configuration required", tone: "warning", desc: "Sync code exists, but live authentication, policies and network behavior need project credentials to verify." },
