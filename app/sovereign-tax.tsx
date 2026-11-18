@@ -13,6 +13,18 @@ import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ThemeColors, useTheme } from "@/constants/theme";
 
+// Features 326 to 335
+import { Section80qqb80rrbRoyaltyCard } from "@/components/Section80qqb80rrbRoyaltyCard";
+import { Section194oEcommerceCard } from "@/components/Section194oEcommerceCard";
+import { Section54dIndustrialAcquisitionCard } from "@/components/Section54dIndustrialAcquisitionCard";
+import { Nss87Section80ccaCard } from "@/components/Nss87Section80ccaCard";
+import { Section194sCryptoTdsCard } from "@/components/Section194sCryptoTdsCard";
+import { Section80jjaWasteManagementCard } from "@/components/Section80jjaWasteManagementCard";
+import { Section54gSezShiftingCard } from "@/components/Section54gSezShiftingCard";
+import { Section194icJdaTdsCard } from "@/components/Section194icJdaTdsCard";
+import { Section80laGiftCityCard } from "@/components/Section80laGiftCityCard";
+import { PomisJointSplitCard } from "@/components/PomisJointSplitCard";
+
 // Features 316 to 325
 import { Section80ggaScientificDonationCard } from "@/components/Section80ggaScientificDonationCard";
 import { Section194laCompulsoryAcquisitionCard } from "@/components/Section194laCompulsoryAcquisitionCard";
@@ -59,7 +71,7 @@ export default function SovereignTaxScreen() {
   const [category, setCategory] = useState<CategoryFilter>("ALL");
 
   const categories: { label: string; key: CategoryFilter }[] = [
-    { label: "All Modules (325)", key: "ALL" },
+    { label: "All Modules (335)", key: "ALL" },
     { label: "TDS & Capital Gains", key: "TAX_TDS" },
     { label: "Post Office & PPF", key: "POST_OFFICE" },
     { label: "Sovereign Gold (SGB)", key: "SGB_BONDS" },
@@ -90,7 +102,7 @@ export default function SovereignTaxScreen() {
           </Pressable>
 
           <View style={s.headerBadge}>
-            <Text style={s.headerBadgeText}>325 STATUTORY MODULES</Text>
+            <Text style={s.headerBadgeText}>335 STATUTORY MODULES</Text>
           </View>
         </View>
 
@@ -136,7 +148,59 @@ export default function SovereignTaxScreen() {
 
         {/* Active Batch Cards */}
         <View style={s.cardsSection}>
-          <Text style={s.batchHeader}>Features 316 - 325 (Budget 2024 &amp; Statutory Sentinels)</Text>
+          <Text style={s.batchHeader}>Features 326 - 335 (Royalty, E-Commerce, VDA Crypto, IFSC, JDA)</Text>
+
+          {/* Feature 326 */}
+          {(category === "ALL" || category === "DEDUCTIONS") && (
+            <Section80qqb80rrbRoyaltyCard />
+          )}
+
+          {/* Feature 327 */}
+          {(category === "ALL" || category === "TAX_TDS") && (
+            <Section194oEcommerceCard />
+          )}
+
+          {/* Feature 328 */}
+          {(category === "ALL" || category === "TAX_TDS") && (
+            <Section54dIndustrialAcquisitionCard />
+          )}
+
+          {/* Feature 329 */}
+          {(category === "ALL" || category === "POST_OFFICE" || category === "DEDUCTIONS") && (
+            <Nss87Section80ccaCard />
+          )}
+
+          {/* Feature 330 */}
+          {(category === "ALL" || category === "TAX_TDS") && (
+            <Section194sCryptoTdsCard />
+          )}
+
+          {/* Feature 331 */}
+          {(category === "ALL" || category === "DEDUCTIONS") && (
+            <Section80jjaWasteManagementCard />
+          )}
+
+          {/* Feature 332 */}
+          {(category === "ALL" || category === "TAX_TDS") && (
+            <Section54gSezShiftingCard />
+          )}
+
+          {/* Feature 333 */}
+          {(category === "ALL" || category === "TAX_TDS") && (
+            <Section194icJdaTdsCard />
+          )}
+
+          {/* Feature 334 */}
+          {(category === "ALL" || category === "DEDUCTIONS") && (
+            <Section80laGiftCityCard />
+          )}
+
+          {/* Feature 335 */}
+          {(category === "ALL" || category === "POST_OFFICE") && (
+            <PomisJointSplitCard />
+          )}
+
+          <Text style={[s.batchHeader, { marginTop: 24 }]}>Features 316 - 325</Text>
 
           {/* Feature 316 */}
           {(category === "ALL" || category === "DEDUCTIONS") && (
