@@ -13,6 +13,18 @@ import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ThemeColors, useTheme } from "@/constants/theme";
 
+// Features 356 to 365
+import { StampDutyAcquisition80cCard } from "@/components/StampDutyAcquisition80cCard";
+import { Section194lbcSecuritisationTrustCard } from "@/components/Section194lbcSecuritisationTrustCard";
+import { Section80mInterCorporateDividendCard } from "@/components/Section80mInterCorporateDividendCard";
+import { Section54hCompulsoryAcquisitionCard } from "@/components/Section54hCompulsoryAcquisitionCard";
+import { PotdVsTaxSaverBankFdCard } from "@/components/PotdVsTaxSaverBankFdCard";
+import { Section194ldFiiBondCard } from "@/components/Section194ldFiiBondCard";
+import { Section80pCooperativeTaxReliefCard } from "@/components/Section80pCooperativeTaxReliefCard";
+import { Section80ggHraExemptionCard } from "@/components/Section80ggHraExemptionCard";
+import { SgbBudget2024HarmonizedTaxCard } from "@/components/SgbBudget2024HarmonizedTaxCard";
+import { Section194eeNssTdsCard } from "@/components/Section194eeNssTdsCard";
+
 // Features 346 to 355
 import { ScssDemiseContinuationCard } from "@/components/ScssDemiseContinuationCard";
 import { NpsSection80ccdOptimizerCard } from "@/components/NpsSection80ccdOptimizerCard";
@@ -95,7 +107,7 @@ export default function SovereignTaxScreen() {
   const [category, setCategory] = useState<CategoryFilter>("ALL");
 
   const categories: { label: string; key: CategoryFilter }[] = [
-    { label: "All Modules (355)", key: "ALL" },
+    { label: "All Modules (365)", key: "ALL" },
     { label: "TDS & Capital Gains", key: "TAX_TDS" },
     { label: "Post Office & PPF", key: "POST_OFFICE" },
     { label: "Sovereign Gold (SGB)", key: "SGB_BONDS" },
@@ -126,7 +138,7 @@ export default function SovereignTaxScreen() {
           </Pressable>
 
           <View style={s.headerBadge}>
-            <Text style={s.headerBadgeText}>355 STATUTORY MODULES</Text>
+            <Text style={s.headerBadgeText}>365 STATUTORY MODULES</Text>
           </View>
         </View>
 
@@ -172,6 +184,58 @@ export default function SovereignTaxScreen() {
 
         {/* Active Batch Cards */}
         <View style={s.cardsSection}>
+          <Text style={s.batchHeader}>Features 356 - 365 (Stamp Duty 80C, 194-LBC Trust, 80-M Dividend, 54H Acquisition, POTD vs Bank FD, 194-LD FPI Bonds, 80P Co-op, 80GG Rent, SGB Budget 2024, 194-EE NSS)</Text>
+
+          {/* Feature 356 */}
+          {(category === "ALL" || category === "DEDUCTIONS") && (
+            <StampDutyAcquisition80cCard />
+          )}
+
+          {/* Feature 357 */}
+          {(category === "ALL" || category === "TAX_TDS") && (
+            <Section194lbcSecuritisationTrustCard />
+          )}
+
+          {/* Feature 358 */}
+          {(category === "ALL" || category === "DEDUCTIONS" || category === "TAX_TDS") && (
+            <Section80mInterCorporateDividendCard />
+          )}
+
+          {/* Feature 359 */}
+          {(category === "ALL" || category === "TAX_TDS") && (
+            <Section54hCompulsoryAcquisitionCard />
+          )}
+
+          {/* Feature 360 */}
+          {(category === "ALL" || category === "POST_OFFICE" || category === "DEDUCTIONS") && (
+            <PotdVsTaxSaverBankFdCard />
+          )}
+
+          {/* Feature 361 */}
+          {(category === "ALL" || category === "TAX_TDS" || category === "SGB_BONDS") && (
+            <Section194ldFiiBondCard />
+          )}
+
+          {/* Feature 362 */}
+          {(category === "ALL" || category === "DEDUCTIONS") && (
+            <Section80pCooperativeTaxReliefCard />
+          )}
+
+          {/* Feature 363 */}
+          {(category === "ALL" || category === "DEDUCTIONS") && (
+            <Section80ggHraExemptionCard />
+          )}
+
+          {/* Feature 364 */}
+          {(category === "ALL" || category === "SGB_BONDS" || category === "TAX_TDS") && (
+            <SgbBudget2024HarmonizedTaxCard />
+          )}
+
+          {/* Feature 365 */}
+          {(category === "ALL" || category === "POST_OFFICE" || category === "TAX_TDS") && (
+            <Section194eeNssTdsCard />
+          )}
+
           <Text style={s.batchHeader}>Features 346 - 355 (SCSS Demise, NPS Tiered Optimizer, 54EE AIF, 194-H Brokerage, MSSC Liquidity, 10(10D) LIP Cap, 80U Disability, 80PA Producer Co, 194-LC Foreign Debt, 80-IBA Housing)</Text>
 
           {/* Feature 346 */}
