@@ -13,6 +13,18 @@ import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ThemeColors, useTheme } from "@/constants/theme";
 
+// Features 346 to 355
+import { ScssDemiseContinuationCard } from "@/components/ScssDemiseContinuationCard";
+import { NpsSection80ccdOptimizerCard } from "@/components/NpsSection80ccdOptimizerCard";
+import { Section54eeStartupUnitsCard } from "@/components/Section54eeStartupUnitsCard";
+import { Section194hBrokerageCard } from "@/components/Section194hBrokerageCard";
+import { MsscPartialWithdrawalCard } from "@/components/MsscPartialWithdrawalCard";
+import { Section10_10dLipCapCard } from "@/components/Section10_10dLipCapCard";
+import { Section80uDisabilityCard } from "@/components/Section80uDisabilityCard";
+import { Section80paProducerCompanyCard } from "@/components/Section80paProducerCompanyCard";
+import { Section194lcForeignBorrowingCard } from "@/components/Section194lcForeignBorrowingCard";
+import { Section80ibaAffordableHousingCard } from "@/components/Section80ibaAffordableHousingCard";
+
 // Features 336 to 345
 import { Section80iacStartupCard } from "@/components/Section80iacStartupCard";
 import { MultiTierWithholdingResolutionCard } from "@/components/MultiTierWithholdingResolutionCard";
@@ -83,7 +95,7 @@ export default function SovereignTaxScreen() {
   const [category, setCategory] = useState<CategoryFilter>("ALL");
 
   const categories: { label: string; key: CategoryFilter }[] = [
-    { label: "All Modules (345)", key: "ALL" },
+    { label: "All Modules (355)", key: "ALL" },
     { label: "TDS & Capital Gains", key: "TAX_TDS" },
     { label: "Post Office & PPF", key: "POST_OFFICE" },
     { label: "Sovereign Gold (SGB)", key: "SGB_BONDS" },
@@ -114,7 +126,7 @@ export default function SovereignTaxScreen() {
           </Pressable>
 
           <View style={s.headerBadge}>
-            <Text style={s.headerBadgeText}>345 STATUTORY MODULES</Text>
+            <Text style={s.headerBadgeText}>355 STATUTORY MODULES</Text>
           </View>
         </View>
 
@@ -160,6 +172,58 @@ export default function SovereignTaxScreen() {
 
         {/* Active Batch Cards */}
         <View style={s.cardsSection}>
+          <Text style={s.batchHeader}>Features 346 - 355 (SCSS Demise, NPS Tiered Optimizer, 54EE AIF, 194-H Brokerage, MSSC Liquidity, 10(10D) LIP Cap, 80U Disability, 80PA Producer Co, 194-LC Foreign Debt, 80-IBA Housing)</Text>
+
+          {/* Feature 346 */}
+          {(category === "ALL" || category === "POST_OFFICE") && (
+            <ScssDemiseContinuationCard />
+          )}
+
+          {/* Feature 347 */}
+          {(category === "ALL" || category === "DEDUCTIONS") && (
+            <NpsSection80ccdOptimizerCard />
+          )}
+
+          {/* Feature 348 */}
+          {(category === "ALL" || category === "TAX_TDS") && (
+            <Section54eeStartupUnitsCard />
+          )}
+
+          {/* Feature 349 */}
+          {(category === "ALL" || category === "TAX_TDS") && (
+            <Section194hBrokerageCard />
+          )}
+
+          {/* Feature 350 */}
+          {(category === "ALL" || category === "POST_OFFICE") && (
+            <MsscPartialWithdrawalCard />
+          )}
+
+          {/* Feature 351 */}
+          {(category === "ALL" || category === "DEDUCTIONS" || category === "TAX_TDS") && (
+            <Section10_10dLipCapCard />
+          )}
+
+          {/* Feature 352 */}
+          {(category === "ALL" || category === "DEDUCTIONS") && (
+            <Section80uDisabilityCard />
+          )}
+
+          {/* Feature 353 */}
+          {(category === "ALL" || category === "DEDUCTIONS") && (
+            <Section80paProducerCompanyCard />
+          )}
+
+          {/* Feature 354 */}
+          {(category === "ALL" || category === "TAX_TDS") && (
+            <Section194lcForeignBorrowingCard />
+          )}
+
+          {/* Feature 355 */}
+          {(category === "ALL" || category === "DEDUCTIONS" || category === "TAX_TDS") && (
+            <Section80ibaAffordableHousingCard />
+          )}
+
           <Text style={s.batchHeader}>Features 336 - 345 (Start-Up Holiday, Withholding Hierarchy, 54GB, Reverse Mortgage, 194-P, 80JJAA, Rule 11UA, 194-IA Multi-Party, SGB Inheritance, POMIS-RD SIP)</Text>
 
           {/* Feature 336 */}
