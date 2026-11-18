@@ -1,110 +1,164 @@
 /**
- * Feature 264: Mahila Samman Savings Certificate (MSSC) 7.5% Yield & ₹2 Lakhs Limit Engine
- * Reference: Mahila Samman Savings Certificate Scheme 2023, MOF Notification G.S.R. 237(E), CBDT Notification No. 27/2023.
+ * Feature 320: Mahila Samman Savings Certificate (MSSC) 7.5% Sovereign Compounding & Premature Exit Guard
+ *
+ * Statutory Reference:
+ * - Mahila Samman Savings Certificate Scheme, 2023 (Ministry of Finance Notification G.S.R. 237(E) dated 27.03.2023).
+ * - CBDT Notification No. 27/2023 dated 16.05.2023 (TDS Exemption under Section 194A).
+ *
+ * Key Statutory Rules:
+ * 1. Eligible Depositor: A woman for herself, or a guardian on behalf of a minor girl.
+ * 2. Deposit Limits: Minimum ₹1,000; Maximum ₹2,00,000 in aggregate across all MSSC accounts.
+ * 3. 3-Month Cooling Interval: A minimum interval of 3 months must elapse between the opening
+ *    of a first account and any subsequent account.
+ * 4. Tenure: Exactly 2 years from the date of opening.
+ * 5. Interest Rate: 7.5% per annum, compounded quarterly.
+ * 6. Partial Withdrawal: Up to 40% of eligible balance allowed after 1 year (Rule 8).
+ * 7. Premature Closure (Rule 9):
+ *    - Not allowed before 6 months.
+ *    - After 6 months for any reason: Interest paid at 5.5% p.a. (2% penalty).
+ *    - On death / life-threatening medical emergencies: Full 7.5% p.a. paid.
+ * 8. Tax Treatment: Interest taxable under Income from Other Sources; exempt from Section 194A TDS.
  */
 
-export interface MsscInput {
-  depositAmount: number; // e.g. ₹2,00,000 (Statutory cap ₹2,00,000)
-  priorMsscInvestmentsTotal: number; // Cumulative across post offices/banks
-  isAccountHolderFemaleOrMinorGirl: boolean;
-  monthsActiveBeforeExit: number; // 24 months = maturity
-  isCompassionatePrematureClosureRequested?: boolean; // Permitted after 6 months at 5.5%
-  isPartialWithdrawalTakenAfterYear1?: boolean; // Up to 40%
-  partialWithdrawalAmount?: number;
-  investorMarginalTaxRatePercent?: number; // e.g. 20% or 30%
+export interface MsscDepositInput {
+  depositAmount: number;
+  existingMsscTotalDeposits: number; // Aggregate ceiling ₹2,00,000
+  monthsElapsedSinceLastAccount: number; // Must be >= 3 months if opening 2nd account
+  isWomanOrMinorGirl: boolean;
+  monthsHeldAtExit: number; // Up to 24 months
+  exitType: 'NORMAL_MATURITY_24M' | 'COMPASSIONATE_MEDICAL_OR_DEATH' | 'VOLUNTARY_PREMATURE_AFTER_6M';
+  partialWithdrawalAfter1Year?: number; // Max 40% of balance
 }
 
 export interface MsscResult {
-  isEligibleToOpen: boolean;
-  statutoryMaxCapLimit: number; // ₹2,00,000
-  effectiveDepositAccepted: number;
-  excessContributionRejected: number;
-  fixedInterestRatePercent: number; // 7.5% p.a.
-  effectiveCompoundedMaturityYieldPercent: number; // ~8.01% annualized
-  maturityGrossAmount: number; // ~₹2,32,044 for ₹2,00,000
-  totalInterestEarned: number;
-  isTdsExemptUnderNotification27_2023: boolean; // No TDS!
-  taxableUnderOtherSources: boolean;
-  estimatedTaxPayableByInvestor: number;
-  partialWithdrawalPermitted: boolean;
-  maxPermissiblePartialWithdrawal: number;
-  complianceGuidance: string;
+  isValidAccount: boolean;
+  rejectionReason?: string;
+  depositAmount: number;
+  effectiveAnnualRate: number; // 7.5% or 5.5%
+  compoundingFrequency: 'QUARTERLY';
+  maturityAmount: number;
+  interestEarned: number;
+  maxAllowablePartialWithdrawal: number;
+  tdsDeducted: number; // Always 0 per CBDT Notification 27/2023
+  notes: string[];
 }
 
-const MSSC_STATUTORY_MAX_CAP = 200000; // ₹2,00,000
-const MSSC_BASE_RATE_PERCENT = 7.5; // 7.5% p.a. compounded quarterly
+export function calculateMsscInvestment(input: MsscDepositInput): MsscResult {
+  const notes: string[] = [];
 
-export function calculateMsscMahilaSammanRules(input: MsscInput): MsscResult {
-  const {
-    depositAmount,
-    priorMsscInvestmentsTotal,
-    isAccountHolderFemaleOrMinorGirl,
-    monthsActiveBeforeExit,
-    isCompassionatePrematureClosureRequested = false,
-    isPartialWithdrawalTakenAfterYear1 = false,
-    partialWithdrawalAmount = 0,
-    investorMarginalTaxRatePercent = 20,
-  } = input;
-
-  if (!isAccountHolderFemaleOrMinorGirl) {
+  // Rule 1: Depositor eligibility
+  if (!input.isWomanOrMinorGirl) {
     return {
-      isEligibleToOpen: false,
-      statutoryMaxCapLimit: MSSC_STATUTORY_MAX_CAP,
-      effectiveDepositAccepted: 0,
-      excessContributionRejected: depositAmount,
-      fixedInterestRatePercent: 0,
-      effectiveCompoundedMaturityYieldPercent: 0,
-      maturityGrossAmount: 0,
-      totalInterestEarned: 0,
-      isTdsExemptUnderNotification27_2023: true,
-      taxableUnderOtherSources: false,
-      estimatedTaxPayableByInvestor: 0,
-      partialWithdrawalPermitted: false,
-      maxPermissiblePartialWithdrawal: 0,
-      complianceGuidance:
-        'MSSC Ineligibility: Scheme is strictly restricted to female individuals or minor girl children (through guardian).',
+      isValidAccount: false,
+      rejectionReason: 'MSSC is exclusively restricted to female citizens or minor girls through a guardian.',
+      depositAmount: 0,
+      effectiveAnnualRate: 0,
+      compoundingFrequency: 'QUARTERLY',
+      maturityAmount: 0,
+      interestEarned: 0,
+      maxAllowablePartialWithdrawal: 0,
+      tdsDeducted: 0,
+      notes: ['Ineligible depositor.'],
     };
   }
 
-  const remainingCap = Math.max(0, MSSC_STATUTORY_MAX_CAP - priorMsscInvestmentsTotal);
-  const effectiveDeposit = Math.min(depositAmount, remainingCap);
-  const excessRejected = Math.max(0, depositAmount - remainingCap);
-
-  let interestRate = MSSC_BASE_RATE_PERCENT;
-  if (monthsActiveBeforeExit < 24 && isCompassionatePrematureClosureRequested && monthsActiveBeforeExit >= 6) {
-    interestRate = MSSC_BASE_RATE_PERCENT - 2.0; // 5.5% on premature closure after 6 months
+  // Rule 2: Minimum and Maximum deposit ceiling
+  const totalAfterDeposit = input.existingMsscTotalDeposits + input.depositAmount;
+  if (input.depositAmount < 1000) {
+    return {
+      isValidAccount: false,
+      rejectionReason: 'Minimum deposit is ₹1,000 (in multiples of ₹100).',
+      depositAmount: input.depositAmount,
+      effectiveAnnualRate: 0,
+      compoundingFrequency: 'QUARTERLY',
+      maturityAmount: 0,
+      interestEarned: 0,
+      maxAllowablePartialWithdrawal: 0,
+      tdsDeducted: 0,
+      notes: ['Below minimum deposit threshold.'],
+    };
   }
 
-  // Quarterly compounding: A = P * (1 + r/400)^(4 * t)
-  const years = monthsActiveBeforeExit / 12;
-  const quarters = years * 4;
-  const grossMaturity = Math.round(
-    effectiveDeposit * Math.pow(1 + interestRate / 400, quarters)
-  );
-  const totalInterest = Math.max(0, grossMaturity - effectiveDeposit);
+  if (totalAfterDeposit > 200000) {
+    return {
+      isValidAccount: false,
+      rejectionReason: `Aggregate MSSC holdings cannot exceed ₹2,00,000 ceiling. Current holdings + new deposit = ₹${totalAfterDeposit.toLocaleString('en-IN')}.`,
+      depositAmount: input.depositAmount,
+      effectiveAnnualRate: 0,
+      compoundingFrequency: 'QUARTERLY',
+      maturityAmount: 0,
+      interestEarned: 0,
+      maxAllowablePartialWithdrawal: 0,
+      tdsDeducted: 0,
+      notes: ['Exceeds ₹2,00,000 statutory cap across all accounts.'],
+    };
+  }
 
-  // Partial withdrawal rule: 40% allowed after 1 year (12 months)
-  const canPartialWithdraw = monthsActiveBeforeExit >= 12;
-  const maxPartialWithdraw = canPartialWithdraw ? Math.round(grossMaturity * 0.4) : 0;
+  // Rule 3: 3-month gap between accounts
+  if (input.existingMsscTotalDeposits > 0 && input.monthsElapsedSinceLastAccount < 3) {
+    return {
+      isValidAccount: false,
+      rejectionReason:
+        'A mandatory interval of 3 months must elapse between the opening of the first account and any subsequent MSSC account.',
+      depositAmount: input.depositAmount,
+      effectiveAnnualRate: 0,
+      compoundingFrequency: 'QUARTERLY',
+      maturityAmount: 0,
+      interestEarned: 0,
+      maxAllowablePartialWithdrawal: 0,
+      tdsDeducted: 0,
+      notes: ['Failed 3-month statutory waiting interval between accounts.'],
+    };
+  }
 
-  // Tax calculation
-  const estTax = Math.round((totalInterest * investorMarginalTaxRatePercent) / 100);
+  // Determine rate and tenure
+  let rate = 0.075; // 7.5%
+  let months = Math.min(24, Math.max(1, input.monthsHeldAtExit));
+
+  if (input.exitType === 'VOLUNTARY_PREMATURE_AFTER_6M') {
+    if (months < 6) {
+      return {
+        isValidAccount: false,
+        rejectionReason: 'Voluntary premature closure is strictly prohibited before completion of 6 months.',
+        depositAmount: input.depositAmount,
+        effectiveAnnualRate: 0,
+        compoundingFrequency: 'QUARTERLY',
+        maturityAmount: 0,
+        interestEarned: 0,
+        maxAllowablePartialWithdrawal: 0,
+        tdsDeducted: 0,
+        notes: ['Premature exit attempted before 6 months lock-in.'],
+      };
+    }
+    rate = 0.055; // 5.5% (2% penalty)
+    notes.push('Voluntary premature exit after 6 months: Interest discounted by 2% penalty to 5.5% p.a.');
+  } else if (input.exitType === 'COMPASSIONATE_MEDICAL_OR_DEATH') {
+    notes.push('Compassionate exit (medical/death): Full 7.5% interest paid without penalty.');
+  } else {
+    months = 24;
+    notes.push('Full 2-Year maturity reached at 7.5% p.a. quarterly compounded.');
+  }
+
+  // Quarterly compounding: A = P * (1 + r/4)^(4 * (months/12))
+  const quarters = months / 3;
+  const maturityAmount = Math.round(input.depositAmount * Math.pow(1 + rate / 4, quarters));
+  const interestEarned = maturityAmount - input.depositAmount;
+
+  // Partial withdrawal eligibility: After 12 months, max 40%
+  const maxAllowablePartialWithdrawal = months >= 12 ? Math.round(maturityAmount * 0.4) : 0;
+
+  notes.push('TDS Status: 0% TDS deducted under Section 194A per CBDT Notification No. 27/2023.');
+  notes.push('Income Tax: Interest is taxable under Income from Other Sources at taxpayer slab rate.');
 
   return {
-    isEligibleToOpen: remainingCap > 0,
-    statutoryMaxCapLimit: MSSC_STATUTORY_MAX_CAP,
-    effectiveDepositAccepted: effectiveDeposit,
-    excessContributionRejected: excessRejected,
-    fixedInterestRatePercent: interestRate,
-    effectiveCompoundedMaturityYieldPercent: 8.01,
-    maturityGrossAmount: grossMaturity,
-    totalInterestEarned: totalInterest,
-    isTdsExemptUnderNotification27_2023: true, // CBDT exempted MSSC from TDS
-    taxableUnderOtherSources: true,
-    estimatedTaxPayableByInvestor: estTax,
-    partialWithdrawalPermitted: canPartialWithdraw,
-    maxPermissiblePartialWithdrawal: maxPartialWithdraw,
-    complianceGuidance: `MSSC Summary: Deposit of ₹${effectiveDeposit.toLocaleString()} yields ₹${grossMaturity.toLocaleString()} at ${interestRate}% p.a. compounded quarterly. CBDT Notification 27/2023 waives TDS; report ₹${totalInterest.toLocaleString()} under Schedule OS in ITR.`,
+    isValidAccount: true,
+    depositAmount: input.depositAmount,
+    effectiveAnnualRate: rate * 100,
+    compoundingFrequency: 'QUARTERLY',
+    maturityAmount,
+    interestEarned,
+    maxAllowablePartialWithdrawal,
+    tdsDeducted: 0,
+    notes,
   };
 }
-

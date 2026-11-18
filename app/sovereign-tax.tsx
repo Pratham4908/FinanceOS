@@ -13,6 +13,18 @@ import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ThemeColors, useTheme } from "@/constants/theme";
 
+// Features 316 to 325
+import { Section80ggaScientificDonationCard } from "@/components/Section80ggaScientificDonationCard";
+import { Section194laCompulsoryAcquisitionCard } from "@/components/Section194laCompulsoryAcquisitionCard";
+import { Section80ttbSeniorInterestCard } from "@/components/Section80ttbSeniorInterestCard";
+import { Section54fProportionalCapitalGainsCard } from "@/components/Section54fProportionalCapitalGainsCard";
+import { MsscMahilaSammanCard } from "@/components/MsscMahilaSammanCard";
+import { Section194rPerksTdsCard } from "@/components/Section194rPerksTdsCard";
+import { Section80ggb80ggcPoliticalDonationCard } from "@/components/Section80ggb80ggcPoliticalDonationCard";
+import { Section194nCashWithdrawalCard } from "@/components/Section194nCashWithdrawalCard";
+import { PosaSection10_15ExemptionCard } from "@/components/PosaSection10_15ExemptionCard";
+import { Section194baOnlineGamingCard } from "@/components/Section194baOnlineGamingCard";
+
 // Features 306 to 315
 import { Section80ddbCriticalIllnessCard } from "@/components/Section80ddbCriticalIllnessCard";
 import { Section194ibMonthlyRentTdsCard } from "@/components/Section194ibMonthlyRentTdsCard";
@@ -47,7 +59,7 @@ export default function SovereignTaxScreen() {
   const [category, setCategory] = useState<CategoryFilter>("ALL");
 
   const categories: { label: string; key: CategoryFilter }[] = [
-    { label: "All Modules (315)", key: "ALL" },
+    { label: "All Modules (325)", key: "ALL" },
     { label: "TDS & Capital Gains", key: "TAX_TDS" },
     { label: "Post Office & PPF", key: "POST_OFFICE" },
     { label: "Sovereign Gold (SGB)", key: "SGB_BONDS" },
@@ -78,7 +90,7 @@ export default function SovereignTaxScreen() {
           </Pressable>
 
           <View style={s.headerBadge}>
-            <Text style={s.headerBadgeText}>315 STATUTORY MODULES</Text>
+            <Text style={s.headerBadgeText}>325 STATUTORY MODULES</Text>
           </View>
         </View>
 
@@ -124,7 +136,59 @@ export default function SovereignTaxScreen() {
 
         {/* Active Batch Cards */}
         <View style={s.cardsSection}>
-          <Text style={s.batchHeader}>Active Featured Sovereign Engines (#296 - #315)</Text>
+          <Text style={s.batchHeader}>Features 316 - 325 (Budget 2024 &amp; Statutory Sentinels)</Text>
+
+          {/* Feature 316 */}
+          {(category === "ALL" || category === "DEDUCTIONS") && (
+            <Section80ggaScientificDonationCard />
+          )}
+
+          {/* Feature 317 */}
+          {(category === "ALL" || category === "TAX_TDS") && (
+            <Section194laCompulsoryAcquisitionCard />
+          )}
+
+          {/* Feature 318 */}
+          {(category === "ALL" || category === "DEDUCTIONS") && (
+            <Section80ttbSeniorInterestCard />
+          )}
+
+          {/* Feature 319 */}
+          {(category === "ALL" || category === "TAX_TDS") && (
+            <Section54fProportionalCapitalGainsCard />
+          )}
+
+          {/* Feature 320 */}
+          {(category === "ALL" || category === "POST_OFFICE") && (
+            <MsscMahilaSammanCard />
+          )}
+
+          {/* Feature 321 */}
+          {(category === "ALL" || category === "TAX_TDS") && (
+            <Section194rPerksTdsCard />
+          )}
+
+          {/* Feature 322 */}
+          {(category === "ALL" || category === "DEDUCTIONS") && (
+            <Section80ggb80ggcPoliticalDonationCard />
+          )}
+
+          {/* Feature 323 */}
+          {(category === "ALL" || category === "TAX_TDS") && (
+            <Section194nCashWithdrawalCard />
+          )}
+
+          {/* Feature 324 */}
+          {(category === "ALL" || category === "POST_OFFICE" || category === "DEDUCTIONS") && (
+            <PosaSection10_15ExemptionCard />
+          )}
+
+          {/* Feature 325 */}
+          {(category === "ALL" || category === "TAX_TDS") && (
+            <Section194baOnlineGamingCard />
+          )}
+
+          <Text style={[s.batchHeader, { marginTop: 24 }]}>Features 306 - 315</Text>
 
           {/* Feature 306 */}
           {(category === "ALL" || category === "DEDUCTIONS") && (
@@ -175,6 +239,8 @@ export default function SovereignTaxScreen() {
           {(category === "ALL" || category === "POST_OFFICE") && (
             <PpfRule10PrematureClosureCard />
           )}
+
+          <Text style={[s.batchHeader, { marginTop: 24 }]}>Features 296 - 305</Text>
 
           {/* Batch 296-305 Cards */}
           {(category === "ALL" || category === "DEDUCTIONS") && (
@@ -242,41 +308,42 @@ const createStyles = (colors: ThemeColors, isLight: boolean) =>
       justifyContent: "center",
     },
     headerBadge: {
-      backgroundColor: "#065f46",
+      backgroundColor: "rgba(16, 185, 129, 0.12)",
       paddingHorizontal: 10,
-      paddingVertical: 4,
+      paddingVertical: 5,
       borderRadius: 8,
+      borderWidth: 1,
+      borderColor: "rgba(16, 185, 129, 0.3)",
     },
     headerBadgeText: {
-      color: "#34d399",
-      fontSize: 10,
-      fontWeight: "800",
+      color: "#10b981",
+      fontSize: 11,
+      fontWeight: "700",
       letterSpacing: 0.5,
     },
     title: {
       fontSize: 24,
-      fontWeight: "900",
+      fontWeight: "800",
       color: colors.text,
-      letterSpacing: -0.3,
       marginBottom: 6,
     },
     subtitle: {
       fontSize: 13,
-      lineHeight: 18,
       color: colors.secondary,
+      lineHeight: 18,
       marginBottom: 16,
     },
     searchWrap: {
       flexDirection: "row",
       alignItems: "center",
       backgroundColor: colors.card,
-      borderRadius: 12,
-      paddingHorizontal: 12,
-      paddingVertical: 10,
       borderWidth: 1,
       borderColor: colors.border,
-      marginBottom: 12,
+      borderRadius: 12,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
       gap: 8,
+      marginBottom: 14,
     },
     searchInput: {
       flex: 1,
@@ -285,14 +352,13 @@ const createStyles = (colors: ThemeColors, isLight: boolean) =>
       padding: 0,
     },
     filterRow: {
-      flexDirection: "row",
       marginBottom: 16,
     },
     filterChip: {
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderRadius: 20,
       backgroundColor: colors.card,
-      paddingHorizontal: 12,
-      paddingVertical: 6,
-      borderRadius: 8,
       borderWidth: 1,
       borderColor: colors.border,
       marginRight: 8,
@@ -302,23 +368,21 @@ const createStyles = (colors: ThemeColors, isLight: boolean) =>
       borderColor: colors.primary,
     },
     filterChipText: {
-      fontSize: 11,
-      fontWeight: "700",
+      fontSize: 12,
+      fontWeight: "600",
       color: colors.secondary,
     },
     filterChipTextActive: {
-      color: "#FFFFFF",
+      color: "#ffffff",
     },
     cardsSection: {
-      gap: 6,
+      marginTop: 8,
     },
     batchHeader: {
-      fontSize: 13,
-      fontWeight: "800",
-      color: colors.primary,
-      letterSpacing: 0.5,
-      marginBottom: 8,
-      marginTop: 4,
+      fontSize: 14,
+      fontWeight: "700",
+      color: colors.text,
+      marginBottom: 10,
+      letterSpacing: 0.3,
     },
   });
-
