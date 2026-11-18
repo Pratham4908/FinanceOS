@@ -13,6 +13,18 @@ import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ThemeColors, useTheme } from "@/constants/theme";
 
+// Features 336 to 345
+import { Section80iacStartupCard } from "@/components/Section80iacStartupCard";
+import { MultiTierWithholdingResolutionCard } from "@/components/MultiTierWithholdingResolutionCard";
+import { Section54gbStartupEquityCard } from "@/components/Section54gbStartupEquityCard";
+import { ReverseMortgageSection10_43Card } from "@/components/ReverseMortgageSection10_43Card";
+import { Section194pSuperSeniorCard } from "@/components/Section194pSuperSeniorCard";
+import { Section80jjaaEmploymentCard } from "@/components/Section80jjaaEmploymentCard";
+import { Rule11uaUnquotedSharesCard } from "@/components/Rule11uaUnquotedSharesCard";
+import { Section194iaMultiPartySplitCard } from "@/components/Section194iaMultiPartySplitCard";
+import { SgbInheritanceTransmissionCard } from "@/components/SgbInheritanceTransmissionCard";
+import { PomisToRdAutoSipCard } from "@/components/PomisToRdAutoSipCard";
+
 // Features 326 to 335
 import { Section80qqb80rrbRoyaltyCard } from "@/components/Section80qqb80rrbRoyaltyCard";
 import { Section194oEcommerceCard } from "@/components/Section194oEcommerceCard";
@@ -71,7 +83,7 @@ export default function SovereignTaxScreen() {
   const [category, setCategory] = useState<CategoryFilter>("ALL");
 
   const categories: { label: string; key: CategoryFilter }[] = [
-    { label: "All Modules (335)", key: "ALL" },
+    { label: "All Modules (345)", key: "ALL" },
     { label: "TDS & Capital Gains", key: "TAX_TDS" },
     { label: "Post Office & PPF", key: "POST_OFFICE" },
     { label: "Sovereign Gold (SGB)", key: "SGB_BONDS" },
@@ -102,7 +114,7 @@ export default function SovereignTaxScreen() {
           </Pressable>
 
           <View style={s.headerBadge}>
-            <Text style={s.headerBadgeText}>335 STATUTORY MODULES</Text>
+            <Text style={s.headerBadgeText}>345 STATUTORY MODULES</Text>
           </View>
         </View>
 
@@ -148,6 +160,58 @@ export default function SovereignTaxScreen() {
 
         {/* Active Batch Cards */}
         <View style={s.cardsSection}>
+          <Text style={s.batchHeader}>Features 336 - 345 (Start-Up Holiday, Withholding Hierarchy, 54GB, Reverse Mortgage, 194-P, 80JJAA, Rule 11UA, 194-IA Multi-Party, SGB Inheritance, POMIS-RD SIP)</Text>
+
+          {/* Feature 336 */}
+          {(category === "ALL" || category === "DEDUCTIONS") && (
+            <Section80iacStartupCard />
+          )}
+
+          {/* Feature 337 */}
+          {(category === "ALL" || category === "TAX_TDS") && (
+            <MultiTierWithholdingResolutionCard />
+          )}
+
+          {/* Feature 338 */}
+          {(category === "ALL" || category === "TAX_TDS") && (
+            <Section54gbStartupEquityCard />
+          )}
+
+          {/* Feature 339 */}
+          {(category === "ALL" || category === "TAX_TDS" || category === "DEDUCTIONS") && (
+            <ReverseMortgageSection10_43Card />
+          )}
+
+          {/* Feature 340 */}
+          {(category === "ALL" || category === "TAX_TDS" || category === "DEDUCTIONS") && (
+            <Section194pSuperSeniorCard />
+          )}
+
+          {/* Feature 341 */}
+          {(category === "ALL" || category === "DEDUCTIONS") && (
+            <Section80jjaaEmploymentCard />
+          )}
+
+          {/* Feature 342 */}
+          {(category === "ALL" || category === "TAX_TDS") && (
+            <Rule11uaUnquotedSharesCard />
+          )}
+
+          {/* Feature 343 */}
+          {(category === "ALL" || category === "TAX_TDS") && (
+            <Section194iaMultiPartySplitCard />
+          )}
+
+          {/* Feature 344 */}
+          {(category === "ALL" || category === "SGB_BONDS" || category === "TAX_TDS") && (
+            <SgbInheritanceTransmissionCard />
+          )}
+
+          {/* Feature 345 */}
+          {(category === "ALL" || category === "POST_OFFICE") && (
+            <PomisToRdAutoSipCard />
+          )}
+
           <Text style={s.batchHeader}>Features 326 - 335 (Royalty, E-Commerce, VDA Crypto, IFSC, JDA)</Text>
 
           {/* Feature 326 */}
