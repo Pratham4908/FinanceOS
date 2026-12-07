@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   Image,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -13,8 +14,10 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ThemeColors, useTheme } from "../constants/theme";
 import { Transaction } from "../lib/types";
+import { getTransactionDisplaySign } from "../lib/transactionFilters";
 import { useFinanceStore } from "../lib/store";
 
 interface ReceiptAttachmentModalProps {
@@ -39,6 +42,7 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
   onClose,
 }) => {
   const { colors, isLight } = useTheme();
+  const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors, isLight), [colors, isLight]);
   const { updateTransaction } = useFinanceStore();
 
@@ -147,19 +151,21 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
     }, 700);
   };
 
-  const formattedAmount =
-    transaction.type === "expense"
-      ? `-₹${transaction.amount.toLocaleString("en-IN")}`
-      : `+₹${transaction.amount.toLocaleString("en-IN")}`;
+  const txSign = getTransactionDisplaySign(transaction);
+  const formattedAmount = `${txSign.prefix}₹${transaction.amount.toLocaleString("en-IN")}`;
 
   return (
     <Modal
       visible={visible}
       animationType="fade"
       transparent
+      statusBarTranslucent
       onRequestClose={onClose}
     >
-      <View style={styles.overlay}>
+      <KeyboardAvoidingView
+        style={styles.overlay}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
         <Pressable
           style={styles.backdrop}
           onPress={onClose}
@@ -170,6 +176,7 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
         <Animated.View
           style={[
             styles.container,
+            { paddingBottom: Math.max(insets.bottom, 16) + 12 },
             { transform: [{ translateY: slideAnim }] },
           ]}
         >
@@ -179,9 +186,9 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
               <View style={styles.headerIconBadge}>
                 <Ionicons name="receipt-outline" size={20} color={colors.green} />
               </View>
-              <View>
-                <Text style={styles.title}>Receipt & Notes</Text>
-                <Text style={styles.subtitle}>Transaction Notes, Tags & Reference</Text>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.title} numberOfLines={1}>Receipt & Notes</Text>
+                <Text style={styles.subtitle} numberOfLines={1}>Transaction Notes, Tags & Reference</Text>
               </View>
             </View>
             <Pressable
@@ -205,7 +212,14 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
             <Text
               style={[
                 styles.txAmount,
-                { color: transaction.type === "expense" ? colors.red : colors.green },
+                {
+                  color:
+                    txSign.kind === "income"
+                      ? colors.green
+                      : txSign.kind === "transfer"
+                      ? colors.primary
+                      : colors.red,
+                },
               ]}
             >
               {formattedAmount}
@@ -295,7 +309,7 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
             )}
 
             {/* Tags Section */}
-            <Text style={[styles.sectionTitle, { marginTop: 18 }]}>EXPENSE TAGS</Text>
+            <Text style={[styles.sectionTitle, { marginTop: 12 }]}>EXPENSE TAGS</Text>
             <View style={styles.tagsContainer}>
               {tags.map((tag) => (
                 <Pressable
@@ -381,7 +395,7 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
             </Text>
           </Pressable>
         </Animated.View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 };
@@ -413,6 +427,9 @@ const createStyles = (colors: ThemeColors, isLight: boolean) => StyleSheet.creat
     marginBottom: 14,
   },
   headerLeft: {
+    flex: 1,
+    minWidth: 0,
+    marginRight: 8,
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
@@ -446,10 +463,10 @@ const createStyles = (colors: ThemeColors, isLight: boolean) => StyleSheet.creat
     justifyContent: "space-between",
     backgroundColor: colors.cardElevated,
     borderRadius: 16,
-    padding: 14,
+    padding: 12,
     borderWidth: 1,
     borderColor: colors.border,
-    marginBottom: 16,
+    marginBottom: 10,
   },
   txSummaryLeft: {
     flex: 1,
@@ -469,7 +486,7 @@ const createStyles = (colors: ThemeColors, isLight: boolean) => StyleSheet.creat
     fontWeight: "800",
   },
   scrollArea: {
-    maxHeight: 380,
+    flexShrink: 1,
   },
   sectionTitle: {
     fontSize: 10,
@@ -481,7 +498,7 @@ const createStyles = (colors: ThemeColors, isLight: boolean) => StyleSheet.creat
   emptyReceiptDropzone: {
     alignItems: "center",
     justifyContent: "center",
-    padding: 20,
+    padding: 14,
     borderRadius: 16,
     borderWidth: 1.5,
     borderStyle: "dashed",
@@ -489,13 +506,13 @@ const createStyles = (colors: ThemeColors, isLight: boolean) => StyleSheet.creat
     backgroundColor: colors.cardElevated,
   },
   dropzoneIconBox: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     backgroundColor: colors.surface,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 8,
+    marginBottom: 6,
   },
   dropzoneTitle: {
     fontSize: 13,
@@ -507,7 +524,7 @@ const createStyles = (colors: ThemeColors, isLight: boolean) => StyleSheet.creat
     color: colors.secondary,
     textAlign: "center",
     marginTop: 4,
-    marginBottom: 12,
+    marginBottom: 8,
     maxWidth: 260,
   },
   dropzoneBtnRow: {

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Alert,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -319,7 +320,7 @@ export default function FixedDepositsScreen() {
   return (
     <View style={s.container}>
       {/* Header */}
-      <View style={[s.header, { paddingTop: Math.max(insets.top, 16) }]}>
+      <View style={[s.header, { paddingTop: Math.max(insets.top, 16) + 8 }]}>
         <Pressable
           style={s.backButton}
           onPress={() => {
@@ -335,8 +336,8 @@ export default function FixedDepositsScreen() {
           <Ionicons name="arrow-back" size={22} color={colors.text} />
         </Pressable>
         <View style={s.headerTitleWrap}>
-          <Text style={s.headerTitle}>Fixed Deposits (FDs)</Text>
-          <Text style={s.headerSubtitle}>Track balances and maturity dates</Text>
+          <Text style={s.headerTitle} numberOfLines={1}>Fixed Deposits (FDs)</Text>
+          <Text style={s.headerSubtitle} numberOfLines={1}>Track balances and maturity dates</Text>
         </View>
         <Pressable
           style={s.addButton}
@@ -344,7 +345,7 @@ export default function FixedDepositsScreen() {
           accessibilityRole="button"
           accessibilityLabel="Add Fixed Deposit"
         >
-          <Ionicons name="add" size={22} color="#FFFFFF" />
+          <Ionicons name="add" size={22} color={colors.onPrimary} />
         </Pressable>
       </View>
 
@@ -416,7 +417,7 @@ export default function FixedDepositsScreen() {
               accessibilityRole="button"
               accessibilityLabel="Add First FD"
             >
-              <Ionicons name="add-circle" size={18} color="#FFFFFF" />
+              <Ionicons name="add-circle" size={18} color={colors.onPrimary} />
               <Text style={s.emptyAddButtonText}>Add Your First Fixed Deposit</Text>
             </Pressable>
           </View>
@@ -596,10 +597,14 @@ export default function FixedDepositsScreen() {
         visible={showModal}
         transparent
         animationType="slide"
+        statusBarTranslucent
         onRequestClose={() => setShowModal(false)}
       >
-        <View style={s.modalOverlay}>
-          <View style={s.modalContainer}>
+        <KeyboardAvoidingView
+          style={s.modalOverlay}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
+          <View style={[s.modalContainer, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>
                 {editingFd ? "Edit Fixed Deposit" : "Add Fixed Deposit"}
@@ -900,13 +905,13 @@ export default function FixedDepositsScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={editingFd ? "Save fixed deposit changes" : "Create fixed deposit"}
               >
-                <Text style={[s.modalButtonText, { color: "#FFFFFF" }]}>
+                <Text style={[s.modalButtonText, { color: colors.onPrimary }]}>
                   {editingFd ? "Save Changes" : "Create FD"}
                 </Text>
               </Pressable>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       <Modal visible={!!redeemFd} transparent animationType="fade" onRequestClose={() => setRedeemFd(null)}>
@@ -948,7 +953,7 @@ export default function FixedDepositsScreen() {
                 <Text style={[s.modalButtonText, { color: colors.text }]}>Cancel</Text>
               </Pressable>
               <Pressable style={[s.modalButton, { backgroundColor: colors.primary }]} onPress={() => void confirmRedeemFd()} disabled={redeeming} accessibilityRole="button" accessibilityLabel="Record fixed deposit maturity payout">
-                <Text style={[s.modalButtonText, { color: "#FFFFFF" }]}>{redeeming ? "Recording…" : "Record payout"}</Text>
+                <Text style={[s.modalButtonText, { color: colors.onPrimary }]}>{redeeming ? "Recording…" : "Record payout"}</Text>
               </Pressable>
             </View>
           </View>
@@ -984,6 +989,7 @@ const createStyles = (colors: ThemeColors) =>
     },
     headerTitleWrap: {
       flex: 1,
+      minWidth: 0,
     },
     headerTitle: {
       fontSize: 18,
@@ -1155,7 +1161,7 @@ const createStyles = (colors: ThemeColors) =>
     emptyAddButtonText: {
       fontSize: 13,
       fontWeight: "800",
-      color: "#FFFFFF",
+      color: colors.onPrimary,
     },
     fdCard: {
       backgroundColor: colors.card,

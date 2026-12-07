@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Keyboard,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -33,8 +34,10 @@ import {
   suggestAccountForPaymentMethod,
 } from "@/lib/paymentAccounts";
 import { router, useLocalSearchParams } from "expo-router";
+import { useBackHandler } from "@/lib/navigationBack";
 import {
   filterTransactions,
+  getTransactionDisplaySign,
   transactionCashFlowDirection,
   TransactionDateRange,
 } from "@/lib/transactionFilters";
@@ -143,6 +146,11 @@ export default function Transactions() {
   }, [quickAction]);
 
   const isSelectionMode = selectionMode;
+  const anyModalOpen = showForm || Boolean(selectedTx) || Boolean(editingTx) || showSmsModal || Boolean(splitTx) || Boolean(receiptTx) || showBulkCategoryModal;
+  useBackHandler(isSelectionMode && !anyModalOpen, () => {
+    clearSelection();
+    return true;
+  });
 
   const clearSelection = () => {
     setSelectedIds(new Set());
@@ -458,7 +466,8 @@ export default function Transactions() {
           selectedAccountId,
           parsedAmount,
           category,
-          merchant.trim() || undefined
+          merchant.trim() || undefined,
+          paymentMethod
         );
       } else {
         await addExpense(
@@ -546,6 +555,14 @@ export default function Transactions() {
           </View>
 
           <View style={s.topActions}>
+            <Pressable
+              style={s.iconActionBtn}
+              onPress={() => router.push("/voice" as any)}
+              accessibilityRole="button"
+              accessibilityLabel="Record voice transaction"
+            >
+              <Ionicons name="mic-outline" size={18} color="#8B5CF6" />
+            </Pressable>
             <Pressable
               style={s.iconActionBtn}
               onPress={async () => {
@@ -827,11 +844,15 @@ export default function Transactions() {
         visible={showForm}
         animationType="slide"
         transparent
+        statusBarTranslucent
         onRequestClose={() => setShowForm(false)}
       >
-        <View style={s.modalOverlay}>
+        <KeyboardAvoidingView
+          style={s.modalOverlay}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowForm(false)} />
-          <View style={s.modalSheet}>
+          <View style={[s.modalSheet, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
             <View style={s.modalHandle} />
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>Record Transaction</Text>
@@ -1008,7 +1029,7 @@ export default function Transactions() {
               </Pressable>
             </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* TRANSACTION DETAILS MODAL */}
@@ -1026,15 +1047,27 @@ export default function Transactions() {
               <View>
                 <View style={s.detailHeader}>
                   <Text style={s.detailMerchant}>{selectedTx.merchant || selectedTx.category}</Text>
-                  <Text
-                    style={[
-                      s.detailAmount,
-                      { color: transactionCashFlowDirection(selectedTx) === "income" ? colors.green : colors.text },
-                    ]}
-                  >
-                    {transactionCashFlowDirection(selectedTx) === "income" ? "+" : "-"}
-                    {formatINR(selectedTx.amount)}
-                  </Text>
+                  {(() => {
+                    const sign = getTransactionDisplaySign(selectedTx);
+                    return (
+                      <Text
+                        style={[
+                          s.detailAmount,
+                          {
+                            color:
+                              sign.kind === "income"
+                                ? colors.green
+                                : sign.kind === "transfer"
+                                ? colors.primary
+                                : colors.text,
+                          },
+                        ]}
+                      >
+                        {sign.prefix}
+                        {formatINR(selectedTx.amount)}
+                      </Text>
+                    );
+                  })()}
                 </View>
 
                 <View style={s.detailRows}>
@@ -1357,7 +1390,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     alignSelf: "center",
     backgroundColor: colors.background,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(255, 255, 255, 0.08)",
+    borderBottomColor: colors.border,
   },
   swipeHintBanner: {
     flexDirection: "row",
@@ -1556,11 +1589,13 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   summaryRibbon: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 6,
     paddingVertical: 10,
     borderTopWidth: 1,
-    borderTopColor: "rgba(255, 255, 255, 0.05)",
+    borderTopColor: colors.border,
   },
   summaryItem: {
     fontSize: 11,
@@ -1628,7 +1663,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   txMethodBadge: {
     fontSize: 10,
     color: colors.muted,
-    backgroundColor: "rgba(255, 255, 255, 0.06)",
+    backgroundColor: colors.track,
     paddingHorizontal: 6,
     paddingVertical: 1,
     borderRadius: 4,
@@ -1668,7 +1703,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     padding: 22,
     paddingBottom: Platform.OS === "ios" ? 40 : 24,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.12)",
+    borderColor: colors.borderLight,
   },
   modalHandle: {
     width: 40,
@@ -1693,7 +1728,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: "rgba(255, 255, 255, 0.08)",
+    backgroundColor: colors.track,
     alignItems: "center",
     justifyContent: "center",
   },

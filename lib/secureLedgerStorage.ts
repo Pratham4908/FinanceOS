@@ -6,6 +6,7 @@ const MASTER_KEY_STORE_NAME = "financeos_ledger_master_key_v1";
 const WEB_KEY_STORAGE_NAME = "financeos_web_ledger_key_v1";
 
 let cachedMasterKeyHex: string | null = null;
+let pendingMasterKeyPromise: Promise<string> | null = null;
 
 // Compact, verified FIPS 180-4 SHA-256 implementation so authenticated encryption
 // works identically across Hermes (Android/iOS), Web, and Jest without native-bridge traps.
@@ -295,37 +296,44 @@ async function generateRandomBytes(length: number): Promise<Uint8Array> {
 
 async function getOrCreateMasterKeyHex(): Promise<string> {
   if (cachedMasterKeyHex) return cachedMasterKeyHex;
+  if (pendingMasterKeyPromise) return pendingMasterKeyPromise;
 
-  if (Platform.OS !== "web") {
-    const SecureStore = require("expo-secure-store");
-    if (typeof SecureStore.getItemAsync !== "function" || typeof SecureStore.setItemAsync !== "function") {
-      throw new Error("Secure key storage is unavailable; financial data was not written.");
-    }
-    const existing = await SecureStore.getItemAsync(MASTER_KEY_STORE_NAME);
-    if (existing) {
-      if (!/^[0-9a-f]{64}$/i.test(existing)) {
-        throw new Error("The saved ledger key is invalid; existing financial data was left untouched.");
+  pendingMasterKeyPromise = (async () => {
+    if (Platform.OS !== "web") {
+      const SecureStore = require("expo-secure-store");
+      if (typeof SecureStore.getItemAsync !== "function" || typeof SecureStore.setItemAsync !== "function") {
+        throw new Error("Secure key storage is unavailable; financial data was not written.");
       }
+      const existing = await SecureStore.getItemAsync(MASTER_KEY_STORE_NAME);
+      if (existing) {
+        if (!/^[0-9a-f]{64}$/i.test(existing)) {
+          throw new Error("The saved ledger key is invalid; existing financial data was left untouched.");
+        }
+        cachedMasterKeyHex = existing;
+        return existing;
+      }
+      const generated = bytesToHex(await generateRandomBytes(32));
+      await SecureStore.setItemAsync(MASTER_KEY_STORE_NAME, generated, {
+        keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+      });
+      cachedMasterKeyHex = generated;
+      return generated;
+    }
+
+    const existing = await AsyncStorage.getItem(WEB_KEY_STORAGE_NAME);
+    if (existing && /^[0-9a-f]{64}$/i.test(existing)) {
       cachedMasterKeyHex = existing;
       return existing;
     }
     const generated = bytesToHex(await generateRandomBytes(32));
-    await SecureStore.setItemAsync(MASTER_KEY_STORE_NAME, generated, {
-      keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
-    });
+    await AsyncStorage.setItem(WEB_KEY_STORAGE_NAME, generated);
     cachedMasterKeyHex = generated;
     return generated;
-  }
+  })().finally(() => {
+    pendingMasterKeyPromise = null;
+  });
 
-  const existing = await AsyncStorage.getItem(WEB_KEY_STORAGE_NAME);
-  if (existing && /^[0-9a-f]{64}$/i.test(existing)) {
-    cachedMasterKeyHex = existing;
-    return existing;
-  }
-  const generated = bytesToHex(await generateRandomBytes(32));
-  await AsyncStorage.setItem(WEB_KEY_STORAGE_NAME, generated);
-  cachedMasterKeyHex = generated;
-  return generated;
+  return pendingMasterKeyPromise;
 }
 
 function xorWithKeystream(data: Uint8Array, encKey: Uint8Array): Uint8Array {
@@ -446,5 +454,6 @@ export async function readSecureLedger<T = Record<string, any>>(
 
 export function resetCachedSecureLedgerKeyForTests() {
   cachedMasterKeyHex = null;
+  pendingMasterKeyPromise = null;
 }
 

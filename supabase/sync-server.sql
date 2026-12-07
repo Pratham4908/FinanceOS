@@ -1,11 +1,12 @@
 -- Server-side conflict helper.
 -- The mobile client must not be trusted to overwrite a newer version.
 create or replace function public.upsert_versioned_transaction(
- p_id text,p_amount numeric,p_type text,p_category text,p_merchant text,
+ p_id uuid,p_amount numeric,p_type text,p_category text,p_merchant text,
  p_transaction_date timestamptz,p_client_version bigint
 ) returns boolean
 language plpgsql
 security invoker
+set search_path = public, pg_temp
 as $$
 declare uid uuid := auth.uid();
 begin

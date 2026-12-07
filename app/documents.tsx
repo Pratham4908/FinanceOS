@@ -1,6 +1,7 @@
 import {useMemo,useState} from "react";
 import {
   Alert,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -463,7 +464,7 @@ export default function Documents(){
               <Ionicons
                 name="add"
                 size={18}
-                color="#fff"
+                color={colors.onPrimary}
               />
               <Text style={s.emptyButtonText}>
                 Add document
@@ -479,12 +480,16 @@ export default function Documents(){
         visible={show}
         transparent
         animationType="slide"
+        statusBarTranslucent
         onRequestClose={reset}
       >
 
-        <View style={s.overlay}>
+        <KeyboardAvoidingView
+          style={s.overlay}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
 
-          <View style={s.sheet}>
+          <View style={[s.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
 
             <View style={s.sheetHead}>
 
@@ -611,7 +616,7 @@ export default function Documents(){
               <Ionicons
                 name="checkmark"
                 size={18}
-                color="#fff"
+                color={colors.onPrimary}
               />
 
               <Text style={s.saveText}>
@@ -621,7 +626,7 @@ export default function Documents(){
 
           </View>
 
-        </View>
+        </KeyboardAvoidingView>
 
       </Modal>
 
@@ -725,7 +730,7 @@ export default function Documents(){
                   <Ionicons
                     name="open-outline"
                     size={18}
-                    color="#fff"
+                    color={colors.onPrimary}
                   />
 
                   <Text style={s.saveText}>
@@ -894,7 +899,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
   filterTextActive:{
-    color:"#fff"
+    color:colors.onPrimary
   },
 
   count:{
@@ -989,7 +994,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
   emptyButtonText:{
-    color:"#fff",
+    color:colors.onPrimary,
     fontWeight:"900"
   },
 
@@ -1096,7 +1101,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
   categoryTextActive:{
-    color:"#fff"
+    color:colors.onPrimary
   },
 
   save:{

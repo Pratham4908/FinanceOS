@@ -1015,7 +1015,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
   todayTextCircle:{
-    color:"#fff"
+    color:colors.onPrimary
   },
 
   eventDots:{
@@ -1238,7 +1238,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
   modalButtonText:{
-    color:"#fff",
+    color:colors.onPrimary,
     fontWeight:"900"
   }
 

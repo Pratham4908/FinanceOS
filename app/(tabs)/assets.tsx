@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import {Ionicons} from "@expo/vector-icons";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
+import {safeGoBack} from "@/lib/navigationBack";
 import {colors, useTheme, ThemeColors} from "@/constants/theme";
 import {formatINR} from "@/lib/finance";
 import {useFinanceStore} from "@/lib/store";
@@ -209,8 +210,17 @@ export default function Assets(){
       >
 
         <View style={s.head}>
+          <Pressable
+            style={s.backBtn}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            onPress={() => safeGoBack("/finance-more")}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+          >
+            <Ionicons name="arrow-back" size={20} color={colors.text} />
+          </Pressable>
 
-          <View style={{flex:1, marginRight: 8}}>
+          <View style={{flex:1, marginLeft: 12, marginRight: 8}}>
 
             <Text style={s.title} numberOfLines={1}>
               Assets
@@ -596,7 +606,19 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   head:{
     flexDirection:"row",
     justifyContent:"space-between",
-    alignItems:"center"
+    alignItems:"center",
+    marginBottom:14
+  },
+
+  backBtn:{
+    width:42,
+    height:42,
+    borderRadius:14,
+    backgroundColor:colors.card,
+    borderWidth:1,
+    borderColor:colors.border,
+    alignItems:"center",
+    justifyContent:"center"
   },
 
   title:{
@@ -608,8 +630,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   subtitle:{
     fontSize:13,
     color:colors.secondary,
-    marginTop:4,
-    marginBottom:18
+    marginTop:4
   },
 
   add:{
@@ -752,7 +773,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
   emptyButtonText:{
-    color:"#fff",
+    color:colors.onPrimary,
     fontWeight:"900"
   },
 

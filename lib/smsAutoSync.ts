@@ -5,7 +5,24 @@ import {
   getCapturedFinanceNotifications,
   removeCapturedFinanceNotifications,
 } from "./financeNotificationCapture";
-import { importParsedSMSAlert, ParsedSMSAlert, parseFinancialSMS } from "./smsTracker";
+import {
+  composeNotificationText,
+  importParsedSMSAlert,
+  inspectSmsMessage,
+  ParsedSMSAlert,
+} from "./smsTracker";
+import {
+  getSmsSenderRules,
+  recordFailedSmsDiagnostic,
+  recordSmsSyncLog,
+  SmsSyncLogEntry,
+  syncSenderRulesToNative,
+} from "./smsSenderRules";
+import {
+  getReconciliationPreferences,
+  matchIncomingSmsWithVoiceEntry,
+  mergeIncomingSmsIntoVoiceTransaction,
+} from "./voiceSmsReconciler";
 import { useFinanceStore } from "./store";
 
 const PREFERENCES_KEY = "financeos_sms_auto_import_v1";
@@ -17,9 +34,44 @@ export type SmsAutoImportPreferences = {
   userSetEnabled: boolean;
 };
 
-let processing: Promise<number> | null = null;
+export type SmsManualResyncResult = {
+  scannedCount: number;
+  importedCount: number;
+  duplicateCount: number;
+  heldForReviewCount: number;
+  rejectedCount: number;
+  errorCount: number;
+  logEntry: SmsSyncLogEntry;
+};
+
+let processing: Promise<SmsManualResyncResult> | null = null;
 let processingGeneration = 0;
 const preferenceListeners = new Set<(preferences: SmsAutoImportPreferences) => void>();
+const loggedDiagnosticKeys = new Set<string>();
+const UPI_PAYMENT_APP_KEYS = new Set(["gpay", "phonepe", "paytm", "amazonpay", "cred"]);
+
+function createTransientSyncLog(entry: Omit<SmsSyncLogEntry, "id" | "timestamp">): SmsSyncLogEntry {
+  return {
+    ...entry,
+    id: `sms-log-noop-${Date.now()}`,
+    timestamp: new Date().toISOString(),
+  };
+}
+
+async function recordDiagnosticOnce(
+  notificationId: string,
+  trigger: "auto" | "manual" | "background",
+  entry: Parameters<typeof recordFailedSmsDiagnostic>[0]
+) {
+  const key = `${notificationId}|${entry.stage}|${entry.reason}`;
+  if (trigger !== "manual" && loggedDiagnosticKeys.has(key)) return;
+  loggedDiagnosticKeys.add(key);
+  if (loggedDiagnosticKeys.size > 300) {
+    const oldest = loggedDiagnosticKeys.values().next().value;
+    if (oldest) loggedDiagnosticKeys.delete(oldest);
+  }
+  await recordFailedSmsDiagnostic(entry);
+}
 
 async function savePreferences(value: SmsAutoImportPreferences) {
   await AsyncStorage.setItem(PREFERENCES_KEY, JSON.stringify(value));
@@ -52,8 +104,6 @@ export async function getSmsAutoImportPreferences(): Promise<SmsAutoImportPrefer
     const parsed = JSON.parse(raw) as Partial<SmsAutoImportPreferences>;
     const userSetEnabled = parsed.userSetEnabled === true;
     const normalized: SmsAutoImportPreferences = {
-      // Prior versions defaulted this on without an explicit opt-in. Migrate that
-      // implicit default to off so old installs do not keep writing false matches.
       enabled: userSetEnabled && parsed.enabled === true,
       enabledAt: Number.isFinite(parsed.enabledAt) ? Number(parsed.enabledAt) : Date.now(),
       defaultAccountId: typeof parsed.defaultAccountId === "string" ? parsed.defaultAccountId : null,
@@ -65,7 +115,6 @@ export async function getSmsAutoImportPreferences(): Promise<SmsAutoImportPrefer
     }
     return normalized;
   } catch {
-    // Fail closed if preferences cannot be read or saved.
     return { enabled: false, enabledAt: Date.now(), defaultAccountId: null, userSetEnabled: false };
   }
 }
@@ -128,7 +177,17 @@ export function chooseAutomaticImportAccount(
   parsedAlert: Pick<ParsedSMSAlert, "matchedAccountId" | "accountTail" | "bankName">,
   defaultAccountId: string | null
 ): Account | null {
-  const bankKey = knownBankKey(parsedAlert.bankName) ?? knownBankKey(notification.title);
+  const parsedKey = knownBankKey(parsedAlert.bankName);
+  const titleKey = knownBankKey(notification.title);
+  const bodyKey = knownBankKey(notification.text);
+  const effectivePrimaryKey =
+    parsedKey && !UPI_PAYMENT_APP_KEYS.has(parsedKey)
+      ? parsedKey
+      : bodyKey && !UPI_PAYMENT_APP_KEYS.has(bodyKey)
+        ? bodyKey
+        : parsedKey ?? titleKey;
+  const bankKey = effectivePrimaryKey;
+
   if (parsedAlert.matchedAccountId) {
     const parsedAccount = accounts.find((account) => account.id === parsedAlert.matchedAccountId);
     if (parsedAccount) {
@@ -165,9 +224,9 @@ export function chooseAutomaticImportAccount(
     if (bankMatches.length > 1) {
       return bankMatches.find((account) => account.id === defaultAccountId) ?? null;
     }
-    // A known issuer that does not match any saved account must not be sent to
-    // an unrelated fallback account.
-    return null;
+    if (!UPI_PAYMENT_APP_KEYS.has(bankKey)) {
+      return null;
+    }
   }
 
   const selectedDefault = accounts.find((account) => account.id === defaultAccountId);
@@ -175,59 +234,311 @@ export function chooseAutomaticImportAccount(
   return null;
 }
 
-/** Imports only new, clearly parsed notifications with an unambiguous destination. */
-export async function processCapturedFinanceMessages(): Promise<number> {
+function findMatchingCrossAccountPeer(
+  alert: ParsedSMSAlert,
+  account: Account,
+  existingTransactions: ReturnType<typeof useFinanceStore.getState>["transactions"]
+): boolean {
+  const alertTime = new Date(alert.date).getTime();
+  return existingTransactions.some((tx) => {
+    if (tx.accountId === account.id) return false;
+    if (tx.amount !== alert.amount) return false;
+    const isOppositeFlow =
+      (alert.type === "income" && (tx.type === "expense" || tx.type === "transfer")) ||
+      (alert.type === "expense" && (tx.type === "income" || tx.type === "transfer"));
+    if (!isOppositeFlow) return false;
+
+    const sameRef = Boolean(
+      alert.referenceNo &&
+        (tx.externalId?.toLowerCase().includes(alert.referenceNo.toLowerCase()) ||
+          tx.tags?.includes(`ref:${alert.referenceNo.toLowerCase()}`))
+    );
+    if (sameRef) return true;
+
+    const timeDiff = Math.abs(new Date(tx.date).getTime() - alertTime);
+    return timeDiff < 10 * 60_000 && (tx.type === "transfer" || alert.messageClass === "bank_transfer");
+  });
+}
+
+async function runSyncPipeline(
+  trigger: "auto" | "manual" | "background" = "auto",
+  bypassEnabledGate = false
+): Promise<SmsManualResyncResult> {
   if (processing) return processing;
 
   const generation = processingGeneration;
-  processing = (async () => {
+  processing = (async (): Promise<SmsManualResyncResult> => {
     const preferences = await getSmsAutoImportPreferences();
-    if (!preferences.enabled) return 0;
+    if (!bypassEnabledGate && !preferences.enabled) {
+      const payload = {
+        trigger,
+        scannedCount: 0,
+        importedCount: 0,
+        duplicateCount: 0,
+        heldForReviewCount: 0,
+        rejectedCount: 0,
+        errorCount: 0,
+        status: "skipped" as const,
+        message: "Automatic SMS import is off; captured alerts stay in manual review.",
+      };
+      const logEntry = trigger === "manual" ? await recordSmsSyncLog(payload) : createTransientSyncLog(payload);
+      return {
+        scannedCount: 0,
+        importedCount: 0,
+        duplicateCount: 0,
+        heldForReviewCount: 0,
+        rejectedCount: 0,
+        errorCount: 0,
+        logEntry,
+      };
+    }
+
+    const rules = await getSmsSenderRules();
+    await syncSenderRulesToNative(rules);
 
     const notifications = await getCapturedFinanceNotifications();
-    if (!notifications.length) return 0;
+    if (!notifications.length) {
+      const payload = {
+        trigger,
+        scannedCount: 0,
+        importedCount: 0,
+        duplicateCount: 0,
+        heldForReviewCount: 0,
+        rejectedCount: 0,
+        errorCount: 0,
+        status: "success" as const,
+        message: "No new SMS or bank notifications in the capture queue.",
+      };
+      const logEntry = trigger === "manual" ? await recordSmsSyncLog(payload) : createTransientSyncLog(payload);
+      return {
+        scannedCount: 0,
+        importedCount: 0,
+        duplicateCount: 0,
+        heldForReviewCount: 0,
+        rejectedCount: 0,
+        errorCount: 0,
+        logEntry,
+      };
+    }
 
-    let imported = 0;
-    const store = useFinanceStore.getState();
+    let scannedCount = 0;
+    let importedCount = 0;
+    let duplicateCount = 0;
+    let heldForReviewCount = 0;
+    let rejectedCount = 0;
+    let errorCount = 0;
     const removable: string[] = [];
 
     for (const notification of notifications) {
       if (generation !== processingGeneration) break;
-      if (notification.postedAt < preferences.enabledAt) continue;
+      if (!bypassEnabledGate && notification.postedAt < preferences.enabledAt) {
+        continue;
+      }
 
-      const alert = parseFinancialSMS(notification.text, notification.title, {
-        id: notification.id,
-        postedAt: notification.postedAt,
-      });
-      if (!alert) continue;
+      scannedCount += 1;
+      const sourceType = notification.packageName === "android.sms" ? "sms" : "notification";
+      const composedRaw = composeNotificationText(notification.text, notification.title, sourceType);
+      const inspection = inspectSmsMessage(
+        notification.text,
+        notification.title,
+        {
+          id: notification.id,
+          postedAt: notification.postedAt,
+          packageName: notification.packageName,
+        },
+        { sourceType, rules }
+      );
+
+      if (!inspection.accepted || !inspection.parsed) {
+        rejectedCount += 1;
+        await recordDiagnosticOnce(notification.id, trigger, {
+          sender: notification.title || notification.packageName,
+          packageName: notification.packageName,
+          messageClass: inspection.messageClass,
+          stage: inspection.stage === "passed" || inspection.stage === "review_required"
+            ? "classification"
+            : inspection.stage,
+          reason: inspection.reason,
+          rawText: composedRaw,
+          postedAt: notification.postedAt,
+        });
+        // Remove unambiguous OTP / promotional / blocked noise from the active review queue
+        if (
+          inspection.messageClass === "otp" ||
+          inspection.messageClass === "promotional" ||
+          inspection.senderVerification.blocked
+        ) {
+          removable.push(notification.id);
+        }
+        continue;
+      }
+
+      const alert = inspection.parsed;
+      if (alert.isDuplicate || inspection.stage === "duplicate") {
+        duplicateCount += 1;
+        removable.push(notification.id);
+        continue;
+      }
+
+      if (!inspection.autoImportEligible) {
+        heldForReviewCount += 1;
+        await recordDiagnosticOnce(notification.id, trigger, {
+          sender: notification.title || notification.packageName,
+          packageName: notification.packageName,
+          messageClass: inspection.messageClass,
+          stage: inspection.senderVerification.trusted ? "extraction" : "sender_verification",
+          reason: inspection.reason,
+          rawText: composedRaw,
+          postedAt: notification.postedAt,
+        });
+        continue;
+      }
 
       const account = chooseAutomaticImportAccount(
-        store.accounts,
+        useFinanceStore.getState().accounts,
         notification,
         alert,
         preferences.defaultAccountId
       );
-      if (!account) continue;
+      if (!account) {
+        heldForReviewCount += 1;
+        await recordDiagnosticOnce(notification.id, trigger, {
+          sender: notification.title || notification.packageName,
+          packageName: notification.packageName,
+          messageClass: inspection.messageClass,
+          stage: "account_match",
+          reason: "No unambiguous destination account matched. Held for manual selection.",
+          rawText: composedRaw,
+          postedAt: notification.postedAt,
+        });
+        continue;
+      }
+
+      // Cross-message self-transfer guard across owned accounts
+      if (
+        !alert.isSelfTransfer &&
+        findMatchingCrossAccountPeer(alert, account, useFinanceStore.getState().transactions)
+      ) {
+        heldForReviewCount += 1;
+        await recordDiagnosticOnce(notification.id, trigger, {
+          sender: notification.title || notification.packageName,
+          packageName: notification.packageName,
+          messageClass: alert.messageClass,
+          stage: "duplicate",
+          reason: "Potential matching self-transfer leg detected on another owned account. Held for review.",
+          rawText: composedRaw,
+          postedAt: notification.postedAt,
+        });
+        continue;
+      }
+
+      // Voice + SMS Reconciliation guard: avoid double-counting when user already spoke this transaction
+      const reconPrefs = await getReconciliationPreferences();
+      const voiceMatch = matchIncomingSmsWithVoiceEntry(
+        alert,
+        account.id,
+        useFinanceStore.getState().transactions,
+        reconPrefs.windowMinutes
+      );
+      if (voiceMatch) {
+        if (voiceMatch.status === "matched" && reconPrefs.autoMergeHighConfidence) {
+          await mergeIncomingSmsIntoVoiceTransaction(voiceMatch.voiceTx.id, alert);
+          duplicateCount += 1;
+          removable.push(notification.id);
+        } else {
+          heldForReviewCount += 1;
+          await recordDiagnosticOnce(notification.id, trigger, {
+            sender: notification.title || notification.packageName,
+            packageName: notification.packageName,
+            messageClass: alert.messageClass,
+            stage: "duplicate",
+            reason: `Potential match with Voice entry ("${voiceMatch.voiceTx.merchant || voiceMatch.voiceTx.category}", score ${Math.round(voiceMatch.score * 100)}%). Review in Reconciliation.`,
+            rawText: composedRaw,
+            postedAt: notification.postedAt,
+          });
+        }
+        continue;
+      }
+
       if (generation !== processingGeneration) break;
 
       try {
         const result = await importParsedSMSAlert(alert, account.id);
         if (result.success) {
           removable.push(notification.id);
-          if (!result.isDuplicate) imported += 1;
+          if (result.isDuplicate) duplicateCount += 1;
+          else importedCount += 1;
+        } else {
+          errorCount += 1;
         }
-      } catch {
-        // Keep any item that could not be safely imported for manual review.
+      } catch (err: any) {
+        errorCount += 1;
+        await recordDiagnosticOnce(notification.id, trigger, {
+          sender: notification.title || notification.packageName,
+          packageName: notification.packageName,
+          messageClass: alert.messageClass,
+          stage: "storage",
+          reason: err?.message || "Failed while saving transaction to ledger.",
+          rawText: composedRaw,
+          postedAt: notification.postedAt,
+        });
       }
     }
 
     if (removable.length) {
       await removeCapturedFinanceNotifications(removable);
+      for (const removedId of removable) {
+        for (const key of loggedDiagnosticKeys) {
+          if (key.startsWith(`${removedId}|`)) loggedDiagnosticKeys.delete(key);
+        }
+      }
     }
-    return imported;
+
+    const status = errorCount > 0 && importedCount === 0
+      ? "failed"
+      : errorCount > 0 || heldForReviewCount > 0
+        ? "partial"
+        : "success";
+
+    const logEntry = await recordSmsSyncLog({
+      trigger,
+      scannedCount,
+      importedCount,
+      duplicateCount,
+      heldForReviewCount,
+      rejectedCount,
+      errorCount,
+      status,
+      message: `Scanned ${scannedCount}: imported ${importedCount}, skipped ${duplicateCount} dup(s), held ${heldForReviewCount} for review, filtered ${rejectedCount}.`,
+    });
+
+    return {
+      scannedCount,
+      importedCount,
+      duplicateCount,
+      heldForReviewCount,
+      rejectedCount,
+      errorCount,
+      logEntry,
+    };
   })().finally(() => {
     processing = null;
   });
 
   return processing;
+}
+
+/** Imports only new, verified, non-reversal notifications with an unambiguous destination. */
+export async function processCapturedFinanceMessages(
+  trigger: "auto" | "manual" | "background" = "auto"
+): Promise<number> {
+  const result = await runSyncPipeline(trigger, false);
+  return result.importedCount;
+}
+
+/** Manual resynchronization trigger from SMS Tracker / Settings with complete diagnostics. */
+export async function runManualSmsResync(): Promise<SmsManualResyncResult> {
+  const preferences = await getSmsAutoImportPreferences();
+  // Respect user's auto-import gate unless explicitly enabled; if off, scan & classify without silent ledger writes.
+  return runSyncPipeline("manual", false);
 }

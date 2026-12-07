@@ -132,7 +132,14 @@ export default function UpcomingPaymentsScreen() {
             <Ionicons name="arrow-back" size={22} color={colors.text} />
           </Pressable>
 
-          <Text style={s.headerTitle}>Upcoming Payments</Text>
+          <Text
+            style={s.headerTitle}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.82}
+          >
+            Upcoming Payments
+          </Text>
 
           <Pressable
             style={s.infoBtn}
@@ -425,10 +432,13 @@ function createStyles(colors: ThemeColors) {
       borderColor: colors.border,
     },
     headerTitle: {
+      flex: 1,
       fontSize: 18,
       fontWeight: "800",
       color: colors.text,
       letterSpacing: -0.3,
+      textAlign: "center",
+      marginHorizontal: 8,
     },
     infoBtn: {
       width: 40,
@@ -583,7 +593,7 @@ function createStyles(colors: ThemeColors) {
       width: 38,
       height: 38,
       borderRadius: 19,
-      backgroundColor: "rgba(255,255,255,0.05)",
+      backgroundColor: colors.cardElevated,
       borderWidth: 1,
       borderColor: colors.border,
       alignItems: "center",
@@ -619,7 +629,7 @@ function createStyles(colors: ThemeColors) {
       flexDirection: "row",
       alignItems: "center",
       gap: 4,
-      backgroundColor: "rgba(255, 255, 255, 0.04)",
+      backgroundColor: colors.cardElevated,
       borderColor: colors.border,
       borderWidth: 1,
       paddingHorizontal: 8,

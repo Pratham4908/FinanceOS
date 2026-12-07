@@ -1,6 +1,7 @@
 import {useMemo,useState} from "react";
 import {
   Alert,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -599,7 +600,7 @@ export default function Goals(){
               <Ionicons
                 name="add"
                 size={18}
-                color="#fff"
+                color={colors.onPrimary}
               />
 
               <Text style={s.emptyButtonText}>
@@ -616,11 +617,15 @@ export default function Goals(){
         visible={amountModal}
         transparent
         animationType="slide"
+        statusBarTranslucent
         onRequestClose={closeAmountModal}
       >
-        <View style={s.overlay}>
+        <KeyboardAvoidingView
+          style={s.overlay}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
 
-          <View style={s.sheet}>
+          <View style={[s.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
 
             <View style={s.sheetHead}>
 
@@ -691,7 +696,7 @@ export default function Goals(){
               ]}
               onPress={applyAmount}
             >
-              <Text style={s.saveText}>
+              <Text style={[s.saveText, amountMode === "remove" && { color: "#FFFFFF" }]}>
                 {amountMode==="add"
                   ? "Add money"
                   : "Remove money"}
@@ -700,18 +705,22 @@ export default function Goals(){
 
           </View>
 
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       <Modal
         visible={showForm}
         transparent
         animationType="slide"
+        statusBarTranslucent
         onRequestClose={closeForm}
       >
-        <View style={s.overlay}>
+        <KeyboardAvoidingView
+          style={s.overlay}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
 
-          <View style={s.sheet}>
+          <View style={[s.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
 
             <View style={s.sheetHead}>
 
@@ -786,7 +795,7 @@ export default function Goals(){
 
           </View>
 
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Savings Goal Milestone Celebration Modal */}
@@ -1156,7 +1165,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
   emptyButtonText:{
-    color:"#fff",
+    color:colors.onPrimary,
     fontWeight:"900"
   },
 

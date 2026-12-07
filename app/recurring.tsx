@@ -1,6 +1,7 @@
 import {useMemo,useState} from "react";
 import {
   Alert,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -394,9 +395,12 @@ export default function Recurring(){
         })}
       </ScrollView>
 
-      <Modal visible={show} transparent animationType="slide" onRequestClose={close}>
-        <View style={s.overlay}>
-          <View style={s.sheet}>
+      <Modal visible={show} transparent animationType="slide" statusBarTranslucent onRequestClose={close}>
+        <KeyboardAvoidingView
+          style={s.overlay}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
+          <View style={[s.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
             <View style={s.row}>
               <Text style={s.sheetTitle}>
                 {editing
@@ -648,7 +652,7 @@ export default function Recurring(){
               )}
             </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );

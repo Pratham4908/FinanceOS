@@ -140,7 +140,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     transform: [{ scale: 0.98 }]
   },
   primaryText: {
-    color: "#FFFFFF",
+    color: colors.onPrimary,
     fontWeight: "900",
     fontSize: 16,
     letterSpacing: 0.5

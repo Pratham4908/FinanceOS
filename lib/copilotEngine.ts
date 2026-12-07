@@ -40,6 +40,10 @@ export interface FinancialSnapshot {
   netWorth: number;
   thisMonthIncome: number;
   thisMonthExpense: number;
+  lastMonthIncome: number;
+  lastMonthExpense: number;
+  thisWeekIncome: number;
+  thisWeekExpense: number;
   incomeRecordCount: number;
   expenseRecordCount: number;
   transferLikeExpenseCount: number;
@@ -180,6 +184,32 @@ export function buildFinancialSnapshot(
   });
   const thisMonthIncome = incomeRows.reduce((sum, transaction) => sum + Math.max(0, finiteAmount(transaction.amount)), 0);
   const thisMonthExpense = expenseRows.reduce((sum, transaction) => sum + Math.max(0, finiteAmount(transaction.amount)), 0);
+
+  const prevMonthDate = new Date(year, month - 1, 1);
+  const prevYear = prevMonthDate.getFullYear();
+  const prevMonth = prevMonthDate.getMonth();
+  const lastMonthTxns = transactions.filter((transaction) => {
+    const date = parseLedgerDate(transaction.date);
+    return date !== null && date.getFullYear() === prevYear && date.getMonth() === prevMonth;
+  });
+  const lastMonthIncome = lastMonthTxns
+    .filter((t) => t.type === "income")
+    .reduce((sum, t) => sum + Math.max(0, finiteAmount(t.amount)), 0);
+  const lastMonthExpense = lastMonthTxns
+    .filter((t) => t.type === "expense")
+    .reduce((sum, t) => sum + Math.max(0, finiteAmount(t.amount)), 0);
+
+  const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6, 0, 0, 0, 0);
+  const thisWeekTxns = transactions.filter((transaction) => {
+    const date = parseLedgerDate(transaction.date);
+    return date !== null && date.getTime() >= weekStart.getTime() && date.getTime() <= now.getTime();
+  });
+  const thisWeekIncome = thisWeekTxns
+    .filter((t) => t.type === "income")
+    .reduce((sum, t) => sum + Math.max(0, finiteAmount(t.amount)), 0);
+  const thisWeekExpense = thisWeekTxns
+    .filter((t) => t.type === "expense")
+    .reduce((sum, t) => sum + Math.max(0, finiteAmount(t.amount)), 0);
   const savingsRate = thisMonthIncome > 0
     ? Math.round(((thisMonthIncome - thisMonthExpense) / thisMonthIncome) * 1000) / 10
     : null;
@@ -248,6 +278,10 @@ export function buildFinancialSnapshot(
     netWorth: totalAssets - totalLiabilities,
     thisMonthIncome,
     thisMonthExpense,
+    lastMonthIncome,
+    lastMonthExpense,
+    thisWeekIncome,
+    thisWeekExpense,
     incomeRecordCount: incomeRows.length,
     expenseRecordCount: expenseRows.length,
     transferLikeExpenseCount: transferLikeExpenseRows.length,
@@ -451,9 +485,22 @@ export function processFinancialQuery(
     });
   }
 
-  if (lower.includes("how can i save") || lower.includes("how to save") || lower.includes("save money") || lower.includes("cut expenses") || /\bsaving\b/.test(lower)) {
+  if (lower.includes("how can i save") || lower.includes("how to save") || lower.includes("save money") || lower.includes("cut expenses") || lower.includes("can i reduce") || lower.includes("reduce expenses") || /\bsaving\b/.test(lower)) {
     const target = parseSavingsTarget(query);
     if (!target) {
+      const flexibleCategories = snap.topCategories.filter((category) => /food|dining|restaurant|swiggy|zomato|shopping|entertainment|movie|ott|netflix|cab|uber|ola|leisure|subscriptions|personal/i.test(category.category));
+      if ((lower.includes("can i reduce") || lower.includes("reduce") || lower.includes("cut")) && flexibleCategories.length > 0) {
+        const lines = flexibleCategories.slice(0, 3).map((c) => `• ${c.category}: ${formatINR(c.amount)} (${c.percent}%)`).join("\n");
+        const flexSum = flexibleCategories.reduce((s, c) => s + c.amount, 0);
+        return createMessage(`Discretionary categories in your recorded spending this month total ${formatINR(flexSum)}:\n\n${lines}\n\nTrimming 15–20% from these flexible categories could free roughly ${formatINR(Math.round(flexSum * 0.15))} to ${formatINR(Math.round(flexSum * 0.2))}, assuming current patterns stay similar.`, {
+          metrics: [
+            { label: "Flexible spend", value: formatINR(flexSum), color: "gold" },
+            { label: "Top discretionary", value: flexibleCategories[0].category, color: "blue" },
+          ],
+          actionCard: { type: "adjust_budget", title: "Review Budgets", subtitle: "Set tighter limits on flexible categories", actionLabel: "Open Budgets", route: "/budgets" },
+          followUps: ["Compare this month with last month", "What is my biggest expense category?"],
+        });
+      }
       return createMessage("I can help make a savings plan. Tell me a target amount, for example “How can I save ₹2,000 next month?” I can compare it with spending recorded in your categories.", {
         actionCard: { type: "deposit_savings", title: "Review Savings", subtitle: "See the savings records you have entered", actionLabel: "Open Savings", route: "/savings" },
         followUps: ["How can I save ₹2,000 next month?", "Where did my money go this month?"],
@@ -476,10 +523,11 @@ export function processFinancialQuery(
     });
   }
 
-  if (lower.includes("explain my investment") || lower.includes("explain investments") || lower.includes("my portfolio") || lower.includes("stocks and mutual funds") || lower.includes("investment summary") || lower.includes("fixed deposit")) {
+  if (lower.includes("explain my investment") || lower.includes("explain investments") || lower.includes("my portfolio") || lower.includes("investment portfolio") || lower.includes("portfolio performing") || lower.includes("stocks and mutual funds") || lower.includes("investment summary") || lower.includes("fixed deposit")) {
+    const informationalNote = "Informational only: this summary uses values saved in FinanceOS and is not investment advice or a guarantee of returns.";
     const recordedValue = snap.holdingsCurrent + snap.totalFDs;
     if (snap.holdings.length === 0 && snap.activeFDs.length === 0) {
-      return createMessage("There are no investment holdings or fixed deposits saved in FinanceOS yet. Add records if you want them included in this summary; no external portfolio is connected.", {
+      return createMessage(`There are no investment holdings or fixed deposits saved in FinanceOS yet. Add records if you want them included in this summary; no external portfolio is connected.\n\n${informationalNote}`, {
         metrics: [{ label: "Saved holdings", value: "0", color: "blue" }, { label: "Saved fixed deposits", value: "0", color: "gold" }],
         actionCard: { type: "view_investments", title: "Investment records", subtitle: "Add or review the values you track", actionLabel: "Open Investments", route: "/investments" },
       });
@@ -496,7 +544,7 @@ export function processFinancialQuery(
     const returnLine = snap.holdingsInvested > 0
       ? `For holdings with both cost and current values, the recorded difference is ${snap.holdingsGain >= 0 ? "+" : ""}${formatINR(snap.holdingsGain)} (${snap.holdingsGainPercent?.toFixed(1)}%). This uses the prices saved in FinanceOS; check their dates before relying on it.`
       : "A gain or loss isn't available because no holdings cost basis is saved.";
-    return createMessage(`Your saved investment and deposit records total ${formatINR(recordedValue)} using current holding values and fixed-deposit principal.\n\n${allocationLines.join("\n")}\n\n${returnLine}\n\nFD maturity amounts and external account values are not included in this total.`, {
+    return createMessage(`Your saved investment and deposit records total ${formatINR(recordedValue)} using current holding values and fixed-deposit principal.\n\n${allocationLines.join("\n")}\n\n${returnLine}\n\n${informationalNote}`, {
       metrics: [
         { label: "Recorded value", value: formatINR(recordedValue), color: "purple" },
         { label: "Holdings cost", value: formatINR(snap.holdingsInvested), color: "blue" },
@@ -507,7 +555,7 @@ export function processFinancialQuery(
     });
   }
 
-  if (lower.includes("upcoming bill") || lower.includes("bills due") || lower.includes("subscriptions") || lower.includes("payments due")) {
+  if (lower.includes("upcoming bill") || lower.includes("upcoming recurring") || lower.includes("recurring expense") || lower.includes("bills due") || lower.includes("subscriptions") || lower.includes("payments due")) {
     if (snap.upcomingBillOccurrences.length === 0) {
       return createMessage("No active recurring expense is scheduled in the next 30 days in your saved records. This only checks recurring items you entered.", {
         metrics: [{ label: "Due in next 30 days", value: "0", color: "green" }],
@@ -558,6 +606,48 @@ export function processFinancialQuery(
       ],
       actionCard: { type: "view_investments", title: "Net worth and assets", subtitle: "Review the entries included in this estimate", actionLabel: "Open overview", route: "/networth" },
       followUps: ["Show my account balances", "Explain my investments", "Show my fixed deposits"],
+    });
+  }
+
+  if (lower.includes("compare") && (lower.includes("last month") || lower.includes("previous month"))) {
+    const expDiff = snap.thisMonthExpense - snap.lastMonthExpense;
+    const incDiff = snap.thisMonthIncome - snap.lastMonthIncome;
+    const expTrend = expDiff === 0 ? "unchanged compared to" : expDiff > 0 ? `${formatINR(expDiff)} higher than` : `${formatINR(Math.abs(expDiff))} lower than`;
+    return createMessage(
+      `Month-over-month comparison from saved FinanceOS records:\n\n• This month expenses: ${formatINR(snap.thisMonthExpense)} vs Last month: ${formatINR(snap.lastMonthExpense)} (${expTrend} last month)\n• This month income: ${formatINR(snap.thisMonthIncome)} vs Last month: ${formatINR(snap.lastMonthIncome)}`,
+      {
+        metrics: [
+          { label: "This month spend", value: formatINR(snap.thisMonthExpense), color: "rose" },
+          { label: "Last month spend", value: formatINR(snap.lastMonthExpense), color: "blue" },
+          { label: "Spend change", value: `${expDiff >= 0 ? "+" : "-"}${formatINR(Math.abs(expDiff))}`, color: expDiff <= 0 ? "green" : "rose" },
+          { label: "Income change", value: `${incDiff >= 0 ? "+" : "-"}${formatINR(Math.abs(incDiff))}`, color: incDiff >= 0 ? "green" : "gold" },
+        ],
+        followUps: ["Where did my money go this month?", "Which expenses can I reduce?"],
+      }
+    );
+  }
+
+  if (lower.includes("biggest expense category") || lower.includes("largest expense category") || lower.includes("highest spending category") || lower.includes("top category")) {
+    const top = snap.topCategories[0];
+    if (!top) return createMessage("No expense categories are recorded for this month yet.");
+    return createMessage(`Your biggest expense category this month is **${top.category}** at ${formatINR(top.amount)}, making up ${top.percent}% of recorded expenses.`, {
+      metrics: [
+        { label: "Biggest category", value: top.category, color: "gold" },
+        { label: "Amount spent", value: formatINR(top.amount), color: "rose" },
+        { label: "Share of expenses", value: `${top.percent}%`, color: "blue" },
+      ],
+      actionCard: { type: "view_transactions", title: `Review ${top.category}`, subtitle: "Inspect individual expenses", actionLabel: "Open Activity", route: "/(tabs)/transactions" },
+    });
+  }
+
+  if (lower.includes("save this week") || lower.includes("saved this week") || lower.includes("weekly savings")) {
+    const weeklyNet = snap.thisWeekIncome - snap.thisWeekExpense;
+    return createMessage(`Over the last 7 days in saved records, your income is ${formatINR(snap.thisWeekIncome)} and expenses are ${formatINR(snap.thisWeekExpense)}, for a net saved difference of ${formatINR(weeklyNet)}.`, {
+      metrics: [
+        { label: "7-day income", value: formatINR(snap.thisWeekIncome), color: "green" },
+        { label: "7-day expenses", value: formatINR(snap.thisWeekExpense), color: "rose" },
+        { label: "7-day net saved", value: formatINR(weeklyNet), color: weeklyNet >= 0 ? "green" : "rose" },
+      ],
     });
   }
 
@@ -621,7 +711,7 @@ export function processFinancialQuery(
     });
   }
 
-  if (lower.includes("account balance") || lower.includes("bank balance") || lower.includes("liquid cash") || lower.includes("cash balance")) {
+  if (lower.includes("account balance") || lower.includes("bank balance") || lower.includes("liquid cash") || lower.includes("cash balance") || lower.includes("money is available") || lower.includes("available balance") || lower.includes("available money")) {
     if (snap.accountsCount === 0) return createMessage("There are no accounts saved in FinanceOS yet, so I can't summarize a balance. Add an account and enter its current balance.", {
       actionCard: { type: "view_transactions", title: "Add an account", subtitle: "Enter the balances you want to track", actionLabel: "Open Accounts", route: "/accounts" },
     });

@@ -1,6 +1,6 @@
 import { logger } from "./logger";
 import {supabase} from "./supabase";
-import {useFinanceStore} from "./store";
+import {persistCurrentStoreState,useFinanceStore} from "./store";
 import {
   normalizeAccount,
   normalizeTransaction
@@ -47,6 +47,7 @@ export function subscribeToFinanceChanges(
                 x=>x.id!==row.id
               )
           });
+          void persistCurrentStoreState().catch(()=>{});
 
           return;
         }
@@ -82,6 +83,7 @@ export function subscribeToFinanceChanges(
             });
 
           }
+          void persistCurrentStoreState().catch(()=>{});
 
         }
       }
@@ -109,6 +111,7 @@ export function subscribeToFinanceChanges(
                 x=>x.id!==row.id
               )
           });
+          void persistCurrentStoreState().catch(()=>{});
 
           return;
         }
@@ -126,6 +129,7 @@ export function subscribeToFinanceChanges(
               )
             ]
           });
+          void persistCurrentStoreState().catch(()=>{});
 
         }
       }
@@ -152,6 +156,7 @@ export function subscribeToFinanceChanges(
                   x=>x.id!==row.id
                 )
             });
+            void persistCurrentStoreState().catch(()=>{});
 
             logger.info("REALTIME BUDGET DELETE");
 
@@ -193,6 +198,7 @@ export function subscribeToFinanceChanges(
             });
 
           }
+          void persistCurrentStoreState().catch(()=>{});
 
           logger.info("REALTIME BUDGET UPSERT");
         }

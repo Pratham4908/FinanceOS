@@ -1,3 +1,4 @@
+import {isIncomeCashflowTransaction} from "./finance";
 import {Transaction} from "./types";
 
 export type InsightSeverity="info"|"warning"|"critical";
@@ -35,7 +36,7 @@ function expense(t:Transaction){
 }
 
 function income(t:Transaction){
-  return t.type==="income"||t.type==="refund";
+  return isIncomeCashflowTransaction(t);
 }
 
 export function generateInsights(

@@ -80,6 +80,62 @@ class FinanceNotificationCaptureModule(context: ReactApplicationContext) : React
       promise.reject("NOTIFICATION_REMOVE_FAILED", error)
     }
   }
+
+  @ReactMethod
+  fun setSenderRules(trustedJson: String, blockedJson: String, strictVerification: Boolean, promise: Promise) {
+    try {
+      FinanceNotificationListenerService.setSenderRules(
+        reactApplicationContext,
+        trustedJson,
+        blockedJson,
+        strictVerification
+      )
+      promise.resolve(true)
+    } catch (error: Exception) {
+      promise.reject("SENDER_RULES_SAVE_FAILED", error)
+    }
+  }
+
+  @ReactMethod
+  fun getSenderRules(promise: Promise) {
+    try {
+      val rules = FinanceNotificationListenerService.getSenderRules(reactApplicationContext)
+      val map = Arguments.createMap()
+      val trustedArr = Arguments.createArray()
+      rules.trustedSenders.forEach { trustedArr.pushString(it) }
+      val blockedArr = Arguments.createArray()
+      rules.blockedSenders.forEach { blockedArr.pushString(it) }
+      map.putArray("trustedSenders", trustedArr)
+      map.putArray("blockedSenders", blockedArr)
+      map.putBoolean("strictVerification", rules.strictVerification)
+      promise.resolve(map)
+    } catch (error: Exception) {
+      promise.reject("SENDER_RULES_READ_FAILED", error)
+    }
+  }
+
+  @ReactMethod
+  fun getSmsSyncDiagnostics(promise: Promise) {
+    try {
+      val rules = FinanceNotificationListenerService.getSenderRules(reactApplicationContext)
+      var capturedCount = 0
+      var encryptionHealthy = true
+      try {
+        capturedCount = FinanceNotificationListenerService.readCaptured(reactApplicationContext).length()
+      } catch (_: Exception) {
+        encryptionHealthy = false
+      }
+      val map = Arguments.createMap()
+      map.putInt("capturedCount", capturedCount)
+      map.putBoolean("strictVerification", rules.strictVerification)
+      map.putInt("trustedCount", rules.trustedSenders.size)
+      map.putInt("blockedCount", rules.blockedSenders.size)
+      map.putBoolean("encryptionHealthy", encryptionHealthy)
+      promise.resolve(map)
+    } catch (error: Exception) {
+      promise.reject("SMS_DIAGNOSTICS_FAILED", error)
+    }
+  }
 }
 
 class FinanceNotificationCapturePackage : com.facebook.react.ReactPackage {

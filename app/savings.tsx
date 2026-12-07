@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Alert,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -631,7 +632,7 @@ export default function SavingsScreen() {
             <Ionicons
               name={isAlreadySwept ? "checkmark-done-circle" : "flash"}
               size={18}
-              color="#FFFFFF"
+              color={colors.onPrimary}
             />
             <Text style={s.sweepButtonText}>
               {sweeping
@@ -794,10 +795,13 @@ export default function SavingsScreen() {
       </ScrollView>
 
       {/* Manual Deposit / Withdraw Modal */}
-      <Modal visible={showManualModal} transparent animationType="slide" onRequestClose={() => setShowManualModal(false)}>
-        <View style={s.modalOverlay}>
+      <Modal visible={showManualModal} transparent animationType="slide" statusBarTranslucent onRequestClose={() => setShowManualModal(false)}>
+        <KeyboardAvoidingView
+          style={s.modalOverlay}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowManualModal(false)} />
-          <View style={s.modalContainer}>
+          <View style={[s.modalContainer, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>
                 {transferType === "deposit" ? "Deposit to Savings Vault" : "Withdraw from Vault"}
@@ -903,13 +907,13 @@ export default function SavingsScreen() {
                 onPress={() => void handleManualTransfer()}
                 disabled={savingTransfer || sourceAccounts.length === 0}
               >
-                <Text style={[s.modalButtonText, { color: "#FFFFFF" }]}>
+                <Text style={[s.modalButtonText, { color: transferType === "deposit" ? "#FFFFFF" : colors.onPrimary }]}>
                   {savingTransfer ? "Saving…" : transferType === "deposit" ? "Record Deposit" : "Record Withdrawal"}
                 </Text>
               </Pressable>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
@@ -1242,7 +1246,7 @@ const createStyles = (colors: ThemeColors) =>
     sweepButtonText: {
       fontSize: 14,
       fontWeight: "800",
-      color: "#FFFFFF",
+      color: colors.onPrimary,
       letterSpacing: -0.2,
     },
     cardPressed: {

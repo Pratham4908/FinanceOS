@@ -1,7 +1,8 @@
 import React, { useMemo } from "react";
-import { Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { safeGoBack } from "@/lib/navigationBack";
 import { colors, useTheme, ThemeColors } from "@/constants/theme";
 import { formatINR, monthlyCashFlow } from "@/lib/finance";
 import { router } from "expo-router";
@@ -47,9 +48,20 @@ export default function Analytics() {
         },
       ]}
     >
-      <View style={s.header}>
-        <Text style={s.title}>Wealth Analytics</Text>
-        <Text style={s.subtitle}>Deep cash flow intelligence & spend velocity</Text>
+      <View style={s.headerRow}>
+        <Pressable
+          style={s.backBtn}
+          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+          onPress={() => safeGoBack("/finance-more")}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
+          <Ionicons name="arrow-back" size={20} color={colors.text} />
+        </Pressable>
+        <View style={s.header}>
+          <Text style={s.title}>Wealth Analytics</Text>
+          <Text style={s.subtitle}>Deep cash flow intelligence & spend velocity</Text>
+        </View>
       </View>
 
       {/* Savings Rate Hero */}
@@ -115,8 +127,24 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     width: "100%",
     alignSelf: "center",
   },
-  header: {
+  headerRow: {
+    flexDirection: "row",
+    alignItems: "center",
     marginBottom: 20,
+    gap: 12,
+  },
+  backBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  header: {
+    flex: 1,
   },
   title: {
     fontSize: 24,
@@ -173,7 +201,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   track: {
     height: 8,
-    backgroundColor: "rgba(255, 255, 255, 0.08)",
+    backgroundColor: colors.track,
     borderRadius: 4,
     marginTop: 14,
     overflow: "hidden",
@@ -248,7 +276,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   catTrack: {
     height: 6,
-    backgroundColor: "rgba(255, 255, 255, 0.06)",
+    backgroundColor: colors.track,
     borderRadius: 3,
     overflow: "hidden",
   },

@@ -6,6 +6,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import * as Haptics from "expo-haptics";
@@ -15,11 +16,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 export interface RadialSpeedDialProps {
   visible: boolean;
   onClose: () => void;
-  onSelectAction: (action: "expense" | "income" | "transfer" | "sms" | "ai") => void;
+  onSelectAction: (action: "expense" | "income" | "transfer" | "voice" | "sms" | "ai") => void;
 }
 
 interface ActionItem {
-  id: "expense" | "income" | "transfer" | "sms" | "ai";
+  id: "expense" | "income" | "transfer" | "voice" | "sms" | "ai";
   label: string;
   icon: keyof typeof Ionicons.glyphMap;
   color: string;
@@ -35,8 +36,8 @@ const ACTIONS: ActionItem[] = [
     icon: "arrow-down-circle",
     color: "#F43F5E",
     bgColor: "rgba(244, 63, 94, 0.2)",
-    angle: 150,
-    distance: 120,
+    angle: 160,
+    distance: 128,
   },
   {
     id: "income",
@@ -44,8 +45,17 @@ const ACTIONS: ActionItem[] = [
     icon: "arrow-up-circle",
     color: "#10B981",
     bgColor: "rgba(16, 185, 129, 0.2)",
-    angle: 115,
-    distance: 145,
+    angle: 128,
+    distance: 156,
+  },
+  {
+    id: "voice",
+    label: "Voice Entry",
+    icon: "mic",
+    color: "#8B5CF6",
+    bgColor: "rgba(139, 92, 246, 0.24)",
+    angle: 105,
+    distance: 208,
   },
   {
     id: "transfer",
@@ -53,8 +63,8 @@ const ACTIONS: ActionItem[] = [
     icon: "swap-horizontal",
     color: "#38BDF8",
     bgColor: "rgba(56, 189, 248, 0.2)",
-    angle: 80,
-    distance: 155,
+    angle: 75,
+    distance: 208,
   },
   {
     id: "sms",
@@ -62,8 +72,8 @@ const ACTIONS: ActionItem[] = [
     icon: "chatbubble-ellipses",
     color: "#F59E0B",
     bgColor: "rgba(245, 158, 11, 0.2)",
-    angle: 45,
-    distance: 145,
+    angle: 52,
+    distance: 156,
   },
   {
     id: "ai",
@@ -71,8 +81,8 @@ const ACTIONS: ActionItem[] = [
     icon: "sparkles",
     color: "#A855F7",
     bgColor: "rgba(168, 85, 247, 0.2)",
-    angle: 15,
-    distance: 120,
+    angle: 20,
+    distance: 128,
   },
 ];
 
@@ -82,10 +92,12 @@ export function RadialSpeedDial({
   onSelectAction,
 }: RadialSpeedDialProps) {
   const insets = useSafeAreaInsets();
+  const { width: screenWidth } = useWindowDimensions();
+  const radiusScale = Math.min(1.06, Math.max(0.82, (screenWidth - 108) / 240));
   const animValue = useRef(new Animated.Value(0)).current;
   const rotateAnim = useRef(new Animated.Value(0)).current;
   const tabBarHeight = 60 + Math.max(insets.bottom, Platform.OS === "android" ? 6 : 10);
-  const anchorBottom = tabBarHeight - 2;
+  const anchorBottom = tabBarHeight - 10;
 
   useEffect(() => {
     if (visible) {
@@ -138,6 +150,7 @@ export function RadialSpeedDial({
       transparent
       visible={visible}
       animationType="none"
+      statusBarTranslucent
       onRequestClose={onClose}
     >
       <View style={styles.overlay}>
@@ -155,8 +168,9 @@ export function RadialSpeedDial({
         <View style={[styles.fanAnchor, { bottom: anchorBottom }]}>
           {ACTIONS.map((item, idx) => {
             const rad = (item.angle * Math.PI) / 180;
-            const targetX = -Math.cos(rad) * item.distance;
-            const targetY = -Math.sin(rad) * item.distance;
+            const scaledDistance = item.distance * radiusScale;
+            const targetX = -Math.cos(rad) * scaledDistance;
+            const targetY = -Math.sin(rad) * scaledDistance;
 
             const translateX = animValue.interpolate({
               inputRange: [0, 1],
@@ -275,8 +289,8 @@ const styles = StyleSheet.create({
   },
   labelPill: {
     backgroundColor: "rgba(15, 23, 42, 0.92)",
-    width: 106,
-    paddingHorizontal: 8,
+    width: 96,
+    paddingHorizontal: 6,
     paddingVertical: 3,
     borderRadius: 8,
     marginTop: 4,
