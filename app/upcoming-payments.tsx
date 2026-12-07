@@ -119,7 +119,13 @@ export default function UpcomingPaymentsScreen() {
         <View style={s.header}>
           <Pressable
             style={s.backBtn}
-            onPress={() => (router.canGoBack() ? router.back() : router.replace("/(tabs)/home"))}
+            onPress={() => {
+              if (router.canGoBack()) {
+                router.back();
+              } else {
+                router.replace("/(tabs)/home");
+              }
+            }}
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
@@ -168,7 +174,7 @@ export default function UpcomingPaymentsScreen() {
           accessibilityRole="button"
           accessibilityLabel="Add New Upcoming Payment"
         >
-          <Ionicons name="add-circle" size={18} color="#000" />
+          <Ionicons name="add-circle" size={18} color={colors.onPrimary} />
           <Text style={s.addBtnText}>Add a recurring payment</Text>
         </Pressable>
 
@@ -474,7 +480,7 @@ function createStyles(colors: ThemeColors) {
     addBtnText: {
       fontSize: 14,
       fontWeight: "800",
-      color: "#000",
+      color: colors.onPrimary,
     },
     cardsStack: {
       gap: 12,
@@ -751,7 +757,7 @@ function createStyles(colors: ThemeColors) {
     sheetSaveBtnText: {
       fontSize: 14,
       fontWeight: "800",
-      color: "#000",
+      color: colors.onPrimary,
     },
   });
 }

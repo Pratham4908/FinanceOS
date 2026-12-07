@@ -64,6 +64,7 @@ export type FixedDeposit = {
   tenureMonths: number;
   maturityDate: string; // YYYY-MM-DD
   maturityAmount: number;
+  periodicPayoutAmount?: number;
   autoRenewal: boolean;
   payoutOption: "cumulative" | "monthly_payout" | "quarterly_payout";
   taxSaver80C?: boolean;

@@ -4,14 +4,11 @@ import {
   AmbientMoodId,
 } from "../constants/ambientTheme";
 import { AmbientTimeThemeModal } from "../components/AmbientTimeThemeModal";
-import { AmbientMoodPill } from "../components/AmbientMoodPill";
 
-describe("Feature 13: Dynamic Time-of-Day Themes & Ambient Mood Shifter", () => {
-  it("exports AmbientTimeThemeModal and AmbientMoodPill cleanly", () => {
+describe("Dynamic time-of-day themes", () => {
+  it("exports the theme settings modal", () => {
     expect(AmbientTimeThemeModal).toBeDefined();
     expect(typeof AmbientTimeThemeModal).toBe("function");
-    expect(AmbientMoodPill).toBeDefined();
-    expect(typeof AmbientMoodPill).toBe("function");
   });
 
   describe("resolveTimeOfDay logic", () => {

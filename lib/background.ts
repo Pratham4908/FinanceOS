@@ -1,8 +1,9 @@
-import { Platform } from "react-native";
 import { logger } from "./logger";
-import { useFinanceStore } from "./store";
+import {useFinanceStore} from "./store";
+import { processCapturedFinanceMessages } from "./smsAutoSync";
 
-export const FINANCE_BACKGROUND_TASK = "finance-os-background";
+export const FINANCE_BACKGROUND_TASK =
+  "finance-os-background";
 
 /*
  * Process-level registration state.
@@ -13,7 +14,9 @@ export const FINANCE_BACKGROUND_TASK = "finance-os-background";
  * Multiple callers must share the same registration promise
  * instead of racing registerTaskAsync().
  */
-let financeBackgroundRegistration: Promise<boolean> | null = null;
+let financeBackgroundRegistration:
+  Promise<boolean> | null = null;
+
 let financeBackgroundRegistered = false;
 
 /*
@@ -27,11 +30,11 @@ let financeBackgroundRegistered = false;
  * Therefore every background invocation explicitly hydrates
  * local Finance OS state before running automation.
  */
-export async function executeFinanceBackgroundTask() {
-  try {
+export async function executeFinanceBackgroundTask(){
+  try{
     logger.info("FINANCE BACKGROUND EXECUTION START");
 
-    const store = useFinanceStore.getState();
+    const store=useFinanceStore.getState();
 
     /*
      * Load persisted Finance OS state first.
@@ -54,9 +57,14 @@ export async function executeFinanceBackgroundTask() {
 
     logger.info("FINANCE BACKGROUND AUTOMATIONS COMPLETE");
 
+    // Captured bank/SMS messages are imported after local ledger hydration.
+    // Ambiguous account matches remain queued for review.
+    await processCapturedFinanceMessages();
+
     return true;
-  } catch {
+  }catch(error){
     logger.error("FINANCE BACKGROUND TASK FAILED");
+
     return false;
   }
 }
@@ -67,24 +75,31 @@ export async function executeFinanceBackgroundTask() {
  * Expo TaskManager requires the task definition to be
  * available when the native background task wakes the app.
  */
-export function defineFinanceBackgroundTask() {
-  if (Platform.OS === "web") {
-    return false;
-  }
+export function defineFinanceBackgroundTask(){
+  try{
+    const TaskManager=
+      require("expo-task-manager");
 
-  try {
-    const TaskManager = require("expo-task-manager");
+    if(
+      !TaskManager.isTaskDefined(
+        FINANCE_BACKGROUND_TASK
+      )
+    ){
+      TaskManager.defineTask(
+        FINANCE_BACKGROUND_TASK,
+        async()=>{
+          const ok=
+            await executeFinanceBackgroundTask();
 
-    if (!TaskManager.isTaskDefined(FINANCE_BACKGROUND_TASK)) {
-      TaskManager.defineTask(FINANCE_BACKGROUND_TASK, async () => {
-        const ok = await executeFinanceBackgroundTask();
-        return ok;
-      });
+          return ok;
+        }
+      );
     }
 
     return true;
-  } catch {
+  }catch(error){
     logger.error("FINANCE BACKGROUND TASK DEFINE FAILED");
+
     return false;
   }
 }
@@ -98,19 +113,14 @@ export function defineFinanceBackgroundTask() {
  * Therefore the TaskManager definition must exist at module-load
  * time, not only after the root layout effect runs.
  */
-if (Platform.OS !== "web") {
-  defineFinanceBackgroundTask();
-}
+defineFinanceBackgroundTask();
 
-export async function registerFinanceBackgroundTask() {
-  if (Platform.OS === "web") {
-    return false;
-  }
+export async function registerFinanceBackgroundTask(){
 
   /*
    * Already registered in this JS process.
    */
-  if (financeBackgroundRegistered) {
+  if(financeBackgroundRegistered){
     return true;
   }
 
@@ -120,42 +130,54 @@ export async function registerFinanceBackgroundTask() {
    * Return the SAME promise rather than starting a second
    * native registration request.
    */
-  if (financeBackgroundRegistration) {
+  if(financeBackgroundRegistration){
     return financeBackgroundRegistration;
   }
 
-  financeBackgroundRegistration = (async () => {
-    try {
-      const BackgroundTask = require("expo-background-task");
+  financeBackgroundRegistration=(async()=>{
 
-      const defined = defineFinanceBackgroundTask();
+    try{
+      const BackgroundTask=
+        require("expo-background-task");
 
-      if (!defined) {
+      const defined=
+        defineFinanceBackgroundTask();
+
+      if(!defined){
         return false;
       }
 
-      await BackgroundTask.registerTaskAsync(FINANCE_BACKGROUND_TASK, {
-        minimumInterval: 15,
-      });
+      await BackgroundTask.registerTaskAsync(
+        FINANCE_BACKGROUND_TASK,
+        {
+          minimumInterval:15
+        }
+      );
 
-      financeBackgroundRegistered = true;
+      financeBackgroundRegistered=true;
 
       logger.info("FINANCE BACKGROUND TASK REGISTERED");
 
       return true;
-    } catch {
+
+    }catch(error){
+
       logger.warn("FINANCE BACKGROUND TASK REGISTRATION FAILED");
+
       return false;
-    } finally {
+
+    }finally{
+
       /*
        * Keep the completed promise only on success.
        *
        * A failed registration must remain retryable.
        */
-      if (!financeBackgroundRegistered) {
-        financeBackgroundRegistration = null;
+      if(!financeBackgroundRegistered){
+        financeBackgroundRegistration=null;
       }
     }
+
   })();
 
   return financeBackgroundRegistration;

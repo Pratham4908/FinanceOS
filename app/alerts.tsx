@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Platform,
   Pressable,
@@ -11,10 +11,12 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors } from "@/constants/theme";
+import { ThemeColors, useTheme } from "@/constants/theme";
 import { useFinanceStore } from "@/lib/store";
 
 export default function AlertsScreen() {
+  const { colors, isLight } = useTheme();
+  const s = useMemo(() => createStyles(colors), [colors, isLight]);
   const insets = useSafeAreaInsets();
   const [refreshing, setRefreshing] = useState(false);
   const { alerts, refreshAlerts, markAlertRead } = useFinanceStore();
@@ -125,7 +127,7 @@ export default function AlertsScreen() {
   );
 }
 
-const s = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.background,

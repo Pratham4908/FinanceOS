@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useCallback } from "react";
 import {
   Platform,
   Pressable,
@@ -10,9 +10,10 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, useTheme, ThemeColors } from "@/constants/theme";
-import { router } from "expo-router";
-import { signOut } from "@/lib/auth";
+import { router, useFocusEffect } from "expo-router";
 import { BrandLogo } from "@/components/BrandLogo";
+import * as Haptics from "expo-haptics";
+import { getHiddenPagePaths } from "@/lib/pageVisibility";
 
 interface HubItem {
   icon: string;
@@ -26,8 +27,8 @@ interface HubItem {
 const FINTECH_INTEGRATIONS: HubItem[] = [
   {
     icon: "chatbubbles-outline",
-    title: "SMS Transaction Parser",
-    sub: "Manually parse pasted messages or clipboard text",
+    title: "SMS Parser",
+    sub: "Review and import messages",
     path: "/sms-tracker",
     badge: "MANUAL",
     badgeColor: colors.primary,
@@ -35,69 +36,113 @@ const FINTECH_INTEGRATIONS: HubItem[] = [
   {
     icon: "wallet-outline",
     title: "Accounts & Banks",
-    sub: "Manage local account records and balances",
+    sub: "Accounts and balances",
     path: "/accounts",
   },
   {
     icon: "document-text-outline",
-    title: "Statement & Data Vault",
-    sub: "Import CSV, export JSON, statements",
+    title: "Data & Backups",
+    sub: "Import, export and restore records",
     path: "/data",
   },
   {
     icon: "folder-open-outline",
     title: "Financial Documents",
-    sub: "Receipts, tax filings & guarantees",
+    sub: "Receipts and tax documents",
     path: "/documents",
+  },
+];
+
+const WEALTH_AND_SAVINGS: HubItem[] = [
+  {
+    icon: "shield-checkmark-outline",
+    title: "Savings & Wealth Vault",
+    sub: "Unused-budget rules and totals",
+    path: "/savings",
+    badge: "SETUP",
+    badgeColor: "#10B981",
+  },
+  {
+    icon: "lock-closed-outline",
+    title: "Fixed Deposits (FDs)",
+    sub: "Principal, terms, and maturity",
+    path: "/fixed-deposits",
+    badge: "TRACKER",
+    badgeColor: "#F59E0B",
   },
 ];
 
 const PLANNING_MODULES: HubItem[] = [
   {
-    icon: "calculator-outline",
-    title: "Sovereign Tax & Wealth Vault",
-    sub: "315 Indian tax rules, SGB, PPF, SCSS & SSY sentinels",
-    path: "/sovereign-tax",
-    badge: "315 RULES",
-    badgeColor: colors.primary,
-  },
-  {
-    icon: "pie-chart-outline",
-    title: "Category Budgets",
-    sub: "Monthly spending limits & alerts",
-    path: "/budgets",
-  },
-  {
     icon: "repeat-outline",
     title: "Recurring Subscriptions",
-    sub: "Scheduled auto-debits & calendar",
+    sub: "Manage recurring income and payments",
     path: "/recurring",
   },
   {
-    icon: "flag-outline",
-    title: "Financial Goals",
-    sub: "Milestones, targets & progress",
-    path: "/goals",
+    icon: "calendar-outline",
+    title: "Calendar & due dates",
+    sub: "Review payments, goals, and reminders",
+    path: "/calendar",
   },
 ];
 
-const SECURITY_VAULT: HubItem[] = [
+const TRACK_AND_REVIEW: HubItem[] = [
   {
-    icon: "shield-checkmark-outline",
-    title: "Security & Privacy",
-    sub: "Privacy mode and credential safety",
-    path: "/security",
+    icon: "cube-outline",
+    title: "Assets",
+    sub: "Owned property and valuables",
+    path: "/more-assets",
   },
   {
-    icon: "cloud-upload-outline",
-    title: "Supabase Cloud Sync",
-    sub: "Manual ledger and cloud sync when configured",
-    path: "/sync",
+    icon: "card-outline",
+    title: "Liabilities",
+    sub: "Loans and outstanding balances",
+    path: "/liabilities",
   },
+  {
+    icon: "trending-up-outline",
+    title: "Investments",
+    sub: "Holdings and activity",
+    path: "/investments",
+  },
+  {
+    icon: "pie-chart-outline",
+    title: "Wealth analytics",
+    sub: "Cash flow and spending",
+    path: "/more-analytics",
+  },
+  {
+    icon: "bar-chart-outline",
+    title: "Reports",
+    sub: "Monthly income and spending",
+    path: "/reports",
+  },
+  {
+    icon: "bulb-outline",
+    title: "Insights",
+    sub: "Patterns in your records",
+    path: "/insights",
+  },
+  {
+    icon: "notifications-outline",
+    title: "Alerts",
+    sub: "Reminders from saved records",
+    path: "/alerts",
+  },
+  {
+    icon: "wallet-outline",
+    title: "Net worth",
+    sub: "Accounts, assets, and debts",
+    path: "/networth",
+  },
+];
+
+const PREFERENCES: HubItem[] = [
   {
     icon: "settings-outline",
     title: "System Preferences",
-    sub: "Ledger currencies, notifications & formats",
+    sub: "Appearance, message import, privacy, and cloud",
     path: "/settings",
   },
 ];
@@ -106,29 +151,42 @@ export default function More() {
   const { colors, isLight } = useTheme();
   const s = React.useMemo(() => createStyles(colors), [colors, isLight]);
   const insets = useSafeAreaInsets();
+  const [hiddenPagePaths, setHiddenPagePaths] = React.useState<string[]>([]);
+  const [visibilityLoaded, setVisibilityLoaded] = React.useState(false);
 
-  const handleSignOut = async () => {
-    await signOut();
-    router.replace("/auth");
-  };
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    void getHiddenPagePaths().then((paths) => {
+      if (!active) return;
+      setHiddenPagePaths(paths);
+      setVisibilityLoaded(true);
+    });
+    return () => { active = false; };
+  }, []));
 
-  const renderSection = (title: string, sub: string, items: HubItem[]) => (
-    <View style={s.section}>
-      <Text style={s.sectionHeaderTitle}>{title}</Text>
-      <Text style={s.sectionHeaderSub}>{sub}</Text>
-      <View style={s.sectionCard}>
-        {items.map((item, idx) => (
+  const renderSection = (title: string, sub: string, items: HubItem[]) => {
+    const visibleItems = items.filter((item) => !hiddenPagePaths.includes(item.path));
+    if (!visibleItems.length) return null;
+    return (
+      <View style={s.section}>
+        <Text style={s.sectionHeaderTitle}>{title}</Text>
+        <Text style={s.sectionHeaderSub}>{sub}</Text>
+        <View style={s.sectionCard}>
+        {visibleItems.map((item, idx) => (
           <Pressable
             key={item.title}
             style={({ pressed }) => [
               s.itemRow,
-              idx < items.length - 1 && s.itemBorder,
+              idx < visibleItems.length - 1 && s.itemBorder,
               pressed && s.itemRowPressed,
             ]}
-            onPress={() => router.push(item.path as any)}
+            onPress={() => {
+              void Haptics.selectionAsync().catch(() => {});
+              router.push(item.path as any);
+            }}
             accessibilityRole="button"
-            accessibilityLabel={item.title}
-            accessibilityHint={item.sub}
+            accessibilityLabel={`${item.title}. ${item.sub}`}
+            accessibilityHint={`Opens ${item.title}.`}
           >
             <View style={s.iconWrapper}>
               <Ionicons name={item.icon as any} size={20} color={colors.primary} />
@@ -136,7 +194,9 @@ export default function More() {
 
             <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
               <View style={s.titleRow}>
-                <Text style={s.itemName} numberOfLines={1}>{item.title}</Text>
+                <Text style={s.itemName} numberOfLines={2}>
+                  {item.title}
+                </Text>
                 {item.badge && (
                   <View style={[s.badgeBox, { borderColor: item.badgeColor || colors.primary }]}>
                     <Text style={[s.badgeText, { color: item.badgeColor || colors.primary }]}>
@@ -153,9 +213,10 @@ export default function More() {
             <Ionicons name="chevron-forward" size={16} color={colors.muted} />
           </Pressable>
         ))}
+        </View>
       </View>
-    </View>
-  );
+    );
+  };
 
   return (
     <ScrollView
@@ -173,39 +234,49 @@ export default function More() {
         <BrandLogo size="sm" />
         <View style={{ flex: 1, marginLeft: 14 }}>
           <Text style={s.headerTitle}>More</Text>
-          <Text style={s.headerSub}>Manage your money and preferences</Text>
+          <Text style={s.headerSub}>Accounts, plans, and preferences</Text>
         </View>
+        <Pressable
+          style={({ pressed }) => [s.homeButton, pressed && s.itemRowPressed]}
+          onPress={() => router.replace("/(tabs)/home")}
+          accessibilityRole="button"
+          accessibilityLabel="Return to Home"
+        >
+          <Ionicons name="home-outline" size={18} color={colors.primary} />
+        </Pressable>
       </View>
 
       {/* FinTech Integrations */}
-      {renderSection(
+      {visibilityLoaded && renderSection(
         "Manage",
         "Accounts and your financial data",
         FINTECH_INTEGRATIONS
       )}
 
-      {renderSection(
-        "Plan ahead",
-        "Budgets, recurring payments, and goals",
+      {visibilityLoaded && renderSection(
+        "Schedule",
+        "Recurring payments and due dates",
         PLANNING_MODULES
+      )}
+
+      {visibilityLoaded && renderSection(
+        "Track & review",
+        "Your wider financial picture and monthly patterns",
+        TRACK_AND_REVIEW
+      )}
+
+      {visibilityLoaded && renderSection(
+        "Savings & Term Deposits",
+        "Month-end budget sweeps and fixed deposits",
+        WEALTH_AND_SAVINGS
       )}
 
       {renderSection(
         "Preferences",
-        "App security and settings",
-        SECURITY_VAULT
+        "Appearance, privacy, and account",
+        PREFERENCES
       )}
 
-      {/* Sign Out Button */}
-      <Pressable
-        style={({ pressed }) => [s.logoutBtn, pressed && s.logoutPressed]}
-        onPress={handleSignOut}
-        accessibilityRole="button"
-        accessibilityLabel="Sign out of FinanceOS"
-      >
-        <Ionicons name="log-out-outline" size={18} color={colors.rose} />
-        <Text style={s.logoutText}>Sign Out</Text>
-      </Pressable>
     </ScrollView>
   );
 }
@@ -216,7 +287,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     backgroundColor: colors.background,
   },
   content: {
-    padding: 18,
+    padding: 16,
     maxWidth: 800,
     width: "100%",
     alignSelf: "center",
@@ -226,10 +297,21 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     alignItems: "center",
     backgroundColor: colors.card,
     borderRadius: 22,
-    padding: 18,
+    padding: 14,
     borderWidth: 1,
     borderColor: colors.border,
-    marginBottom: 24,
+    marginBottom: 18,
+  },
+  homeButton: {
+    width: 40,
+    height: 40,
+    flexShrink: 0,
+    borderRadius: 13,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(16, 185, 129, 0.1)",
+    borderWidth: 1,
+    borderColor: "rgba(16, 185, 129, 0.28)",
   },
   headerTitle: {
     fontSize: 20,
@@ -244,7 +326,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontWeight: "600",
   },
   section: {
-    marginBottom: 22,
+    marginBottom: 16,
   },
   sectionHeaderTitle: {
     fontSize: 14,
@@ -269,7 +351,9 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   itemRow: {
     flexDirection: "row",
     alignItems: "center",
-    padding: 15,
+    minHeight: 62,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
   itemBorder: {
     borderBottomWidth: 1,
@@ -290,8 +374,11 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
+    minWidth: 0,
   },
   itemName: {
+    flexShrink: 1,
+    minWidth: 0,
     fontSize: 14,
     fontWeight: "800",
     color: colors.text,
@@ -300,8 +387,10 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontSize: 11,
     color: colors.secondary,
     marginTop: 2,
+    lineHeight: 15,
   },
   badgeBox: {
+    flexShrink: 0,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 6,
@@ -311,25 +400,5 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontSize: 8,
     fontWeight: "900",
     letterSpacing: 0.5,
-  },
-  logoutBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(244, 63, 94, 0.1)",
-    height: 52,
-    borderRadius: 16,
-    gap: 8,
-    borderWidth: 1,
-    borderColor: "rgba(244, 63, 94, 0.25)",
-    marginTop: 10,
-  },
-  logoutPressed: {
-    opacity: 0.8,
-  },
-  logoutText: {
-    fontSize: 14,
-    fontWeight: "900",
-    color: colors.rose,
   },
 });

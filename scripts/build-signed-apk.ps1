@@ -24,24 +24,63 @@ if ($missingSigningVariables.Count -gt 0) {
     throw "Missing signing environment variables: $($missingSigningVariables -join ', ')"
 }
 
-$gradleCache = "C:\Users\VICTUS\.gradle\caches"
+$gradleCache = Join-Path $env:USERPROFILE ".gradle\caches\modules-2\files-2.1"
 
-$apksig = "C:\Users\VICTUS\.gradle\caches\modules-2\files-2.1\com.android.tools.build\apksig\8.12.0\f005788487574c7d6ba23dea63bf8cb3a4f164a6\apksig-8.12.0.jar"
-$apkzlib = "C:\Users\VICTUS\.gradle\caches\modules-2\files-2.1\com.android.tools.build\apkzlib\8.12.0\ea2327cd7a67c0fc9a4d26f035b922dff11c7219\apkzlib-8.12.0.jar"
-$guava = "C:\Users\VICTUS\.gradle\caches\modules-2\files-2.1\com.google.guava\guava\28.1-jre\b0e91dcb6a44ffb6221b5027e12a5cb34b841145\guava-28.1-jre.jar"
-$failureaccess = "C:\Users\VICTUS\.gradle\caches\modules-2\files-2.1\com.google.guava\failureaccess\1.0.1\1dcf1de382a0bf95a3d8b0849546c88bac1292c9\failureaccess-1.0.1.jar"
-$jsr305 = "C:\Users\VICTUS\.gradle\caches\modules-2\files-2.1\com.google.code.findbugs\jsr305\3.0.2\25ea2e8b0c338a877313bd4672d3fe056ea78f0d\jsr305-3.0.2.jar"
+function Resolve-CachedJar([string]$group, [string]$artifact) {
+    $artifactDir = Join-Path (Join-Path $gradleCache $group) $artifact
+    if (-not (Test-Path -LiteralPath $artifactDir -PathType Container)) {
+        throw "Missing Gradle cached artifact directory: $artifactDir"
+    }
+    $jar = Get-ChildItem -LiteralPath $artifactDir -Recurse -Filter "*.jar" |
+        Where-Object { $_.Name -notmatch '-sources\.jar$|-javadoc\.jar$' } |
+        Sort-Object FullName -Descending |
+        Select-Object -First 1
+    if (-not $jar) {
+        throw "Could not find JAR for $group/$artifact in $artifactDir"
+    }
+    return $jar.FullName
+}
 
-$classpath = "$apksig;$apkzlib;$guava;$failureaccess;$jsr305;."
+$apksig = Resolve-CachedJar "com.android.tools.build" "apksig"
+$apkzlib = Resolve-CachedJar "com.android.tools.build" "apkzlib"
+$guava = Resolve-CachedJar "com.google.guava" "guava"
+$failureaccess = Resolve-CachedJar "com.google.guava" "failureaccess"
+$jsr305 = Resolve-CachedJar "com.google.code.findbugs" "jsr305"
+$listenablefuture = Resolve-CachedJar "com.google.guava" "listenablefuture"
+
+$classpath = "$apksig;$apkzlib;$guava;$failureaccess;$jsr305;$listenablefuture;."
 
 $javac = "C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot\bin\javac.exe"
 $java = "C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot\bin\java.exe"
+$projectRoot = Split-Path -Parent $PSScriptRoot
+$androidProject = Join-Path $projectRoot "android"
+$apkPath = $env:FINANCEOS_OUTPUT_APK
+if ([string]::IsNullOrWhiteSpace($apkPath)) {
+    $apkPath = Join-Path $projectRoot "FinanceOS-release.apk"
+} elseif (-not [System.IO.Path]::IsPathRooted($apkPath)) {
+    $apkPath = Join-Path $projectRoot $apkPath
+}
+$env:FINANCEOS_OUTPUT_APK = $apkPath
 
-Write-Host "Compiling scripts/PackageAndSignApk.java..."
-& $javac -cp $classpath scripts/PackageAndSignApk.java
+Write-Host "Building the current Android release APK..."
+Push-Location -LiteralPath $androidProject
+try {
+    & .\gradlew.bat :app:assembleRelease -PnewArchEnabled=false
+    if ($LASTEXITCODE -ne 0) {
+        throw "Gradle release build failed with exit code $LASTEXITCODE"
+    }
+} finally {
+    Pop-Location
+}
 
-Write-Host "Running scripts.PackageAndSignApk..."
-& $java -cp $classpath scripts.PackageAndSignApk
+Write-Host "Compiling the current Gradle APK signer..."
+& $javac -cp $classpath scripts/SignGradleApk.java
+if ($LASTEXITCODE -ne 0) {
+    throw "Could not compile the current Gradle APK signer."
+}
+
+Write-Host "Signing android/app/build/outputs/apk/release/app-release-unsigned.apk..."
+& $java -cp $classpath scripts.SignGradleApk
 
 if ($LASTEXITCODE -ne 0) {
     Write-Error "Failed with exit code $LASTEXITCODE"
@@ -50,8 +89,6 @@ if ($LASTEXITCODE -ne 0) {
 
 # Install on authorized ADB devices when one is available. Set
 # FINANCEOS_ADB_DEVICE to target a single device (for example, an emulator).
-$projectRoot = Split-Path -Parent $PSScriptRoot
-$apkPath = Join-Path $projectRoot "FinanceOS-release.apk"
 $requestedDeviceId = $env:FINANCEOS_ADB_DEVICE
 $sdkRoot = $env:ANDROID_SDK_ROOT
 if ([string]::IsNullOrWhiteSpace($sdkRoot)) {

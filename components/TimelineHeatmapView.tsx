@@ -9,7 +9,9 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
+import { ThemeColors, useTheme } from "@/constants/theme";
 import { formatINR } from "@/lib/finance";
+import { getTransactionWeekKey, getTransactionWeekLabel, transactionCashFlowDirection } from "@/lib/transactionFilters";
 import { Transaction } from "@/lib/types";
 
 export type TimelineResolution = "daily" | "weekly" | "monthly";
@@ -35,9 +37,11 @@ export function TimelineHeatmapView({
   onSelectWeek,
   hideBalances = false,
 }: TimelineHeatmapViewProps) {
+  const { colors, isLight } = useTheme();
+  const s = useMemo(() => createStyles(colors, isLight), [colors, isLight]);
   // Calendar month state
-  const [currentYear, setCurrentYear] = useState(2026);
-  const [currentMonth, setCurrentMonth] = useState(9); // 0-indexed: 9 = October
+  const [currentYear, setCurrentYear] = useState(() => new Date().getFullYear());
+  const [currentMonth, setCurrentMonth] = useState(() => new Date().getMonth());
 
   const monthNames = [
     "January", "February", "March", "April", "May", "June",
@@ -50,14 +54,16 @@ export function TimelineHeatmapView({
 
     transactions.forEach((tx) => {
       const d = new Date(tx.date);
+      if (!Number.isFinite(d.getTime())) return;
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
         d.getDate()
       ).padStart(2, "0")}`;
 
       const cur = map.get(key) || { total: 0, count: 0, incomeTotal: 0 };
-      if (tx.type === "expense") {
+      const direction = transactionCashFlowDirection(tx);
+      if (direction === "expense") {
         cur.total += tx.amount;
-      } else if (tx.type === "income") {
+      } else if (direction === "income") {
         cur.incomeTotal += tx.amount;
       }
       cur.count += 1;
@@ -101,6 +107,7 @@ export function TimelineHeatmapView({
     const map = new Map<
       string,
       {
+        weekKey: string;
         weekLabel: string;
         dateRange: string;
         expense: number;
@@ -112,12 +119,12 @@ export function TimelineHeatmapView({
 
     transactions.forEach((tx) => {
       const d = new Date(tx.date);
-      // Rough week of year calculation
-      const firstJan = new Date(d.getFullYear(), 0, 1);
-      const weekNum = Math.ceil(((d.getTime() - firstJan.getTime()) / 86400000 + firstJan.getDay() + 1) / 7);
-      const weekLabel = `W${weekNum}`;
+      const weekKey = getTransactionWeekKey(d);
+      if (!weekKey) return;
+      const weekLabel = getTransactionWeekLabel(weekKey);
 
-      const cur = map.get(weekLabel) || {
+      const cur = map.get(weekKey) || {
+        weekKey,
         weekLabel,
         dateRange: `${d.toLocaleDateString("en-IN", { month: "short" })} Cluster`,
         expense: 0,
@@ -126,24 +133,25 @@ export function TimelineHeatmapView({
         topCategories: new Set<string>(),
       };
 
-      if (tx.type === "expense") cur.expense += tx.amount;
-      if (tx.type === "income") cur.income += tx.amount;
+      const direction = transactionCashFlowDirection(tx);
+      if (direction === "expense") cur.expense += tx.amount;
+      if (direction === "income") cur.income += tx.amount;
       cur.count += 1;
       if (tx.category) cur.topCategories.add(tx.category);
 
-      map.set(weekLabel, cur);
+      map.set(weekKey, cur);
     });
 
-    return Array.from(map.values()).sort((a, b) => b.weekLabel.localeCompare(a.weekLabel));
+    return Array.from(map.values()).sort((a, b) => b.weekKey.localeCompare(a.weekKey));
   }, [transactions]);
 
   // Color helper for heatmap cells
   const getCellColor = (spend: number) => {
-    if (spend === 0) return "rgba(255, 255, 255, 0.04)";
+    if (spend === 0) return isLight ? colors.surface : "rgba(255, 255, 255, 0.04)";
     if (spend < 500) return "rgba(16, 185, 129, 0.28)";
     if (spend < 2000) return "rgba(16, 185, 129, 0.58)";
-    if (spend < 5000) return "#10B981";
-    return "#F43F5E"; // Peak spend alert
+    if (spend < 5000) return colors.green;
+    return colors.red; // Peak spend alert
   };
 
   const handlePrevMonth = () => {
@@ -218,7 +226,7 @@ export function TimelineHeatmapView({
       {/* ZOOM RESOLUTION BAR */}
       <View style={s.zoomBar}>
         <View style={s.zoomLeftLabelRow}>
-          <Ionicons name="expand-outline" size={13} color="#10B981" />
+          <Ionicons name="expand-outline" size={13} color={colors.green} />
           <Text style={s.zoomTitle}>Timeline Resolution</Text>
         </View>
 
@@ -236,7 +244,7 @@ export function TimelineHeatmapView({
             <Ionicons
               name="list"
               size={12}
-              color={currentResolution === "daily" ? "#052E16" : "#94A3B8"}
+              color={currentResolution === "daily" ? colors.onPrimary : colors.secondary}
             />
             <Text
               style={[
@@ -261,7 +269,7 @@ export function TimelineHeatmapView({
             <Ionicons
               name="layers"
               size={12}
-              color={currentResolution === "weekly" ? "#052E16" : "#94A3B8"}
+              color={currentResolution === "weekly" ? colors.onPrimary : colors.secondary}
             />
             <Text
               style={[
@@ -286,7 +294,7 @@ export function TimelineHeatmapView({
             <Ionicons
               name="grid"
               size={12}
-              color={currentResolution === "monthly" ? "#052E16" : "#94A3B8"}
+              color={currentResolution === "monthly" ? colors.onPrimary : colors.secondary}
             />
             <Text
               style={[
@@ -306,13 +314,13 @@ export function TimelineHeatmapView({
           {/* Month Selector */}
           <View style={s.monthNavRow}>
             <Pressable onPress={handlePrevMonth} style={s.monthNavBtn}>
-              <Ionicons name="chevron-back" size={16} color="#94A3B8" />
+              <Ionicons name="chevron-back" size={16} color={colors.secondary} />
             </Pressable>
             <Text style={s.monthTitle}>
               {monthNames[currentMonth]} {currentYear}
             </Text>
             <Pressable onPress={handleNextMonth} style={s.monthNavBtn}>
-              <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+              <Ionicons name="chevron-forward" size={16} color={colors.secondary} />
             </Pressable>
           </View>
 
@@ -368,11 +376,11 @@ export function TimelineHeatmapView({
           {/* Heatmap Legend */}
           <View style={s.legendRow}>
             <Text style={s.legendLabel}>Less</Text>
-            <View style={[s.legendBox, { backgroundColor: "rgba(255, 255, 255, 0.05)" }]} />
+            <View style={[s.legendBox, { backgroundColor: isLight ? colors.surface : "rgba(255, 255, 255, 0.05)" }]} />
             <View style={[s.legendBox, { backgroundColor: "rgba(16, 185, 129, 0.28)" }]} />
             <View style={[s.legendBox, { backgroundColor: "rgba(16, 185, 129, 0.58)" }]} />
-            <View style={[s.legendBox, { backgroundColor: "#10B981" }]} />
-            <View style={[s.legendBox, { backgroundColor: "#F43F5E" }]} />
+            <View style={[s.legendBox, { backgroundColor: colors.green }]} />
+            <View style={[s.legendBox, { backgroundColor: colors.red }]} />
             <Text style={s.legendLabel}>More</Text>
           </View>
 
@@ -390,7 +398,7 @@ export function TimelineHeatmapView({
                 style={s.clearDateBtn}
                 onPress={() => onSelectDate(null)}
               >
-                <Ionicons name="close-circle" size={16} color="#94A3B8" />
+                <Ionicons name="close-circle" size={16} color={colors.secondary} />
                 <Text style={s.clearDateText}>Clear</Text>
               </Pressable>
             </View>
@@ -404,18 +412,18 @@ export function TimelineHeatmapView({
           <Text style={s.clusterHeaderTitle}>Weekly Expenditure Clusters</Text>
           <View style={s.weeklyCardsStack}>
             {weeklyClusters.map((cluster) => {
-              const isSelected = selectedWeek === cluster.weekLabel;
+              const isSelected = selectedWeek === cluster.weekKey;
 
               return (
                 <Pressable
-                  key={cluster.weekLabel}
+                  key={cluster.weekKey}
                   style={[
                     s.weeklyClusterCard,
                     isSelected && s.weeklyClusterCardSelected,
                   ]}
                   onPress={() => {
                     void Haptics.selectionAsync();
-                    onSelectWeek(isSelected ? null : cluster.weekLabel);
+                    onSelectWeek(isSelected ? null : cluster.weekKey);
                   }}
                 >
                   <View style={s.clusterHeader}>
@@ -465,10 +473,10 @@ export function TimelineHeatmapView({
   );
 }
 
-const s = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isLight: boolean) => StyleSheet.create({
   card: {
-    backgroundColor: "#0F172A",
-    borderColor: "rgba(16, 185, 129, 0.22)",
+    backgroundColor: colors.card,
+    borderColor: isLight ? colors.border : "rgba(16, 185, 129, 0.22)",
     borderWidth: 1,
     borderRadius: 20,
     padding: 14,
@@ -487,17 +495,17 @@ const s = StyleSheet.create({
   zoomTitle: {
     fontSize: 11,
     fontWeight: "800",
-    color: "#94A3B8",
+    color: colors.secondary,
     textTransform: "uppercase",
     letterSpacing: 0.4,
   },
   resolutionPills: {
     flexDirection: "row",
-    backgroundColor: "rgba(255, 255, 255, 0.06)",
+    backgroundColor: colors.surface,
     borderRadius: 12,
     padding: 2,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: colors.border,
   },
   resPill: {
     flexDirection: "row",
@@ -508,22 +516,22 @@ const s = StyleSheet.create({
     borderRadius: 10,
   },
   resPillActive: {
-    backgroundColor: "#10B981",
+    backgroundColor: colors.green,
   },
   resPillText: {
     fontSize: 11,
     fontWeight: "700",
-    color: "#94A3B8",
+    color: colors.secondary,
   },
   resPillTextActive: {
-    color: "#052E16",
+    color: colors.onPrimary,
     fontWeight: "900",
   },
   heatmapContainer: {
     marginTop: 14,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: "rgba(255, 255, 255, 0.06)",
+    borderTopColor: colors.border,
   },
   monthNavRow: {
     flexDirection: "row",
@@ -538,7 +546,7 @@ const s = StyleSheet.create({
   monthTitle: {
     fontSize: 14,
     fontWeight: "900",
-    color: "#FFFFFF",
+    color: colors.text,
   },
   dowRow: {
     flexDirection: "row",
@@ -550,7 +558,7 @@ const s = StyleSheet.create({
     textAlign: "center",
     fontSize: 10.5,
     fontWeight: "800",
-    color: "#64748B",
+    color: colors.muted,
   },
   gridContainer: {
     flexDirection: "row",
@@ -569,12 +577,12 @@ const s = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.04)",
+    borderColor: colors.border,
   },
   dayCellSelected: {
-    borderColor: "#38BDF8",
+    borderColor: colors.primary,
     borderWidth: 2,
-    shadowColor: "#38BDF8",
+    shadowColor: colors.primary,
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.8,
     shadowRadius: 6,
@@ -583,7 +591,7 @@ const s = StyleSheet.create({
   dayNumber: {
     fontSize: 11,
     fontWeight: "700",
-    color: "#94A3B8",
+    color: colors.secondary,
   },
   legendRow: {
     flexDirection: "row",
@@ -594,7 +602,7 @@ const s = StyleSheet.create({
   },
   legendLabel: {
     fontSize: 9.5,
-    color: "#64748B",
+    color: colors.muted,
     fontWeight: "700",
     marginHorizontal: 4,
   },
@@ -607,9 +615,9 @@ const s = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    backgroundColor: "rgba(56, 189, 248, 0.1)",
+    backgroundColor: colors.surfaceBlue,
     borderWidth: 1,
-    borderColor: "rgba(56, 189, 248, 0.3)",
+    borderColor: colors.borderStrong,
     borderRadius: 12,
     padding: 10,
     marginTop: 12,
@@ -617,11 +625,11 @@ const s = StyleSheet.create({
   selectedDateTitle: {
     fontSize: 12,
     fontWeight: "800",
-    color: "#38BDF8",
+    color: colors.primary,
   },
   selectedDateSub: {
     fontSize: 10.5,
-    color: "#94A3B8",
+    color: colors.secondary,
     fontWeight: "600",
     marginTop: 2,
   },
@@ -633,19 +641,19 @@ const s = StyleSheet.create({
   },
   clearDateText: {
     fontSize: 11,
-    color: "#94A3B8",
+    color: colors.secondary,
     fontWeight: "700",
   },
   weeklyContainer: {
     marginTop: 14,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: "rgba(255, 255, 255, 0.06)",
+    borderTopColor: colors.border,
   },
   clusterHeaderTitle: {
     fontSize: 11.5,
     fontWeight: "800",
-    color: "#94A3B8",
+    color: colors.secondary,
     marginBottom: 10,
     textTransform: "uppercase",
   },
@@ -653,15 +661,15 @@ const s = StyleSheet.create({
     gap: 10,
   },
   weeklyClusterCard: {
-    backgroundColor: "rgba(255, 255, 255, 0.03)",
+    backgroundColor: colors.cardElevated,
     borderRadius: 14,
     padding: 12,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.06)",
+    borderColor: colors.border,
   },
   weeklyClusterCardSelected: {
-    borderColor: "#10B981",
-    backgroundColor: "rgba(16, 185, 129, 0.08)",
+    borderColor: colors.green,
+    backgroundColor: colors.lightGreen,
   },
   clusterHeader: {
     flexDirection: "row",
@@ -670,7 +678,7 @@ const s = StyleSheet.create({
     marginBottom: 8,
   },
   weekTag: {
-    backgroundColor: "rgba(16, 185, 129, 0.16)",
+    backgroundColor: colors.lightGreen,
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 6,
@@ -678,11 +686,11 @@ const s = StyleSheet.create({
   weekTagText: {
     fontSize: 11,
     fontWeight: "800",
-    color: "#34D399",
+    color: colors.green,
   },
   clusterCountText: {
     fontSize: 10.5,
-    color: "#64748B",
+    color: colors.muted,
     fontWeight: "700",
   },
   clusterAmountRow: {
@@ -693,19 +701,19 @@ const s = StyleSheet.create({
   },
   clusterAmountLabel: {
     fontSize: 10,
-    color: "#64748B",
+    color: colors.muted,
     fontWeight: "600",
   },
   clusterExpenseText: {
     fontSize: 15,
     fontWeight: "900",
-    color: "#FFFFFF",
+    color: colors.text,
     marginTop: 2,
   },
   clusterIncomeText: {
     fontSize: 15,
     fontWeight: "900",
-    color: "#10B981",
+    color: colors.green,
     marginTop: 2,
   },
   clusterCatRow: {
@@ -713,14 +721,14 @@ const s = StyleSheet.create({
     gap: 6,
   },
   clusterCatPill: {
-    backgroundColor: "rgba(255, 255, 255, 0.05)",
+    backgroundColor: colors.surface,
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 6,
   },
   clusterCatText: {
     fontSize: 9.5,
-    color: "#94A3B8",
+    color: colors.secondary,
     fontWeight: "700",
   },
 });

@@ -3,7 +3,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import {create} from "zustand";
 import {Account,Asset,Goal,Liability,Transaction,FixedDeposit,MonthlySavingsSweep} from "./types";
 import {applyTransactionToAccounts} from "./finance";
-import {spendingByCategory} from "./budget";
+import {calculateSavingsSweepBreakdown} from "./budget";
 import {
   saveAccount,
   saveTransaction,
@@ -26,7 +26,6 @@ import {
   pullAll,
   rememberCloudAccountId,
   resolveCloudAccountId,
-  purgeCloudUserData,
   setCloudUserScope
 } from "./cloud";
 import {
@@ -45,10 +44,15 @@ import {buildAlerts,AlertItem} from "./alerts";
 import {createDailySnapshot,executeDueRecurring} from "./automation";
 import {csvToTransactions,validateBackup} from "./io";
 import {reconcileAccounts,reconcileTransactions} from "./reconcile";
-import {normalizeTransaction} from "./normalize";
+import {
+  normalizeBudget,
+  normalizeHolding,
+  normalizeRecurring,
+  normalizeTransaction,
+} from "./normalize";
 import {applyTheme, ThemeMode, THEME_STORAGE_KEY, getInitialTheme} from "@/constants/theme";
 
-export type Budget={id:string;category:string;monthlyLimit:number;rollover:boolean};
+export type Budget={id:string;category:string;monthlyLimit:number;rollover:boolean;unusedAction?:"carry_over"|"transfer_to_savings"};
 export type RecurringRule={id:string;name:string;accountId:string;amount:number;type:"income"|"expense";category:string;merchant?:string;frequency:"weekly"|"monthly"|"yearly";nextRun:string;active:boolean};
 
 export type Holding={id:string;symbol:string;name:string;quantity:number;averageCost:number;currentPrice:number;assetClass:"equity"|"mutual_fund"|"etf"|"bond"|"gold"|"crypto"|"other";currency:string};
@@ -78,17 +82,19 @@ const defaultInitialBudgets: Budget[] = isTestEnv ? [
 {id:"b1",category:"Food",monthlyLimit:8000,rollover:false},{id:"b2",category:"Shopping",monthlyLimit:10000,rollover:false}] : [];
 
 export type State = {
- accounts:Account[];transactions:Transaction[];assets:Asset[];liabilities:Liability[];goals:Goal[];
+ accounts:Account[];archivedAccounts:Account[];transactions:Transaction[];assets:Asset[];liabilities:Liability[];goals:Goal[];
  budgets:Budget[];snapshots:Snapshot[];holdings:Holding[];recurring:RecurringRule[];investmentTransactions:InvestmentTxn[];documents:FinanceDocument[];alerts:AlertItem[];hydrated:boolean;
  fixedDeposits:FixedDeposit[];savingsSweeps:MonthlySavingsSweep[];
+ savingsSweepSourceAccountId:string|null;savingsSweepDestinationAccountId:string|null;savingsSweepEnabledFromMonth:string|null;
  themeMode:ThemeMode;
  hideBalances:boolean;
+ hiddenAccountBalanceIds:string[];
  toggleHideBalances:()=>void;
  setHideBalances:(hide:boolean)=>void;
+ setAccountBalanceHidden:(accountId:string,hidden:boolean)=>void;
  hasCompletedOnboarding:boolean;
  completeOnboarding:()=>Promise<void>;
  resetOnboarding:()=>Promise<void>;
- resetToCleanProductionLedger:()=>Promise<void>;
  loadDemoSandboxData:()=>Promise<void>;
  setThemeMode:(mode:ThemeMode)=>Promise<void>;
  isPremium:boolean;
@@ -99,20 +105,22 @@ export type State = {
  lastAutoSyncTime:string|null;
  isAutoSyncing:boolean;
  triggerFullFinancialSync:()=>Promise<FullFinancialSyncResult>;
- hydrate:(userId?:string)=>Promise<void>;syncFromCloud:(cloud:any)=>void;
+ hydrate:(userId?:string)=>Promise<void>;syncFromCloud:(cloud:any)=>Promise<boolean>;
  addTransaction:(t:Transaction)=>Promise<void>;
   updateTransaction:(id:string,p:Partial<Transaction>)=>void;
   deleteTransaction:(id:string)=>void;
   refreshTransactions:()=>Promise<void>;
   refreshAccounts:()=>Promise<void>;
- addAccount:(a:Account)=>void;updateAccount:(id:string,p:Partial<Account>)=>void;deleteAccount:(id:string)=>boolean;
+ addAccount:(a:Account)=>void;updateAccount:(id:string,p:Partial<Account>)=>void;deleteAccount:(id:string)=>boolean;archiveAccount:(id:string)=>boolean;restoreAccount:(id:string)=>boolean;
  addAsset:(a:Asset)=>void;updateAsset:(id:string,p:Partial<Asset>)=>void;deleteAsset:(id:string)=>void;
  addLiability:(a:Liability)=>void;updateLiability:(id:string,p:Partial<Liability>)=>void;deleteLiability:(id:string)=>void;
  addGoal:(a:Goal)=>void;updateGoal:(id:string,p:Partial<Goal>)=>void;deleteGoal:(id:string)=>void;refreshGoals:()=>Promise<void>;
  addBudget:(b:Budget)=>void;updateBudget:(id:string,p:Partial<Budget>)=>void;deleteBudget:(id:string)=>void;
  addHolding:(h:Holding)=>void;updateHolding:(id:string,p:Partial<Holding>)=>void;deleteHolding:(id:string)=>void;
  addFixedDeposit:(fd:FixedDeposit)=>void;updateFixedDeposit:(id:string,p:Partial<FixedDeposit>)=>void;deleteFixedDeposit:(id:string)=>void;
- sweepBudgetToSavings:(monthDate?:Date,targetAccountId?:string)=>Promise<{success:boolean;totalSwept:number;count:number;message:string}>;
+ setSavingsSweepAccounts:(sourceAccountId:string|null,destinationAccountId:string|null)=>Promise<void>;
+ setSavingsSweepEnabled:(enabled:boolean)=>Promise<boolean>;
+ sweepBudgetToSavings:(monthDate?:Date,targetAccountId?:string,sourceAccountId?:string)=>Promise<{success:boolean;totalSwept:number;count:number;message:string}>;
  addSnapshot:(s:Snapshot)=>void;
 exportJSON:()=>string;exportCSV:()=>string;
 addDocument:(d:FinanceDocument)=>void;updateDocument:(id:string,p:Partial<FinanceDocument>)=>void;deleteDocument:(id:string)=>void;addRecurring:(r:RecurringRule)=>void;updateRecurring:(id:string,p:Partial<RecurringRule>)=>void;deleteRecurring:(id:string)=>void;addInvestmentTransaction:(t:InvestmentTxn)=>void;updateInvestmentTransaction:(id:string,p:Partial<InvestmentTxn>)=>void;deleteInvestmentTransaction:(id:string)=>void;markAlertRead:(id:string)=>void;refreshAlerts:()=>Promise<void>;runAutomations:()=>Promise<void>;importTransactions:(rows:Partial<Transaction>[])=>number;importBackup:(data:any)=>boolean;
@@ -136,12 +144,27 @@ const getStorageKey=(uid?:string|null)=>{
  const id=uid!==undefined?uid:activeUserId;
  return id?`finance-os-data:${id}`:"finance-os-data";
 };
+const getHiddenAccountBalancesKey=()=>`financeos_hidden_account_balances:${activeUserId||"local"}`;
 
 const persist=async(s:State)=>writeSecureLedger(getStorageKey(),{
-accounts:s.accounts,transactions:s.transactions,assets:s.assets,liabilities:s.liabilities,goals:s.goals,
-budgets:s.budgets,snapshots:s.snapshots,holdings:s.holdings,recurring:s.recurring,investmentTransactions:s.investmentTransactions,documents:s.documents,alerts:s.alerts,fixedDeposits:s.fixedDeposits||[],savingsSweeps:s.savingsSweeps||[],
+accounts:s.accounts,archivedAccounts:s.archivedAccounts||[],transactions:s.transactions,assets:s.assets,liabilities:s.liabilities,goals:s.goals,
+budgets:s.budgets,snapshots:s.snapshots,holdings:s.holdings,recurring:s.recurring,investmentTransactions:s.investmentTransactions,documents:s.documents,alerts:s.alerts,fixedDeposits:s.fixedDeposits||[],savingsSweeps:s.savingsSweeps||[],savingsSweepSourceAccountId:s.savingsSweepSourceAccountId||null,savingsSweepDestinationAccountId:s.savingsSweepDestinationAccountId||null,savingsSweepEnabledFromMonth:s.savingsSweepEnabledFromMonth||null,
 themeMode:s.themeMode,hideBalances:s.hideBalances,isPremium:s.isPremium,subscriptionTier:s.subscriptionTier,subscriptionExpiry:s.subscriptionExpiry,lastAutoSyncTime:s.lastAutoSyncTime,hasCompletedOnboarding:s.hasCompletedOnboarding});
 const patch=<T extends {id:string}>(xs:T[],id:string,p:Partial<T>)=>xs.map(x=>x.id===id?{...x,...p}:x);
+
+const withoutArchivedCloudAccounts=(cloudAccounts:Account[],archivedAccounts:Account[])=>{
+ const archivedIds=new Set(archivedAccounts.map(account=>String(account.id)));
+ const archivedIdentity=new Set(archivedAccounts.map(account=>[
+  String(account.name||"").trim().toLowerCase(),
+  String(account.institution||"").trim().toLowerCase(),
+  account.type
+ ].join("|")));
+ return cloudAccounts.filter(account=>!archivedIds.has(String(account.id))&&!archivedIdentity.has([
+  String(account.name||"").trim().toLowerCase(),
+  String(account.institution||"").trim().toLowerCase(),
+  account.type
+ ].join("|")));
+};
 
 const saveChangedAccounts=(
   before:Account[],
@@ -163,10 +186,10 @@ const saveChangedAccounts=(
 };
 
 export const useFinanceStore=create<State>((set,get)=>({
-accounts:defaultInitialAccounts,transactions:defaultInitialTransactions,assets:defaultInitialAssets,liabilities:defaultInitialLiabilities,
+accounts:defaultInitialAccounts,archivedAccounts:[],transactions:defaultInitialTransactions,assets:defaultInitialAssets,liabilities:defaultInitialLiabilities,
 goals:defaultInitialGoals,budgets:defaultInitialBudgets,
-snapshots:[],holdings:[],recurring:[],investmentTransactions:[],documents:[],alerts:[],fixedDeposits:[],savingsSweeps:[],hydrated:false,
-themeMode:getInitialTheme(),hideBalances:false,hasCompletedOnboarding:false,isPremium:false,subscriptionTier:"free",subscriptionExpiry:null,lastAutoSyncTime:null,isAutoSyncing:false,
+snapshots:[],holdings:[],recurring:[],investmentTransactions:[],documents:[],alerts:[],fixedDeposits:[],savingsSweeps:[],savingsSweepSourceAccountId:null,savingsSweepDestinationAccountId:null,savingsSweepEnabledFromMonth:null,hydrated:false,
+ themeMode:getInitialTheme(),hideBalances:false,hiddenAccountBalanceIds:[],hasCompletedOnboarding:false,isPremium:false,subscriptionTier:"free",subscriptionExpiry:null,lastAutoSyncTime:null,isAutoSyncing:false,
 
 hydrate:async(userId?:string)=>{
  if(userId!==undefined){setActiveUserId(userId);}
@@ -176,8 +199,8 @@ hydrate:async(userId?:string)=>{
   const loaded = await readSecureLedger(storageKey);
   d = loaded.data;
  } catch {
-  logger.warn("Encrypted ledger read failed; falling back to clean hydrate");
-  d = null;
+  logger.error("Encrypted ledger could not be read; preserving saved records");
+  throw new Error("The saved FinanceOS ledger could not be safely opened.");
  }
  const savedThemeKey=await AsyncStorage.getItem(THEME_STORAGE_KEY);
 
@@ -204,7 +227,11 @@ hydrate:async(userId?:string)=>{
   const isLegacyDemoHolding = (h: any) =>
    !h || (typeof h.id === "string" && (h.id.startsWith("pan_eq_") || h.id.startsWith("pan_mf_")));
 
-  const accounts = (d.accounts || []).filter((a: any) => isTestEnv || !isLegacyDemoAccount(a));
+  const archivedAccounts = (d.archivedAccounts || []).filter((a: any) => isTestEnv || !isLegacyDemoAccount(a));
+  const archivedAccountIds = new Set(archivedAccounts.map((account: Account) => account.id));
+  const accounts = (d.accounts || []).filter((a: any) =>
+   (isTestEnv || !isLegacyDemoAccount(a)) && !archivedAccountIds.has(a.id)
+  );
 
   const seenTransactionIds=new Set<string>();
   const transactions=(d.transactions||[]).filter((t:any)=>{
@@ -225,11 +252,19 @@ hydrate:async(userId?:string)=>{
   applyTheme(themeMode);
   const savedHide = await AsyncStorage.getItem("financeos_hide_balances");
   const hideBalances = savedHide !== null ? savedHide === "true" : (d.hideBalances ?? false);
+  let hiddenAccountBalanceIds:string[]=[];
+  try{
+   const rawHidden=await AsyncStorage.getItem(getHiddenAccountBalancesKey());
+   const parsedHidden=rawHidden?JSON.parse(rawHidden):[];
+   if(Array.isArray(parsedHidden))hiddenAccountBalanceIds=parsedHidden.filter((id:any)=>typeof id==="string");
+  }catch{}
 
   set({
    hideBalances,
+   hiddenAccountBalanceIds,
    ...d,
    accounts,
+   archivedAccounts,
    transactions,
    assets,
    liabilities,
@@ -250,6 +285,9 @@ hydrate:async(userId?:string)=>{
    alerts:d.alerts||[],
    fixedDeposits:(d.fixedDeposits||[]).filter((fd:any)=>isTestEnv||(typeof fd?.id==="string"&&!fd.id.startsWith("mock_"))),
    savingsSweeps:d.savingsSweeps||[],
+   savingsSweepSourceAccountId:d.savingsSweepSourceAccountId||null,
+   savingsSweepDestinationAccountId:d.savingsSweepDestinationAccountId||null,
+   savingsSweepEnabledFromMonth:d.savingsSweepEnabledFromMonth||null,
    hasCompletedOnboarding: d.hasCompletedOnboarding !== undefined ? !!d.hasCompletedOnboarding : false,
    hydrated:true
   });
@@ -259,6 +297,7 @@ hydrate:async(userId?:string)=>{
    {
     ...d,
     accounts,
+     archivedAccounts,
     transactions,
     assets,
     liabilities,
@@ -267,6 +306,9 @@ hydrate:async(userId?:string)=>{
     budgets,
     fixedDeposits: (d.fixedDeposits || []).filter((fd: any) => isTestEnv || (typeof fd?.id === "string" && !fd.id.startsWith("mock_"))),
     savingsSweeps: d.savingsSweeps || [],
+    savingsSweepSourceAccountId: d.savingsSweepSourceAccountId || null,
+    savingsSweepDestinationAccountId: d.savingsSweepDestinationAccountId || null,
+    savingsSweepEnabledFromMonth: d.savingsSweepEnabledFromMonth || null,
     isPremium: false,
     subscriptionTier: "free",
     subscriptionExpiry: null,
@@ -277,8 +319,15 @@ hydrate:async(userId?:string)=>{
  }else{
   const themeMode: ThemeMode = (savedThemeKey as ThemeMode) || getInitialTheme();
   applyTheme(themeMode);
+  let hiddenAccountBalanceIds:string[]=[];
+  try{
+   const rawHidden=await AsyncStorage.getItem(getHiddenAccountBalancesKey());
+   const parsedHidden=rawHidden?JSON.parse(rawHidden):[];
+   if(Array.isArray(parsedHidden))hiddenAccountBalanceIds=parsedHidden.filter((id:any)=>typeof id==="string");
+  }catch{}
   set({
    accounts:isTestEnv ? defaultInitialAccounts : [],
+   archivedAccounts:[],
    transactions:isTestEnv ? defaultInitialTransactions : [],
    assets:isTestEnv ? defaultInitialAssets : [],
    liabilities:isTestEnv ? defaultInitialLiabilities : [],
@@ -286,13 +335,16 @@ hydrate:async(userId?:string)=>{
    budgets:isTestEnv ? defaultInitialBudgets : [],
    fixedDeposits:[],
    savingsSweeps:[],
+   savingsSweepSourceAccountId:null,
+   savingsSweepDestinationAccountId:null,
+   savingsSweepEnabledFromMonth:null,
    snapshots:[],holdings:[],recurring:[],investmentTransactions:[],
-   documents:[],alerts:[],hydrated:true,themeMode,hideBalances:false
+   documents:[],alerts:[],hydrated:true,themeMode,hideBalances:false,hiddenAccountBalanceIds
   });
  }
 },
 
-syncFromCloud:cloud=>{
+syncFromCloud:async cloud=>{
 
  const syncStartedAt=Date.now();
 
@@ -302,7 +354,7 @@ syncFromCloud:cloud=>{
 
    logger.info("FINANCE SYNCFROMCLOUD NO CLOUD DATA");
 
-   return;
+   return false;
  }
 
  const c=get();
@@ -315,7 +367,7 @@ syncFromCloud:cloud=>{
   * Resolve local account IDs (for example "a1") to their
   * Supabase UUIDs before any local-only transaction is uploaded.
   */
- for(const localAccount of c.accounts||[]){
+  for(const localAccount of [...(c.accounts||[]),...(c.archivedAccounts||[])]){
 
    if(!localAccount?.id)continue;
 
@@ -368,7 +420,7 @@ syncFromCloud:cloud=>{
 
  const ac=reconcileAccounts(
    c.accounts,
-   cloud.accounts||[]
+    withoutArchivedCloudAccounts(cloud.accounts||[],c.archivedAccounts||[])
  );
 
  logger.info("FINANCE SYNCFROMCLOUD AFTER ACCOUNT RECONCILIATION");
@@ -416,6 +468,18 @@ syncFromCloud:cloud=>{
 
  logger.info("FINANCE SYNCFROMCLOUD BEFORE FINAL STATE BUILD");
 
+ const localBudgetMap=new Map((c.budgets||[]).map(b=>[String(b.id),b]));
+ const cloudBudgets=(cloud.budgets||[]).map((raw:any)=>{
+  const norm=normalizeBudget(raw);
+  const existing=localBudgetMap.get(String(norm.id));
+  if(existing?.unusedAction){
+   return {...norm,unusedAction:existing.unusedAction};
+  }
+  return norm;
+ });
+ const cloudHoldings=(cloud.holdings||[]).map(normalizeHolding);
+ const cloudRecurring=(cloud.recurring||[]).map(normalizeRecurring);
+
  const n={
   ...c,
   accounts:ac,
@@ -439,7 +503,10 @@ syncFromCloud:cloud=>{
       current:Number(item.current||0),
       deadline:item.deadline||undefined
     }))
-  )
+  ),
+  budgets:mergeById(c.budgets,cloudBudgets),
+  holdings:mergeById(c.holdings,cloudHoldings),
+  recurring:mergeById(c.recurring,cloudRecurring)
  };
 
  logger.info("FINANCE SYNCFROMCLOUD AFTER FINAL STATE BUILD");
@@ -452,7 +519,12 @@ syncFromCloud:cloud=>{
 
  logger.info("FINANCE SYNCFROMCLOUD BEFORE PERSIST INVOCATION");
 
- void persist(n);
+ try {
+   await persist(n);
+ } catch {
+   logger.error("FINANCE CLOUD RECORDS COULD NOT BE SAVED LOCALLY");
+   return false;
+ }
 
  logger.info("FINANCE SYNCFROMCLOUD AFTER PERSIST INVOCATION");
 
@@ -482,6 +554,8 @@ syncFromCloud:cloud=>{
 
    });
  }
+
+ return true;
 },
 
 addTransaction:async t=>{
@@ -522,15 +596,18 @@ addTransaction:async t=>{
   }
  }
 
- const duplicate=c.transactions.some(
-  x=>
-   x.accountId===t.accountId &&
-   x.amount===t.amount &&
-   x.type===t.type &&
-   x.category===t.category &&
-   Math.abs(+new Date(x.date)-+new Date(t.date))<120000 &&
-   (x.merchant||"").toLowerCase()===(t.merchant||"").toLowerCase()
- );
+ const duplicate=t.externalId
+  ? c.transactions.some(x=>x.externalId===t.externalId)
+  : c.transactions.some(
+    x=>
+     !x.externalId &&
+     x.accountId===t.accountId &&
+     x.amount===t.amount &&
+     x.type===t.type &&
+     x.category===t.category &&
+     Math.abs(+new Date(x.date)-+new Date(t.date))<120000 &&
+     (x.merchant||"").toLowerCase()===(t.merchant||"").toLowerCase()
+   );
 
  if(duplicate)return;
 
@@ -827,7 +904,7 @@ refreshAccounts:async()=>{
 
     const cloudAccounts=
       Array.isArray(cloud.accounts)
-        ? cloud.accounts
+        ? withoutArchivedCloudAccounts(cloud.accounts,current.archivedAccounts||[])
         : [];
 
     const mergedAccounts=
@@ -954,7 +1031,8 @@ deleteAccount:id=>{
     transaction=>transaction.accountId===id||transaction.destinationAccountId===id
   );
   const hasRecurringReferences=c.recurring.some(rule=>rule.accountId===id);
-  const hasSweepReferences=(c.savingsSweeps||[]).some(sweep=>sweep.destinationAccountId===id);
+  const hasSweepReferences=(c.savingsSweeps||[]).some(sweep=>sweep.destinationAccountId===id) ||
+    c.savingsSweepSourceAccountId===id || c.savingsSweepDestinationAccountId===id;
 
   if(hasLedgerReferences||hasRecurringReferences||hasSweepReferences)return false;
 
@@ -973,6 +1051,41 @@ deleteAccount:id=>{
     .catch(error=>{
       logger.warn("Cloud account delete failed");
     });
+  return true;
+},
+archiveAccount:id=>{
+  const c=get();
+  const account=c.accounts.find(item=>item.id===id);
+  if(!account)return false;
+
+  const hasRecurringReferences=c.recurring.some(rule=>rule.accountId===id);
+  const hasSweepReferences=(c.savingsSweeps||[]).some(sweep=>sweep.destinationAccountId===id) ||
+    c.savingsSweepSourceAccountId===id || c.savingsSweepDestinationAccountId===id;
+  if(hasRecurringReferences||hasSweepReferences)return false;
+
+  const hiddenAccountBalanceIds=c.hiddenAccountBalanceIds.filter(accountId=>accountId!==id);
+  const n={
+    ...c,
+    accounts:c.accounts.filter(item=>item.id!==id),
+    archivedAccounts:[...(c.archivedAccounts||[]).filter(item=>item.id!==id),account],
+    hiddenAccountBalanceIds,
+  };
+  set(n);
+  void AsyncStorage.setItem(getHiddenAccountBalancesKey(),JSON.stringify(hiddenAccountBalanceIds)).catch(()=>{});
+  void persist(n);
+  return true;
+},
+restoreAccount:id=>{
+  const c=get();
+  const account=(c.archivedAccounts||[]).find(item=>item.id===id);
+  if(!account||c.accounts.some(item=>item.id===id))return false;
+  const n={
+    ...c,
+    accounts:[...c.accounts,account],
+    archivedAccounts:c.archivedAccounts.filter(item=>item.id!==id),
+  };
+  set(n);
+  void persist(n);
   return true;
 },
 addAsset:a=>{
@@ -1513,9 +1626,43 @@ deleteFixedDeposit:id=>{
   set(n);
   void persist(n);
 },
-sweepBudgetToSavings:async(monthDate=new Date(),targetAccountId?:string)=>{
+setSavingsSweepAccounts:async(sourceAccountId,destinationAccountId)=>{
+  const c=get();
+  const hasValidPair = Boolean(sourceAccountId && destinationAccountId && sourceAccountId !== destinationAccountId);
+  const n={
+    ...c,
+    savingsSweepSourceAccountId:hasValidPair?sourceAccountId:null,
+    savingsSweepDestinationAccountId:hasValidPair?destinationAccountId:null,
+    // Saving or changing accounts must not silently turn automation on.
+    savingsSweepEnabledFromMonth:hasValidPair?c.savingsSweepEnabledFromMonth:null,
+  };
+  set(n);
+  await persist(n);
+},
+setSavingsSweepEnabled:async(enabled)=>{
+  const c=get();
+  let enabledFromMonth:string|null=null;
+  if(enabled){
+    const source=c.accounts.find(account=>account.id===c.savingsSweepSourceAccountId);
+    const destination=c.accounts.find(account=>account.id===c.savingsSweepDestinationAccountId);
+    const allowedAccountTypes=new Set(["bank","cash","wallet"]);
+    if(!source||!destination||source.id===destination.id||!allowedAccountTypes.has(source.type)||!allowedAccountTypes.has(destination.type)){
+      return false;
+    }
+    const now=new Date();
+    enabledFromMonth=c.savingsSweepEnabledFromMonth||`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}`;
+  }
+  const n={...c,savingsSweepEnabledFromMonth:enabledFromMonth};
+  set(n);
+  await persist(n);
+  return true;
+},
+sweepBudgetToSavings:async(monthDate=new Date(),targetAccountId?:string,sourceAccountId?:string)=>{
   const c=get();
   const d=monthDate instanceof Date?monthDate:new Date(monthDate);
+  if(!Number.isFinite(d.getTime())){
+    return {success:false,totalSwept:0,count:0,message:"The selected budget month is invalid."};
+  }
   const monthKey=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`;
 
   const alreadySwept=(c.savingsSweeps||[]).some(s=>s.month===monthKey);
@@ -1528,59 +1675,43 @@ sweepBudgetToSavings:async(monthDate=new Date(),targetAccountId?:string)=>{
     };
   }
 
-  const spending=spendingByCategory(c.transactions,d);
-  const breakdown:{category:string;unspentAmount:number}[]=[];
-  let totalSwept=0;
-
-  for(const b of (c.budgets||[])){
-    const spent=spending[b.category]||0;
-    const unspent=Math.max(0,b.monthlyLimit-spent);
-    if(unspent>0){
-      breakdown.push({category:b.category,unspentAmount:unspent});
-      totalSwept+=unspent;
-    }
+  const sourceId=sourceAccountId||c.savingsSweepSourceAccountId||undefined;
+  const destinationId=targetAccountId||c.savingsSweepDestinationAccountId||undefined;
+  if(!sourceId||!destinationId){
+    return {success:false,totalSwept:0,count:0,message:"Choose a funding account and a Savings account in Savings settings before transferring."};
+  }
+  if(sourceId===destinationId){
+    return {success:false,totalSwept:0,count:0,message:"Choose different funding and Savings accounts."};
   }
 
+  const source=c.accounts.find(a=>a.id===sourceId);
+  const destination=c.accounts.find(a=>a.id===destinationId);
+  const allowedAccountTypes=new Set(["bank","cash","wallet"]);
+  if(!source||!destination||!allowedAccountTypes.has(source.type)||!allowedAccountTypes.has(destination.type)){
+    return {success:false,totalSwept:0,count:0,message:"The selected accounts are unavailable or cannot receive an internal transfer."};
+  }
+  const breakdown=calculateSavingsSweepBreakdown(c.budgets||[],c.transactions,d,Math.max(0,source.balance));
+  const totalSwept=breakdown.reduce((sum,line)=>sum+line.unspentAmount,0);
   if(totalSwept<=0||breakdown.length===0){
     return {
       success:false,
       totalSwept:0,
       count:0,
-      message:`No unspent budget remaining for ${monthKey} to sweep.`
+      message:source.balance<=0
+        ? `No available balance in ${source.name} to transfer.`
+        : `No savings-directed budget surplus available for ${monthKey}. Carry-forward budgets are excluded.`
     };
-  }
-
-  let destAccount=c.accounts.find(a=>targetAccountId&&a.id===targetAccountId);
-  let updatedAccounts=[...c.accounts];
-
-  if(!destAccount){
-    destAccount=updatedAccounts.find(a=>a.name.toLowerCase().includes("savings vault")||a.name.toLowerCase()==="savings");
-  }
-  if(!destAccount){
-    destAccount=updatedAccounts.find(a=>a.type==="bank"||a.type==="cash");
-  }
-
-  if(!destAccount){
-    const newVaultAccount:Account={
-      id:createId(),
-      name:"Savings Vault",
-      institution:"FinanceOS Automated Reserve",
-      type:"bank",
-      balance:0,
-      connected:false
-    };
-    updatedAccounts.push(newVaultAccount);
-    destAccount=newVaultAccount;
   }
 
   const sweepTx:Transaction={
     id:createId(),
-    accountId:destAccount.id,
+    accountId:source.id,
+    destinationAccountId:destination.id,
     amount:totalSwept,
-    type:"income",
+    type:"transfer",
     category:"Savings Sweep",
     merchant:"Month-End Budget Rollover",
-    note:`Automated month-end sweep of unspent budgets for ${monthKey} (${breakdown.length} categories rolled over)`,
+    note:`Month-end budget transfer for ${monthKey} (${breakdown.length} savings-directed categories)`,
     date:new Date().toISOString(),
     source:"manual"
   };
@@ -1591,10 +1722,10 @@ sweepBudgetToSavings:async(monthDate=new Date(),targetAccountId?:string)=>{
     sweptAt:new Date().toISOString(),
     totalSwept,
     breakdown,
-    destinationAccountId:destAccount.id
+    destinationAccountId:destination.id
   };
 
-  const nextAccounts=applyTransactionToAccounts(updatedAccounts,sweepTx);
+  const nextAccounts=applyTransactionToAccounts(c.accounts,sweepTx);
   const nextTransactions=[sweepTx,...c.transactions];
   const nextSweeps=[sweepRecord,...(c.savingsSweeps||[])];
 
@@ -1608,17 +1739,17 @@ sweepBudgetToSavings:async(monthDate=new Date(),targetAccountId?:string)=>{
   set(n);
   await persist(n);
 
-  void saveAccount(nextAccounts.find(a=>a.id===destAccount!.id)||destAccount).catch(()=>{});
-  void saveTransaction(sweepTx).catch(()=>{});
+  saveChangedAccounts(c.accounts,nextAccounts);
+  void saveTransaction(sweepTx).catch(()=>logger.warn("Savings transfer cloud save failed"));
 
   return {
     success:true,
     totalSwept,
     count:breakdown.length,
-    message:`Successfully swept ₹${totalSwept.toLocaleString("en-IN")} from ${breakdown.length} budget categories into ${destAccount.name}.`
+    message:`Transferred ₹${totalSwept.toLocaleString("en-IN")} from ${source.name} to ${destination.name}.${totalSwept < calculateSavingsSweepBreakdown(c.budgets||[],c.transactions,d).reduce((sum,line)=>sum+line.unspentAmount,0) ? " The transfer was limited to the source account balance." : ""}`
   };
 },
-exportJSON:()=>JSON.stringify({schemaVersion:2,exportedAt:new Date().toISOString(),accounts:get().accounts,transactions:get().transactions,assets:get().assets,liabilities:get().liabilities,goals:get().goals,budgets:get().budgets,holdings:get().holdings,recurring:get().recurring,snapshots:get().snapshots,investmentTransactions:get().investmentTransactions,documents:get().documents,alerts:get().alerts}),
+exportJSON:()=>JSON.stringify({schemaVersion:2,exportedAt:new Date().toISOString(),accounts:get().accounts,archivedAccounts:get().archivedAccounts,transactions:get().transactions,assets:get().assets,liabilities:get().liabilities,goals:get().goals,budgets:get().budgets,holdings:get().holdings,recurring:get().recurring,snapshots:get().snapshots,investmentTransactions:get().investmentTransactions,documents:get().documents,alerts:get().alerts,fixedDeposits:get().fixedDeposits,savingsSweeps:get().savingsSweeps,savingsSweepSourceAccountId:get().savingsSweepSourceAccountId,savingsSweepDestinationAccountId:get().savingsSweepDestinationAccountId,savingsSweepEnabledFromMonth:get().savingsSweepEnabledFromMonth}),
 exportCSV:()=>{const t=get().transactions;const esc=(v:any)=>`"${String(v??"").replace(/"/g,'""')}"`;return ["id,date,type,amount,category,merchant,accountId,paymentMethod,note,externalId",...t.map(x=>[x.id,x.date,x.type,x.amount,x.category,x.merchant,x.accountId,x.paymentMethod,x.note,x.externalId].map(esc).join(","))].join("\n");},
 addDocument:d=>{
   const c=get();
@@ -1995,17 +2126,39 @@ runAutomations:async()=>{
  set(n);
  await persist(n);
 
- const sweepDate = new Date();
- const isLastDay = new Date(sweepDate.getFullYear(), sweepDate.getMonth() + 1, 0).getDate() === sweepDate.getDate();
- if (isLastDay) {
-   const currentMonthKey = `${sweepDate.getFullYear()}-${String(sweepDate.getMonth() + 1).padStart(2, "0")}`;
-   const currentSweeps = get().savingsSweeps || [];
-   if (!currentSweeps.some(s => s.month === currentMonthKey) && (get().budgets || []).length > 0) {
-     try {
-       await get().sweepBudgetToSavings(sweepDate);
-     } catch (sweepErr) {
-       logger.warn("Month-end automated savings sweep error");
+ const sweepCheckDate = new Date();
+ const daysInCurrentMonth = new Date(sweepCheckDate.getFullYear(), sweepCheckDate.getMonth() + 1, 0).getDate();
+ const monthEndAutomationDue = sweepCheckDate.getDate() === daysInCurrentMonth;
+ const stateAfterAutomation = get();
+ const enabledFrom = stateAfterAutomation.savingsSweepEnabledFromMonth;
+ if (enabledFrom && (stateAfterAutomation.savingsSweepSourceAccountId && stateAfterAutomation.savingsSweepDestinationAccountId)) {
+   // Android background jobs are inexact. Catch up the most recently completed month
+   // the next time the OS grants runtime, while never sweeping before setup was enabled.
+   const latestDueMonth = monthEndAutomationDue
+     ? new Date(sweepCheckDate.getFullYear(), sweepCheckDate.getMonth() + 1, 0)
+     : new Date(sweepCheckDate.getFullYear(), sweepCheckDate.getMonth(), 0);
+   const [enabledYear, enabledMonth] = enabledFrom.split("-").map(Number);
+   const monthCursor = new Date(enabledYear, enabledMonth - 1, 1);
+   const latestMonthCursor = new Date(latestDueMonth.getFullYear(), latestDueMonth.getMonth(), 1);
+   let catchUpCount = 0;
+   while (
+     monthCursor <= latestMonthCursor &&
+     catchUpCount < 36 &&
+     get().savingsSweepEnabledFromMonth &&
+     get().savingsSweepSourceAccountId &&
+     get().savingsSweepDestinationAccountId
+   ) {
+     const monthEnd = new Date(monthCursor.getFullYear(), monthCursor.getMonth() + 1, 0);
+     const monthKey = `${monthCursor.getFullYear()}-${String(monthCursor.getMonth() + 1).padStart(2, "0")}`;
+     if (!(get().savingsSweeps || []).some(s => s.month === monthKey)) {
+       try {
+         await get().sweepBudgetToSavings(monthEnd);
+       } catch {
+         logger.warn("Month-end automated savings transfer failed");
+       }
      }
+     monthCursor.setMonth(monthCursor.getMonth() + 1);
+     catchUpCount += 1;
    }
  }
 },
@@ -2018,7 +2171,9 @@ importTransactions:rows=>{
   const accountId=row.accountId|| (accountsNext.length===1?accountsNext[0].id:undefined);
   if(!accountId||!accountsNext.some(account=>account.id===accountId))continue;
   const t:Transaction={...row,id:row.id||createId(),accountId,amount,type:row.type as Transaction["type"],category:row.category.trim(),date:row.date,source:"sync"};
-  const duplicate=Boolean(t.externalId&&txNext.some(x=>x.externalId===t.externalId))||txNext.some(x=>x.accountId===t.accountId&&x.amount===amount&&x.type===t.type&&Math.abs(+new Date(x.date)-+new Date(t.date))<120000&&(x.merchant||"").toLowerCase()===(t.merchant||"").toLowerCase());
+  const duplicate=t.externalId
+   ? txNext.some(x=>x.externalId===t.externalId)
+   : txNext.some(x=>!x.externalId&&x.accountId===t.accountId&&x.amount===amount&&x.type===t.type&&Math.abs(+new Date(x.date)-+new Date(t.date))<120000&&(x.merchant||"").toLowerCase()===(t.merchant||"").toLowerCase());
   if(duplicate)continue;
   accountsNext=applyTransactionToAccounts(accountsNext,t);txNext=[t,...txNext];count++;
  }
@@ -2027,13 +2182,24 @@ importTransactions:rows=>{
 },
 importBackup:data=>{
  if(!validateBackup(data))return false;
- const c=get();const n:any={...c,accounts:data.accounts||c.accounts,transactions:data.transactions||c.transactions,assets:data.assets||c.assets,liabilities:data.liabilities||c.liabilities,goals:data.goals||c.goals,budgets:data.budgets||c.budgets,holdings:data.holdings||c.holdings,recurring:data.recurring||c.recurring,snapshots:data.snapshots||c.snapshots,investmentTransactions:data.investmentTransactions||c.investmentTransactions,documents:data.documents||c.documents,alerts:data.alerts||c.alerts};
+ const c=get();const n:any={...c,accounts:data.accounts||c.accounts,archivedAccounts:data.archivedAccounts||c.archivedAccounts,transactions:data.transactions||c.transactions,assets:data.assets||c.assets,liabilities:data.liabilities||c.liabilities,goals:data.goals||c.goals,budgets:data.budgets||c.budgets,holdings:data.holdings||c.holdings,recurring:data.recurring||c.recurring,snapshots:data.snapshots||c.snapshots,investmentTransactions:data.investmentTransactions||c.investmentTransactions,documents:data.documents||c.documents,alerts:data.alerts||c.alerts,fixedDeposits:data.fixedDeposits||c.fixedDeposits,savingsSweeps:data.savingsSweeps||c.savingsSweeps,savingsSweepSourceAccountId:data.savingsSweepSourceAccountId??c.savingsSweepSourceAccountId,savingsSweepDestinationAccountId:data.savingsSweepDestinationAccountId??c.savingsSweepDestinationAccountId,savingsSweepEnabledFromMonth:data.savingsSweepEnabledFromMonth??c.savingsSweepEnabledFromMonth};
  set(n);void persist(n);return true;
 },
 
 addIncome:async(id,n,c,m)=>await get().addTransaction({id:createId(),accountId:id,amount:n,type:"income",category:c,merchant:m,date:new Date().toISOString(),source:"manual"}),
 addExpense:async(id,n,c,m,p)=>await get().addTransaction({id:createId(),accountId:id,amount:n,type:"expense",category:c,merchant:m,paymentMethod:p,date:new Date().toISOString(),source:"manual"}),
-addTransfer:async(from,to,n,note)=>await get().addTransaction({id:createId(),accountId:from,destinationAccountId:to,amount:n,type:"transfer",category:"Transfer",note,date:new Date().toISOString(),source:"manual"}),
+addTransfer:async(from,to,n,note)=>{
+ const state=get();
+ const source=state.accounts.find(account=>account.id===from);
+ const destination=state.accounts.find(account=>account.id===to);
+ if(!Number.isFinite(n)||n<=0)throw new Error("Enter a transfer amount greater than zero.");
+ if(!source||!destination)throw new Error("Choose two accounts that still exist.");
+ if(from===to)throw new Error("Source and destination accounts must be different.");
+ if(source.balance<n)throw new Error(`Insufficient balance in ${source.name}.`);
+ const externalId=`manual-transfer:${createId()}`;
+ await get().addTransaction({id:createId(),accountId:from,destinationAccountId:to,amount:n,type:"transfer",category:"Transfer",note,date:new Date().toISOString(),source:"manual",externalId});
+ if(!get().transactions.some(transaction=>transaction.externalId===externalId))throw new Error("The transfer could not be recorded.");
+},
 payLiability:(liabilityId,accountId,amount)=>{
  const c=get(),l=c.liabilities.find(x=>x.id===liabilityId);
  if(!l||amount<=0||amount>l.outstandingAmount)return;
@@ -2059,6 +2225,7 @@ toggleHideBalances: () => {
   set({ hideBalances: next });
   try {
     void AsyncStorage.setItem("financeos_hide_balances", next ? "true" : "false");
+    void AsyncStorage.setItem("finance-os-security", JSON.stringify({privacyMode:next}));
   } catch {}
   void persist(get());
 },
@@ -2067,8 +2234,18 @@ setHideBalances: (hide: boolean) => {
   set({ hideBalances: hide });
   try {
     void AsyncStorage.setItem("financeos_hide_balances", hide ? "true" : "false");
+    void AsyncStorage.setItem("finance-os-security", JSON.stringify({privacyMode:hide}));
   } catch {}
   void persist(get());
+},
+setAccountBalanceHidden:(accountId,hidden)=>{
+  if(!accountId)return;
+  const current=get().hiddenAccountBalanceIds||[];
+  const next=hidden
+    ? [...new Set([...current,accountId])]
+    : current.filter(id=>id!==accountId);
+  set({hiddenAccountBalanceIds:next});
+  void AsyncStorage.setItem(getHiddenAccountBalancesKey(),JSON.stringify(next)).catch(()=>{});
 },
 completeOnboarding:async()=>{
  set({hasCompletedOnboarding:true});
@@ -2117,77 +2294,15 @@ triggerFullFinancialSync:async()=>{
 clearUserData:()=>{
  setActiveUserId(null);
  set({
-  accounts:[],transactions:[],assets:[],liabilities:[],goals:[],
+   accounts:[],archivedAccounts:[],transactions:[],assets:[],liabilities:[],goals:[],
   budgets:[],snapshots:[],holdings:[],recurring:[],investmentTransactions:[],
-  documents:[],alerts:[],fixedDeposits:[],savingsSweeps:[],hydrated:true
+  documents:[],alerts:[],fixedDeposits:[],savingsSweeps:[],savingsSweepSourceAccountId:null,savingsSweepDestinationAccountId:null,savingsSweepEnabledFromMonth:null,hydrated:true
  });
-},
-resetToCleanProductionLedger:async()=>{
- const currentTheme=get().themeMode;
- const currentPremium=get().isPremium;
- const currentTier=get().subscriptionTier;
- const currentExpiry=get().subscriptionExpiry;
-
- const cleanState={
-  accounts:[],transactions:[],assets:[],liabilities:[],goals:[],
-  budgets:[],snapshots:[],holdings:[],recurring:[],investmentTransactions:[],
-  documents:[],alerts:[],fixedDeposits:[],savingsSweeps:[],
-  themeMode:currentTheme,
-  isPremium:currentPremium,
-  subscriptionTier:currentTier,
-  subscriptionExpiry:currentExpiry,
-  hasCompletedOnboarding:true,
-  lastAutoSyncTime:null,
-  isAutoSyncing:false,
-  hydrated:true
- };
- set(cleanState);
-
- const storageKey=getStorageKey(activeUserId);
- await writeSecureLedger(storageKey,cleanState);
- await writeSecureLedger("finance-os-data",cleanState);
-
- try{
-  await AsyncStorage.removeItem(getPrivateStorageKey("finance-os-sync-queue-v1", activeUserId));
-  await AsyncStorage.removeItem(getPrivateStorageKey("finance-os-idempotency-v1", activeUserId));
-  await AsyncStorage.removeItem("finance-os-sync-queue-v1");
-  await AsyncStorage.removeItem("finance-os-idempotency-v1");
-  await AsyncStorage.removeItem(getPrivateStorageKey("finance-os-connections-v1", activeUserId));
-  await AsyncStorage.removeItem(getPrivateStorageKey("finance-os-cloud-entity-ids", activeUserId));
-  await AsyncStorage.removeItem("finance-os-connections-v1");
-  await AsyncStorage.removeItem("finance-os-cloud-entity-ids");
-  await AsyncStorage.removeItem("finance-os-pan:active");
-  if(activeUserId){
-   await AsyncStorage.removeItem(`finance-os-pan:${activeUserId}`);
-   await AsyncStorage.removeItem(`finance-os-connections-v1:${activeUserId}`);
-   await AsyncStorage.removeItem(`finance-os-cloud-entity-ids:${activeUserId}`);
-  }
-  if(typeof window!=="undefined"&&typeof localStorage!=="undefined"){
-   try{
-
-
-    localStorage.removeItem("finance-os-pan:active");
-    if(activeUserId){
-     localStorage.removeItem(`finance-os-pan:${activeUserId}`);
-     localStorage.removeItem(`finance-os-connections-v1:${activeUserId}`);
-     localStorage.removeItem(`finance-os-cloud-entity-ids:${activeUserId}`);
-    }
-   }catch{}
-  }
- }catch(e){
-  logger.warn("Auxiliary storage cleanup warning during reset");
- }
-
- try{
-  await purgeCloudUserData(activeUserId||undefined);
- }catch(err){
-  logger.warn("Cloud ledger purge warning");
- }
 },
 loadDemoSandboxData:async()=>{
  const currentTheme=get().themeMode;
  const demoState={
-  accounts:demoAccounts,transactions:demoTransactions,assets:demoAssets,liabilities:demoLiabilities,
+   accounts:demoAccounts,archivedAccounts:[],transactions:demoTransactions,assets:demoAssets,liabilities:demoLiabilities,
   goals:[{id:"g1",name:"Emergency Fund",target:200000,current:85000}],
   budgets:[{id:"b1",category:"Food",monthlyLimit:8000,rollover:false},{id:"b2",category:"Shopping",monthlyLimit:10000,rollover:false}],
   fixedDeposits:[
@@ -2208,7 +2323,7 @@ loadDemoSandboxData:async()=>{
       notes:"Emergency reserve term deposit"
     }
   ],
-  savingsSweeps:[],
+  savingsSweeps:[],savingsSweepSourceAccountId:null,savingsSweepDestinationAccountId:null,savingsSweepEnabledFromMonth:null,
   themeMode:currentTheme
  };
  set(demoState);

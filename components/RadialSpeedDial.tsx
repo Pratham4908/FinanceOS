@@ -67,7 +67,7 @@ const ACTIONS: ActionItem[] = [
   },
   {
     id: "ai",
-    label: "Ask Bucky AI",
+    label: "Money Coach",
     icon: "sparkles",
     color: "#A855F7",
     bgColor: "rgba(168, 85, 247, 0.2)",

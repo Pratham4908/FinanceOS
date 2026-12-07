@@ -1,0 +1,90 @@
+package com.personal.financeos
+
+import android.content.ComponentName
+import android.content.Intent
+import android.provider.Settings
+import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.Promise
+import com.facebook.react.bridge.ReactApplicationContext
+import com.facebook.react.bridge.ReactContextBaseJavaModule
+import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.bridge.ReadableArray
+import com.facebook.react.bridge.WritableArray
+import org.json.JSONArray
+
+class FinanceNotificationCaptureModule(context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
+  override fun getName(): String = "FinanceNotificationCapture"
+
+  @ReactMethod
+  fun hasAccess(promise: Promise) {
+    try {
+      val enabled = Settings.Secure.getString(
+        reactApplicationContext.contentResolver,
+        "enabled_notification_listeners"
+      ).orEmpty()
+      val expected = ComponentName(reactApplicationContext, FinanceNotificationListenerService::class.java)
+      promise.resolve(enabled.split(":").any { ComponentName.unflattenFromString(it.trim()) == expected })
+    } catch (error: Exception) {
+      promise.reject("NOTIFICATION_ACCESS_CHECK_FAILED", error)
+    }
+  }
+
+  @ReactMethod
+  fun openAccessSettings(promise: Promise) {
+    try {
+      val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      reactApplicationContext.currentActivity?.startActivity(intent)
+        ?: reactApplicationContext.startActivity(intent)
+      promise.resolve(true)
+    } catch (error: Exception) {
+      promise.reject("NOTIFICATION_SETTINGS_UNAVAILABLE", error)
+    }
+  }
+
+  @ReactMethod
+  fun getCapturedNotifications(promise: Promise) {
+    try {
+      val captured = FinanceNotificationListenerService.readCaptured(reactApplicationContext)
+      val result: WritableArray = Arguments.createArray()
+      for (index in 0 until captured.length()) {
+        val item = captured.optJSONObject(index) ?: continue
+        val row = Arguments.createMap()
+        row.putString("id", item.optString("id"))
+        row.putString("packageName", item.optString("packageName"))
+        row.putString("title", item.optString("title"))
+        row.putString("text", item.optString("text"))
+        row.putDouble("postedAt", item.optLong("postedAt").toDouble())
+        result.pushMap(row)
+      }
+      promise.resolve(result)
+    } catch (error: Exception) {
+      promise.reject("NOTIFICATION_READ_FAILED", error)
+    }
+  }
+
+  @ReactMethod
+  fun removeCapturedNotifications(ids: ReadableArray, promise: Promise) {
+    try {
+      val removeIds = (0 until ids.size()).mapNotNull { index -> ids.getString(index) }.toSet()
+      FinanceNotificationListenerService.updateCaptured(reactApplicationContext) { captured ->
+        val remaining = JSONArray()
+        for (index in 0 until captured.length()) {
+          val item = captured.optJSONObject(index) ?: continue
+          if (item.optString("id") !in removeIds) remaining.put(item)
+        }
+        remaining
+      }
+      promise.resolve(true)
+    } catch (error: Exception) {
+      promise.reject("NOTIFICATION_REMOVE_FAILED", error)
+    }
+  }
+}
+
+class FinanceNotificationCapturePackage : com.facebook.react.ReactPackage {
+  override fun createNativeModules(reactContext: ReactApplicationContext): List<com.facebook.react.bridge.NativeModule> =
+    listOf(FinanceNotificationCaptureModule(reactContext))
+
+  override fun createViewManagers(reactContext: ReactApplicationContext): List<com.facebook.react.uimanager.ViewManager<*, *>> = emptyList()
+}

@@ -38,6 +38,8 @@ export default function CopilotScreen() {
   const insets = useSafeAreaInsets();
   const store = useFinanceStore();
   const scrollViewRef = useRef<ScrollView>(null);
+  const messageSequence = useRef(0);
+  const inputValue = useRef("");
 
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<CopilotMessage[]>([
@@ -45,9 +47,7 @@ export default function CopilotScreen() {
       id: "initial_greeting",
       sender: "copilot",
       timestamp: new Date().toISOString(),
-      text: "Hello, I'm Bucky! 🤖 I can calculate answers from the financial records saved in this app.\n\n" +
-        "I don't connect to your bank or use an external AI service. Ask about saved transactions, budgets, or goals. " +
-        "If information is missing from your ledger, the result may be incomplete.",
+      text: "Hi, I'm Bucky, your on-device Money Coach. I calculate answers from records saved in FinanceOS.\n\nI don't connect to your bank or send your questions to an AI service. If a balance or transaction is missing or out of date, my answer may be incomplete.",
       followUps: [
         "How much can I spend this week?",
         "Where did my money go this month?",
@@ -58,19 +58,31 @@ export default function CopilotScreen() {
   ]);
 
   const handleSend = (queryToSend?: string) => {
-    const text = (queryToSend || input).trim();
+    const text = (queryToSend ?? inputValue.current).trim();
     if (!text) return;
 
     const userMsg: CopilotMessage = {
-      id: `user_${Date.now()}`,
+      id: `user_${Date.now()}_${++messageSequence.current}`,
       sender: "user",
       timestamp: new Date().toISOString(),
       text,
     };
 
-    const copilotMsg = processFinancialQuery(text, store);
+    let copilotMsg: CopilotMessage;
+    try {
+      copilotMsg = processFinancialQuery(text, store);
+    } catch {
+      copilotMsg = {
+        id: `coach_error_${Date.now()}_${++messageSequence.current}`,
+        sender: "copilot",
+        timestamp: new Date().toISOString(),
+        text: "I couldn't calculate that from the saved records just now. Your data was not changed. Try again or open the related section to review it.",
+        followUps: ["Where did my money go this month?", "Show my account balances"],
+      };
+    }
 
     setMessages((prev) => [...prev, userMsg, copilotMsg]);
+    inputValue.current = "";
     setInput("");
 
     setTimeout(() => {
@@ -93,7 +105,13 @@ export default function CopilotScreen() {
       <View style={s.header}>
         <Pressable
           style={s.backBtn}
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/(tabs)/home"))}
+          onPress={() => {
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace("/(tabs)/home");
+            }
+          }}
           accessibilityRole="button"
           accessibilityLabel="Back"
         >
@@ -106,10 +124,10 @@ export default function CopilotScreen() {
           </View>
           <View>
             <View style={s.titleRow}>
-              <Text style={s.headerTitle}>Bucky · Money Assistant</Text>
-              <View style={s.onlineDot} />
+              <Text style={s.headerTitle}>Money Coach</Text>
+              <View style={s.localBadge}><Text style={s.localBadgeText}>ON DEVICE</Text></View>
             </View>
-            <Text style={s.headerSubtitle}>Calculations from your saved ledger</Text>
+            <Text style={s.headerSubtitle}>Answers from your saved records</Text>
           </View>
         </View>
 
@@ -138,7 +156,7 @@ export default function CopilotScreen() {
       </View>
 
       {/* Quick Prompts Carousel */}
-      <View style={s.quickPromptsContainer}>
+      {messages.length === 1 ? <View style={s.quickPromptsContainer}>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -146,7 +164,7 @@ export default function CopilotScreen() {
         >
           {QUICK_PROMPTS.map((p, idx) => (
             <Pressable
-              key={idx}
+              key={p.query}
               style={s.promptPill}
               onPress={() => handleSend(p.query)}
               accessibilityRole="button"
@@ -156,7 +174,7 @@ export default function CopilotScreen() {
             </Pressable>
           ))}
         </ScrollView>
-      </View>
+      </View> : null}
 
       {/* Messages Stream */}
       <ScrollView
@@ -191,7 +209,7 @@ export default function CopilotScreen() {
                   m.sender === "user" ? s.userMessageText : s.copilotMessageText,
                 ]}
               >
-                {m.text}
+                {m.sender === "copilot" ? renderMessageText(m.text) : m.text}
               </Text>
 
               {/* The Numbers Behind This Answer (Metrics Grid) */}
@@ -235,30 +253,32 @@ export default function CopilotScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={m.actionCard.actionLabel}
                 >
-                  <View style={s.actionCardIconWrap}>
-                    <Ionicons
-                      name={
-                        m.actionCard.type === "create_goal"
-                          ? "flag"
-                          : m.actionCard.type === "deposit_savings"
-                          ? "shield-checkmark"
-                          : m.actionCard.type === "view_investments"
-                          ? "trending-up"
-                          : m.actionCard.type === "view_bills"
-                          ? "repeat"
-                          : "pie-chart"
-                      }
-                      size={20}
-                      color={colors.green}
-                    />
-                  </View>
-                  <View style={{ flex: 1, marginHorizontal: 10 }}>
-                    <Text style={s.actionCardTitle}>{m.actionCard.title}</Text>
-                    <Text style={s.actionCardSub}>{m.actionCard.subtitle}</Text>
+                  <View style={s.actionCardHeaderRow}>
+                    <View style={s.actionCardIconWrap}>
+                      <Ionicons
+                        name={
+                          m.actionCard.type === "create_goal"
+                            ? "flag"
+                            : m.actionCard.type === "deposit_savings"
+                            ? "shield-checkmark"
+                            : m.actionCard.type === "view_investments"
+                            ? "trending-up"
+                            : m.actionCard.type === "view_bills"
+                            ? "repeat"
+                            : "pie-chart"
+                        }
+                        size={20}
+                        color={colors.green}
+                      />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={s.actionCardTitle} numberOfLines={2}>{m.actionCard.title}</Text>
+                      <Text style={s.actionCardSub} numberOfLines={2}>{m.actionCard.subtitle}</Text>
+                    </View>
                   </View>
                   <View style={s.actionCardBtn}>
-                    <Text style={s.actionCardBtnText}>{m.actionCard.actionLabel}</Text>
-                    <Ionicons name="arrow-forward" size={14} color="#000" />
+                    <Text style={s.actionCardBtnText} numberOfLines={1}>{m.actionCard.actionLabel}</Text>
+                    <Ionicons name="arrow-forward" size={14} color={colors.onPrimary} />
                   </View>
                 </Pressable>
               )}
@@ -299,11 +319,13 @@ export default function CopilotScreen() {
           <TextInput
             style={s.textInput}
             value={input}
-            onChangeText={setInput}
+            onChangeText={(value) => { inputValue.current = value; setInput(value); }}
             placeholder="Ask anything about your money..."
             placeholderTextColor={colors.secondary}
             onSubmitEditing={() => handleSend()}
             returnKeyType="send"
+            maxLength={500}
+            accessibilityLabel="Ask Money Coach a question"
           />
           <Pressable
             style={[s.sendBtn, !input.trim() && s.sendBtnDisabled]}
@@ -312,12 +334,21 @@ export default function CopilotScreen() {
             accessibilityRole="button"
             accessibilityLabel="Send Question"
           >
-            <Ionicons name="arrow-up" size={18} color="#000" />
+            <Ionicons name="arrow-up" size={18} color={colors.onPrimary} />
           </Pressable>
         </View>
       </View>
     </KeyboardAvoidingView>
   );
+}
+
+function renderMessageText(text: string) {
+  return text.split(/(\*\*[\s\S]*?\*\*)/g).map((part, index) => {
+    if (part.startsWith("**") && part.endsWith("**")) {
+      return <Text key={`bold_${index}`} style={{ fontWeight: "800" }}>{part.slice(2, -2)}</Text>;
+    }
+    return part;
+  });
 }
 
 function createStyles(colors: ThemeColors) {
@@ -372,12 +403,8 @@ function createStyles(colors: ThemeColors) {
       color: colors.text,
       letterSpacing: 0.3,
     },
-    onlineDot: {
-      width: 7,
-      height: 7,
-      borderRadius: 4,
-      backgroundColor: colors.green,
-    },
+    localBadge: { borderRadius: 6, paddingHorizontal: 5, paddingVertical: 3, backgroundColor: `${colors.green}1D`, borderWidth: 1, borderColor: `${colors.green}55` },
+    localBadgeText: { color: colors.green, fontSize: 7, fontWeight: "900", letterSpacing: 0.5 },
     headerSubtitle: {
       fontSize: 10,
       color: colors.secondary,
@@ -491,12 +518,12 @@ function createStyles(colors: ThemeColors) {
       gap: 8,
     },
     metricCard: {
-      backgroundColor: "rgba(0, 0, 0, 0.25)",
+      backgroundColor: colors.cardElevated,
       paddingHorizontal: 10,
       paddingVertical: 7,
       borderRadius: 10,
       borderWidth: 1,
-      borderColor: "rgba(255, 255, 255, 0.06)",
+      borderColor: colors.border,
       minWidth: "45%",
       flex: 1,
     },
@@ -517,13 +544,17 @@ function createStyles(colors: ThemeColors) {
     },
     actionCard: {
       marginTop: 12,
-      flexDirection: "row",
-      alignItems: "center",
       backgroundColor: "rgba(16, 185, 129, 0.1)",
       borderWidth: 1,
       borderColor: "rgba(16, 185, 129, 0.3)",
       borderRadius: 14,
-      padding: 10,
+      padding: 12,
+      gap: 10,
+    },
+    actionCardHeaderRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
     },
     actionCardIconWrap: {
       width: 36,
@@ -546,16 +577,18 @@ function createStyles(colors: ThemeColors) {
     actionCardBtn: {
       flexDirection: "row",
       alignItems: "center",
+      justifyContent: "center",
       backgroundColor: colors.green,
-      paddingHorizontal: 10,
-      paddingVertical: 6,
-      borderRadius: 8,
-      gap: 4,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: 10,
+      gap: 6,
+      alignSelf: "flex-end",
     },
     actionCardBtnText: {
       fontSize: 11,
       fontWeight: "800",
-      color: "#000",
+      color: colors.onPrimary,
     },
     followUpContainer: {
       marginTop: 12,

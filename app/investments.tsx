@@ -92,8 +92,13 @@ export default function Investments() {
             <Text style={s.sub}>Holdings, portfolio valuation & P/L</Text>
           </View>
 
-          <Pressable style={s.add} onPress={() => setShow(true)}>
-            <Ionicons name="add" size={24} color="#000" />
+          <Pressable
+            style={s.add}
+            onPress={() => setShow(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Add holding"
+          >
+            <Ionicons name="add" size={24} color={colors.onPrimary} />
           </Pressable>
         </View>
 
@@ -113,6 +118,23 @@ export default function Investments() {
             </Text>
           </View>
         </View>
+
+        <Pressable
+          style={({ pressed }) => [s.ledgerLink, pressed && s.ledgerLinkPressed]}
+          onPress={() => router.push("/investment-ledger")}
+          accessibilityRole="button"
+          accessibilityLabel="Open investment activity ledger"
+          accessibilityHint="Record purchases, sales, dividends, and fees for holdings."
+        >
+          <View style={s.ledgerLinkIcon}>
+            <Ionicons name="list-outline" size={17} color={colors.primary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.ledgerLinkTitle}>Investment activity</Text>
+            <Text style={s.ledgerLinkSub}>Buys, sells, dividends & fees</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={17} color={colors.secondary} />
+        </Pressable>
 
         {holdings.map((h) => {
           const currentPnl = pnl(h);
@@ -152,7 +174,7 @@ export default function Investments() {
       </ScrollView>
 
       {/* Add Holding Modal */}
-      <Modal visible={show} transparent animationType="slide">
+      <Modal visible={show} transparent animationType="slide" onRequestClose={() => setShow(false)}>
         <View style={s.overlay}>
           <View style={s.sheet}>
             <View style={s.sheetHead}>
@@ -242,6 +264,40 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     marginBottom: 16,
     borderWidth: 1,
     borderColor: colors.border,
+  },
+  ledgerLink: {
+    minHeight: 62,
+    marginBottom: 12,
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 11,
+  },
+  ledgerLinkPressed: {
+    opacity: 0.78,
+    transform: [{ scale: 0.99 }],
+  },
+  ledgerLinkIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(56, 189, 248, 0.12)",
+  },
+  ledgerLinkTitle: {
+    color: colors.text,
+    fontSize: 13,
+    fontWeight: "800",
+  },
+  ledgerLinkSub: {
+    marginTop: 2,
+    color: colors.secondary,
+    fontSize: 11,
   },
   label: {
     fontSize: 10,
@@ -348,7 +404,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     marginTop: 8,
   },
   saveText: {
-    color: "#000",
+    color: colors.onPrimary,
     fontWeight: "900",
     fontSize: 14,
   },

@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
+import { ThemeColors, useTheme } from "@/constants/theme";
 import { formatINR } from "@/lib/finance";
 import { Transaction } from "@/lib/types";
 
@@ -134,6 +135,8 @@ export function InteractiveCategoryBubbleCloud({
   hideBalances = false,
   onAddTransactionCategory,
 }: InteractiveCategoryBubbleCloudProps) {
+  const { colors, isLight } = useTheme();
+  const s = useMemo(() => createStyles(colors, isLight), [colors, isLight]);
   const [selectedBubble, setSelectedBubble] = useState<CategoryBubbleData | null>(null);
   const [viewMode, setViewMode] = useState<"cloud" | "list">("cloud");
 
@@ -244,9 +247,9 @@ export function InteractiveCategoryBubbleCloud({
     <View style={s.card}>
       {/* Header & View Mode Switcher */}
       <View style={s.headerRow}>
-        <View>
+        <View style={{ flex: 1, minWidth: 0, marginRight: 10 }}>
           <View style={s.titleRow}>
-            <Ionicons name="planet-outline" size={16} color="#10B981" />
+            <Ionicons name="planet-outline" size={16} color={colors.green} />
             <Text style={s.title}>Category Bubble Cloud</Text>
           </View>
           <Text style={s.subtitle}>
@@ -265,7 +268,7 @@ export function InteractiveCategoryBubbleCloud({
             <Ionicons
               name="radio-button-on"
               size={13}
-              color={viewMode === "cloud" ? "#052E16" : "#94A3B8"}
+              color={viewMode === "cloud" ? colors.onPrimary : colors.secondary}
             />
           </Pressable>
           <Pressable
@@ -278,7 +281,7 @@ export function InteractiveCategoryBubbleCloud({
             <Ionicons
               name="list"
               size={13}
-              color={viewMode === "list" ? "#052E16" : "#94A3B8"}
+              color={viewMode === "list" ? colors.onPrimary : colors.secondary}
             />
           </Pressable>
         </View>
@@ -355,7 +358,7 @@ export function InteractiveCategoryBubbleCloud({
 
           {/* Hint */}
           <View style={s.cloudFooter}>
-            <Ionicons name="finger-print" size={12} color="#10B981" />
+            <Ionicons name="finger-print" size={12} color={colors.green} />
             <Text style={s.cloudFooterText}>
               Tap bubble to inspect itemized transactions & velocity
             </Text>
@@ -446,7 +449,7 @@ export function InteractiveCategoryBubbleCloud({
                     style={s.modalCloseBtn}
                     onPress={() => setSelectedBubble(null)}
                   >
-                    <Ionicons name="close" size={20} color="#94A3B8" />
+                    <Ionicons name="close" size={20} color={colors.secondary} />
                   </Pressable>
                 </View>
 
@@ -536,7 +539,7 @@ export function InteractiveCategoryBubbleCloud({
                       onAddTransactionCategory(catName);
                     }}
                   >
-                    <Ionicons name="add-circle" size={18} color="#052E16" />
+                    <Ionicons name="add-circle" size={18} color={colors.onPrimary} />
                     <Text style={s.addCategoryTxBtnText}>
                       Add Expense in {selectedBubble.name}
                     </Text>
@@ -551,19 +554,19 @@ export function InteractiveCategoryBubbleCloud({
   );
 }
 
-const s = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isLight: boolean) => StyleSheet.create({
   card: {
-    backgroundColor: "#0F172A",
-    borderColor: "rgba(16, 185, 129, 0.22)",
+    backgroundColor: colors.card,
+    borderColor: isLight ? colors.border : "rgba(16, 185, 129, 0.22)",
     borderWidth: 1,
     borderRadius: 22,
     padding: 18,
     marginBottom: 20,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.3,
+    shadowOpacity: isLight ? 0.08 : 0.3,
     shadowRadius: 12,
-    elevation: 6,
+    elevation: isLight ? 3 : 6,
   },
   headerRow: {
     flexDirection: "row",
@@ -579,23 +582,23 @@ const s = StyleSheet.create({
   title: {
     fontSize: 16,
     fontWeight: "900",
-    color: "#FFFFFF",
+    color: colors.text,
     letterSpacing: -0.2,
   },
   subtitle: {
     fontSize: 11,
-    color: "#94A3B8",
+    color: colors.secondary,
     fontWeight: "600",
     marginTop: 2,
     maxWidth: 240,
   },
   modeToggle: {
     flexDirection: "row",
-    backgroundColor: "rgba(255, 255, 255, 0.06)",
+    backgroundColor: colors.surface,
     borderRadius: 10,
     padding: 2,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: colors.border,
   },
   modeBtn: {
     paddingVertical: 5,
@@ -603,7 +606,7 @@ const s = StyleSheet.create({
     borderRadius: 8,
   },
   modeBtnActive: {
-    backgroundColor: "#10B981",
+    backgroundColor: colors.green,
   },
   cloudContainer: {
     alignItems: "center",
@@ -628,9 +631,9 @@ const s = StyleSheet.create({
     padding: 6,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
+    shadowOpacity: isLight ? 0.08 : 0.25,
     shadowRadius: 6,
-    elevation: 4,
+    elevation: isLight ? 2 : 4,
   },
   bubblePressed: {
     transform: [{ scale: 0.95 }],
@@ -647,18 +650,18 @@ const s = StyleSheet.create({
   bubbleName: {
     fontSize: 9.5,
     fontWeight: "800",
-    color: "#FFFFFF",
+    color: colors.text,
     textAlign: "center",
   },
   bubbleAmount: {
     fontSize: 11,
     fontWeight: "900",
-    color: "#FFFFFF",
+    color: colors.text,
     textAlign: "center",
     marginTop: 1,
   },
   bubblePctBadge: {
-    backgroundColor: "rgba(0, 0, 0, 0.35)",
+    backgroundColor: isLight ? colors.card : "rgba(0, 0, 0, 0.35)",
     paddingHorizontal: 5,
     paddingVertical: 1,
     borderRadius: 6,
@@ -676,7 +679,7 @@ const s = StyleSheet.create({
   },
   cloudFooterText: {
     fontSize: 10,
-    color: "#94A3B8",
+    color: colors.secondary,
     fontWeight: "600",
   },
   listContainer: {
@@ -702,16 +705,16 @@ const s = StyleSheet.create({
   listName: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.text,
   },
   listAmount: {
     fontSize: 13,
     fontWeight: "800",
-    color: "#94A3B8",
+    color: colors.secondary,
   },
   listTrack: {
     height: 6,
-    backgroundColor: "rgba(255, 255, 255, 0.06)",
+    backgroundColor: colors.surface,
     borderRadius: 3,
     overflow: "hidden",
   },
@@ -728,22 +731,22 @@ const s = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.75)",
+    backgroundColor: isLight ? "rgba(15, 23, 42, 0.48)" : "rgba(0, 0, 0, 0.75)",
     justifyContent: "flex-end",
   },
   modalSheet: {
-    backgroundColor: "#0F172A",
+    backgroundColor: colors.card,
     borderTopLeftRadius: 26,
     borderTopRightRadius: 26,
     padding: 20,
     borderWidth: 1,
-    borderColor: "rgba(16, 185, 129, 0.3)",
+    borderColor: isLight ? colors.border : "rgba(16, 185, 129, 0.3)",
     maxHeight: "80%",
   },
   sheetHandle: {
     width: 40,
     height: 4,
-    backgroundColor: "#334155",
+    backgroundColor: colors.surfaceLight,
     borderRadius: 2,
     alignSelf: "center",
     marginBottom: 16,
@@ -763,11 +766,11 @@ const s = StyleSheet.create({
   modalTitle: {
     fontSize: 19,
     fontWeight: "900",
-    color: "#FFFFFF",
+    color: colors.text,
   },
   modalSubtitle: {
     fontSize: 11.5,
-    color: "#94A3B8",
+    color: colors.secondary,
     fontWeight: "600",
     marginTop: 2,
   },
@@ -776,11 +779,11 @@ const s = StyleSheet.create({
   },
   statsRibbon: {
     flexDirection: "row",
-    backgroundColor: "rgba(255, 255, 255, 0.04)",
+    backgroundColor: colors.cardElevated,
     borderRadius: 14,
     padding: 12,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.06)",
+    borderColor: colors.border,
     marginBottom: 16,
   },
   statBox: {
@@ -789,24 +792,24 @@ const s = StyleSheet.create({
   },
   statLabel: {
     fontSize: 10,
-    color: "#64748B",
+    color: colors.muted,
     fontWeight: "700",
     textTransform: "uppercase",
   },
   statVal: {
     fontSize: 15,
     fontWeight: "900",
-    color: "#FFFFFF",
+    color: colors.text,
     marginTop: 2,
   },
   statDivider: {
     width: 1,
-    backgroundColor: "rgba(255, 255, 255, 0.08)",
+    backgroundColor: colors.border,
   },
   subHeaderTitle: {
     fontSize: 12,
     fontWeight: "800",
-    color: "#94A3B8",
+    color: colors.secondary,
     marginBottom: 10,
     textTransform: "uppercase",
     letterSpacing: 0.4,
@@ -821,7 +824,7 @@ const s = StyleSheet.create({
     gap: 6,
   },
   emptyTxText: {
-    color: "#64748B",
+    color: colors.muted,
     fontSize: 12,
     fontWeight: "600",
   },
@@ -831,23 +834,23 @@ const s = StyleSheet.create({
     alignItems: "center",
     paddingVertical: 9,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(255, 255, 255, 0.05)",
+    borderBottomColor: colors.border,
   },
   txMerchant: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.text,
   },
   txDate: {
     fontSize: 10.5,
-    color: "#64748B",
+    color: colors.muted,
     fontWeight: "600",
     marginTop: 1,
   },
   txAmount: {
     fontSize: 13.5,
     fontWeight: "900",
-    color: "#F87171",
+    color: colors.red,
   },
   addCategoryTxBtn: {
     flexDirection: "row",
@@ -861,7 +864,7 @@ const s = StyleSheet.create({
   addCategoryTxBtnText: {
     fontSize: 13,
     fontWeight: "900",
-    color: "#052E16",
+    color: colors.onPrimary,
   },
 });
 

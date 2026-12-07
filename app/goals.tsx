@@ -315,7 +315,7 @@ export default function Goals(){
               <Ionicons
                 name="add"
                 size={25}
-                color="#fff"
+                color={colors.onPrimary}
               />
             </Pressable>
           )}
@@ -506,7 +506,7 @@ export default function Goals(){
                 style={s.quickDepositBtn}
                 onPress={() => openAmountModal(goal, "add")}
               >
-                <Ionicons name="sparkles" size={15} color="#052e16" />
+                <Ionicons name="sparkles" size={15} color={colors.onPrimary} />
                 <Text style={s.quickDepositBtnText}>Deposit to Goal</Text>
               </Pressable>
 
@@ -703,7 +703,12 @@ export default function Goals(){
         </View>
       </Modal>
 
-      {showForm&&(
+      <Modal
+        visible={showForm}
+        transparent
+        animationType="slide"
+        onRequestClose={closeForm}
+      >
         <View style={s.overlay}>
 
           <View style={s.sheet}>
@@ -782,7 +787,7 @@ export default function Goals(){
           </View>
 
         </View>
-      )}
+      </Modal>
 
       {/* Savings Goal Milestone Celebration Modal */}
       <Modal
@@ -1052,7 +1057,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     flex:1,
     fontSize:10,
     lineHeight:15,
-    color:colors.deepBlue,
+    color:colors.onLightBlue,
     fontWeight:"700",
     marginLeft:7
   },
@@ -1156,12 +1161,8 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
   overlay:{
-    position:"absolute",
-    left:0,
-    right:0,
-    top:0,
-    bottom:0,
-    backgroundColor:"rgba(23,32,51,.30)",
+    flex:1,
+    backgroundColor:"rgba(23,32,51,.55)",
     justifyContent:"flex-end"
   },
 
@@ -1233,7 +1234,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
   saveText:{
-    color:"#fff",
+    color:colors.onPrimary,
     fontWeight:"900"
   },
 
@@ -1327,7 +1328,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   quickDepositBtnText: {
     fontSize: 13,
     fontWeight: "900",
-    color: "#052e16",
+    color: colors.onPrimary,
     letterSpacing: 0.3,
   },
 
@@ -1391,7 +1392,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   celebrationPrimaryBtnText: {
     fontSize: 13.5,
     fontWeight: "900",
-    color: "#052e16",
+    color: colors.onPrimary,
     letterSpacing: 0.4,
   },
 

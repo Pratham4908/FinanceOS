@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   Modal,
@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
+import { ThemeColors, useTheme } from "../constants/theme";
 import {
   APP_ICONS,
   AppIconConfig,
@@ -27,6 +28,8 @@ export const AppIconSelectorModal: React.FC<AppIconSelectorModalProps> = ({
   visible,
   onClose,
 }) => {
+  const { colors, isLight } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isLight), [colors, isLight]);
   const { currentIconId, activeIconConfig, selectAppIcon } = useAppIcon();
   const [selectedIcon, setSelectedIcon] = useState<AppIconId>(currentIconId);
   const [justApplied, setJustApplied] = useState(false);
@@ -128,7 +131,7 @@ export const AppIconSelectorModal: React.FC<AppIconSelectorModalProps> = ({
               accessibilityRole="button"
               accessibilityLabel="Close"
             >
-              <Ionicons name="close" size={22} color="#94A3B8" />
+              <Ionicons name="close" size={22} color={colors.secondary} />
             </Pressable>
           </View>
 
@@ -230,8 +233,24 @@ export const AppIconSelectorModal: React.FC<AppIconSelectorModalProps> = ({
                   <View style={styles.iconMeta}>
                     <View style={styles.iconNameRow}>
                       <Text style={styles.iconName}>{icon.name}</Text>
-                      <View style={[styles.tagBadge, { backgroundColor: icon.glowColor }]}>
-                        <Text style={[styles.tagText, { color: icon.letterColor === "#0F172A" ? "#0F172A" : icon.letterColor }]}>
+                      <View
+                        style={[
+                          styles.tagBadge,
+                          { backgroundColor: isLight ? colors.surface : icon.glowColor },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.tagText,
+                            {
+                              color: isLight
+                                ? colors.text
+                                : icon.letterColor === "#0F172A"
+                                ? "#0F172A"
+                                : icon.letterColor,
+                            },
+                          ]}
+                        >
                           {icon.tag}
                         </Text>
                       </View>
@@ -294,21 +313,21 @@ export const AppIconSelectorModal: React.FC<AppIconSelectorModalProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isLight: boolean) => StyleSheet.create({
   overlay: {
     flex: 1,
     justifyContent: "flex-end",
-    backgroundColor: "rgba(0, 0, 0, 0.75)",
+    backgroundColor: isLight ? "rgba(15, 23, 42, 0.45)" : "rgba(0, 0, 0, 0.75)",
   },
   backdrop: {
     ...StyleSheet.absoluteFillObject,
   },
   container: {
-    backgroundColor: "#0B0F19",
+    backgroundColor: colors.card,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.12)",
+    borderColor: colors.border,
     paddingHorizontal: 20,
     paddingTop: 20,
     paddingBottom: Platform.OS === "ios" ? 36 : 24,
@@ -335,17 +354,17 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 17,
     fontWeight: "700",
-    color: "#F8FAFC",
+    color: colors.text,
   },
   subtitle: {
     fontSize: 12,
-    color: "#94A3B8",
+    color: colors.secondary,
     marginTop: 2,
   },
   closeBtn: {
     padding: 6,
     borderRadius: 8,
-    backgroundColor: "rgba(255, 255, 255, 0.05)",
+    backgroundColor: colors.surface,
   },
   homeScreenCard: {
     backgroundColor: "rgba(15, 23, 42, 0.8)",
@@ -427,14 +446,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 12,
     borderRadius: 16,
-    backgroundColor: "rgba(255, 255, 255, 0.03)",
+    backgroundColor: colors.cardElevated,
     borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.07)",
+    borderColor: colors.border,
     marginBottom: 8,
     gap: 12,
   },
   iconItemSelected: {
-    backgroundColor: "rgba(255, 255, 255, 0.08)",
+    backgroundColor: isLight ? colors.surfaceBlue : "rgba(255, 255, 255, 0.08)",
   },
   iconTile: {
     width: 44,
@@ -460,7 +479,7 @@ const styles = StyleSheet.create({
   iconName: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#F8FAFC",
+    color: colors.text,
   },
   tagBadge: {
     paddingHorizontal: 6,
@@ -473,7 +492,7 @@ const styles = StyleSheet.create({
   },
   iconSubtitle: {
     fontSize: 11,
-    color: "#94A3B8",
+    color: colors.secondary,
     marginTop: 2,
   },
   radioCircle: {
@@ -481,7 +500,7 @@ const styles = StyleSheet.create({
     height: 22,
     borderRadius: 11,
     borderWidth: 2,
-    borderColor: "rgba(255, 255, 255, 0.2)",
+    borderColor: colors.borderStrong,
     alignItems: "center",
     justifyContent: "center",
   },

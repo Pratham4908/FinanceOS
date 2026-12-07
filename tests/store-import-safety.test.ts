@@ -14,6 +14,7 @@ describe("store import and account deletion safety", () => {
   beforeEach(() => {
     useFinanceStore.setState({
       accounts: [account("a1"), account("a2")],
+      archivedAccounts: [],
       transactions: [],
       recurring: [],
       savingsSweeps: [],
@@ -54,6 +55,41 @@ describe("store import and account deletion safety", () => {
     });
 
     expect(useFinanceStore.getState().deleteAccount("a1")).toBe(false);
+    expect(useFinanceStore.getState().accounts.some((item) => item.id === "a1")).toBe(true);
+  });
+
+  it("archives an account with history without removing its transactions, and can restore it", () => {
+    const transaction = {
+      id: "tx-archive",
+      accountId: "a1",
+      amount: 25,
+      type: "expense" as const,
+      category: "Food",
+      date: "2026-10-01",
+      source: "manual" as const,
+    };
+    useFinanceStore.setState({ transactions: [transaction] });
+
+    expect(useFinanceStore.getState().archiveAccount("a1")).toBe(true);
+    expect(useFinanceStore.getState().accounts.some((item) => item.id === "a1")).toBe(false);
+    expect(useFinanceStore.getState().archivedAccounts.some((item) => item.id === "a1")).toBe(true);
+    expect(useFinanceStore.getState().transactions).toEqual([transaction]);
+
+    expect(useFinanceStore.getState().restoreAccount("a1")).toBe(true);
+    expect(useFinanceStore.getState().accounts.some((item) => item.id === "a1")).toBe(true);
+    expect(useFinanceStore.getState().archivedAccounts).toHaveLength(0);
+    expect(useFinanceStore.getState().transactions).toEqual([transaction]);
+  });
+
+  it("does not archive accounts used by recurring or savings automation", () => {
+    useFinanceStore.setState({
+      recurring: [{ id: "rule-a1", accountId: "a1" } as any],
+    });
+    expect(useFinanceStore.getState().archiveAccount("a1")).toBe(false);
+    expect(useFinanceStore.getState().accounts.some((item) => item.id === "a1")).toBe(true);
+
+    useFinanceStore.setState({ recurring: [], savingsSweepSourceAccountId: "a1" });
+    expect(useFinanceStore.getState().archiveAccount("a1")).toBe(false);
     expect(useFinanceStore.getState().accounts.some((item) => item.id === "a1")).toBe(true);
   });
 });

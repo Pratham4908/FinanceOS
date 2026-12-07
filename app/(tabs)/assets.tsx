@@ -1,6 +1,7 @@
 import {useMemo,useState} from "react";
 import {
   Alert,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -228,7 +229,7 @@ export default function Assets(){
             <Ionicons
               name="add"
               size={22}
-              color="#000"
+              color={colors.onPrimary}
             />
           </Pressable>
 
@@ -408,8 +409,7 @@ export default function Assets(){
 
       </ScrollView>
 
-      {show&&(
-
+      <Modal visible={show} transparent animationType="slide" onRequestClose={close}>
         <View style={s.overlay}>
 
           <View style={s.sheet}>
@@ -573,7 +573,7 @@ export default function Assets(){
 
         </View>
 
-      )}
+      </Modal>
 
     </View>
   );
@@ -770,17 +770,13 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
   overlay:{
-    position:"absolute",
-    left:0,
-    right:0,
-    top:0,
-    bottom:0,
-    backgroundColor:"rgba(23,32,51,.28)",
+    flex:1,
+    backgroundColor:"rgba(23,32,51,.55)",
     justifyContent:"flex-end"
   },
 
   sheet:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     borderTopLeftRadius:26,
     borderTopRightRadius:26,
     padding:20,
@@ -859,7 +855,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
   saveText:{
-    color:"#fff",
+    color:colors.onPrimary,
     fontWeight:"900"
   },
 

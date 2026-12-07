@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import {
   Animated,
   Modal,
@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
+import { ThemeColors, useTheme } from "../constants/theme";
 import {
   AMBIENT_MOODS,
   AmbientMoodConfig,
@@ -28,6 +29,8 @@ export const AmbientTimeThemeModal: React.FC<AmbientTimeThemeModalProps> = ({
   visible,
   onClose,
 }) => {
+  const { colors, isLight } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isLight), [colors, isLight]);
   const { moodSetting, resolvedMood, activeConfig, selectMood } = useAmbientMood();
 
   const shimmerAnim = useRef(new Animated.Value(0)).current;
@@ -116,7 +119,7 @@ export const AmbientTimeThemeModal: React.FC<AmbientTimeThemeModalProps> = ({
               accessibilityRole="button"
               accessibilityLabel="Close"
             >
-              <Ionicons name="close" size={22} color="#94A3B8" />
+              <Ionicons name="close" size={22} color={colors.secondary} />
             </Pressable>
           </View>
 
@@ -245,21 +248,21 @@ export const AmbientTimeThemeModal: React.FC<AmbientTimeThemeModalProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isLight: boolean) => StyleSheet.create({
   overlay: {
     flex: 1,
     justifyContent: "flex-end",
-    backgroundColor: "rgba(0, 0, 0, 0.72)",
+    backgroundColor: isLight ? "rgba(15, 23, 42, 0.45)" : "rgba(0, 0, 0, 0.72)",
   },
   backdrop: {
     ...StyleSheet.absoluteFillObject,
   },
   container: {
-    backgroundColor: "#0B0F19",
+    backgroundColor: colors.card,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.12)",
+    borderColor: colors.border,
     paddingHorizontal: 20,
     paddingTop: 20,
     paddingBottom: Platform.OS === "ios" ? 36 : 24,
@@ -286,17 +289,17 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 17,
     fontWeight: "700",
-    color: "#F8FAFC",
+    color: colors.text,
   },
   subtitle: {
     fontSize: 12,
-    color: "#94A3B8",
+    color: colors.secondary,
     marginTop: 2,
   },
   closeButton: {
     padding: 6,
     borderRadius: 8,
-    backgroundColor: "rgba(255, 255, 255, 0.05)",
+    backgroundColor: colors.surface,
   },
   previewContainer: {
     borderRadius: 20,
@@ -373,14 +376,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 14,
     borderRadius: 16,
-    backgroundColor: "rgba(255, 255, 255, 0.04)",
+    backgroundColor: colors.cardElevated,
     borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: colors.border,
     marginBottom: 10,
     gap: 12,
   },
   optionItemSelected: {
-    backgroundColor: "rgba(255, 255, 255, 0.08)",
+    backgroundColor: isLight ? colors.surfaceBlue : "rgba(255, 255, 255, 0.08)",
   },
   optionIconBox: {
     width: 38,
@@ -400,11 +403,11 @@ const styles = StyleSheet.create({
   optionName: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#F8FAFC",
+    color: colors.text,
   },
   optionHours: {
     fontSize: 11,
-    color: "#64748B",
+    color: colors.muted,
   },
   activePill: {
     marginLeft: "auto",
@@ -419,7 +422,7 @@ const styles = StyleSheet.create({
   },
   optionDesc: {
     fontSize: 11,
-    color: "#94A3B8",
+    color: colors.secondary,
     marginTop: 2,
   },
   applyButton: {

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import {
   Animated,
   Platform,
@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
+import { ThemeColors, useTheme } from "@/constants/theme";
 import { formatINR } from "@/lib/finance";
 
 export interface BatchActionToolbarProps {
@@ -34,6 +35,8 @@ export function BatchActionToolbar({
   onBulkDelete,
   onCancel,
 }: BatchActionToolbarProps) {
+  const { colors, isLight } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isLight), [colors, isLight]);
   const slideAnim = useRef(new Animated.Value(100)).current;
 
   useEffect(() => {
@@ -62,9 +65,9 @@ export function BatchActionToolbar({
       {/* Top Meta Header: Count & Selected Total */}
       <View style={styles.metaRow}>
         <View style={styles.countBadge}>
-          <Ionicons name="checkbox-outline" size={14} color="#34D399" />
-          <Text style={styles.countText}>
-            {selectedCount} Selected • {formatINR(totalAmount)}
+          <Ionicons name="checkbox-outline" size={14} color={colors.green} />
+          <Text style={styles.countText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+            {selectedCount > 0 ? `${selectedCount} selected • ${formatINR(totalAmount)}` : "Select transactions"}
           </Text>
         </View>
 
@@ -90,12 +93,15 @@ export function BatchActionToolbar({
             accessibilityLabel="Cancel selection mode"
             onPress={() => handleAction(onCancel)}
           >
-            <Ionicons name="close" size={16} color="#94A3B8" />
+            <Ionicons name="close" size={16} color={colors.secondary} />
           </Pressable>
         </View>
       </View>
 
-      {/* Main Action Buttons Grid */}
+      {selectedCount === 0 ? (
+        <Text style={styles.selectionHint}>Tap transactions to add them to your selection.</Text>
+      ) : (
+      /* Main Action Buttons Grid */
       <View style={styles.actionsRow}>
         {/* Categorize */}
         <Pressable
@@ -104,8 +110,8 @@ export function BatchActionToolbar({
           accessibilityLabel="Bulk re-categorize selected transactions"
           onPress={() => handleAction(onBulkCategorize)}
         >
-          <View style={[styles.actionIconBox, { backgroundColor: "rgba(52, 211, 153, 0.15)" }]}>
-            <Ionicons name="pricetag-outline" size={18} color="#34D399" />
+          <View style={[styles.actionIconBox, { backgroundColor: colors.lightGreen }]}>
+            <Ionicons name="pricetag-outline" size={18} color={colors.green} />
           </View>
           <Text style={styles.actionLabel}>Category</Text>
         </Pressable>
@@ -117,8 +123,8 @@ export function BatchActionToolbar({
           accessibilityLabel="Bulk duplicate selected transactions"
           onPress={() => handleAction(onBulkDuplicate)}
         >
-          <View style={[styles.actionIconBox, { backgroundColor: "rgba(56, 189, 248, 0.15)" }]}>
-            <Ionicons name="copy-outline" size={18} color="#38BDF8" />
+          <View style={[styles.actionIconBox, { backgroundColor: colors.lightBlue }]}>
+            <Ionicons name="copy-outline" size={18} color={colors.primary} />
           </View>
           <Text style={styles.actionLabel}>Duplicate</Text>
         </Pressable>
@@ -130,8 +136,8 @@ export function BatchActionToolbar({
           accessibilityLabel="Bulk export selected transactions to CSV"
           onPress={() => handleAction(onBulkExport)}
         >
-          <View style={[styles.actionIconBox, { backgroundColor: "rgba(251, 191, 36, 0.15)" }]}>
-            <Ionicons name="share-outline" size={18} color="#FBBF24" />
+          <View style={[styles.actionIconBox, { backgroundColor: colors.lightGold }]}>
+            <Ionicons name="share-outline" size={18} color={colors.gold} />
           </View>
           <Text style={styles.actionLabel}>Export</Text>
         </Pressable>
@@ -143,32 +149,33 @@ export function BatchActionToolbar({
           accessibilityLabel="Bulk delete selected transactions"
           onPress={() => handleAction(onBulkDelete, Haptics.ImpactFeedbackStyle.Medium)}
         >
-          <View style={[styles.actionIconBox, { backgroundColor: "rgba(244, 63, 94, 0.15)" }]}>
-            <Ionicons name="trash-outline" size={18} color="#FB7185" />
+          <View style={[styles.actionIconBox, { backgroundColor: colors.lightRed }]}>
+            <Ionicons name="trash-outline" size={18} color={colors.red} />
           </View>
-          <Text style={[styles.actionLabel, { color: "#FB7185" }]}>Delete</Text>
+          <Text style={[styles.actionLabel, { color: colors.red }]}>Delete</Text>
         </Pressable>
       </View>
+      )}
     </Animated.View>
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isLight: boolean) => StyleSheet.create({
   container: {
     position: "absolute",
     bottom: 24,
     left: 16,
     right: 16,
-    backgroundColor: "#0F172A",
+    backgroundColor: colors.cardElevated,
     borderRadius: 22,
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 14,
     borderWidth: 1.5,
-    borderColor: "rgba(52, 211, 153, 0.35)",
+    borderColor: isLight ? "rgba(5, 150, 105, 0.35)" : "rgba(52, 211, 153, 0.35)",
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.5,
+    shadowOpacity: isLight ? 0.14 : 0.5,
     shadowRadius: 18,
     elevation: 12,
     zIndex: 999,
@@ -180,18 +187,21 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     paddingBottom: 8,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(255, 255, 255, 0.08)",
+    borderBottomColor: colors.border,
   },
   countBadge: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
+    flex: 1,
+    minWidth: 0,
   },
   countText: {
     fontSize: 12.5,
     fontWeight: "800",
-    color: "#F8FAFC",
+    color: colors.text,
     letterSpacing: 0.2,
+    flexShrink: 1,
   },
   metaActions: {
     flexDirection: "row",
@@ -199,7 +209,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   pillBtn: {
-    backgroundColor: "rgba(255, 255, 255, 0.08)",
+    backgroundColor: colors.surface,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
@@ -207,13 +217,13 @@ const styles = StyleSheet.create({
   pillBtnText: {
     fontSize: 11,
     fontWeight: "700",
-    color: "#CBD5E1",
+    color: colors.text,
   },
   closeBtn: {
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: "rgba(255, 255, 255, 0.08)",
+    backgroundColor: colors.surface,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -221,6 +231,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-around",
     alignItems: "center",
+  },
+  selectionHint: {
+    color: colors.secondary,
+    fontSize: 12,
+    paddingVertical: 4,
   },
   actionBtn: {
     alignItems: "center",
@@ -237,7 +252,6 @@ const styles = StyleSheet.create({
   actionLabel: {
     fontSize: 11,
     fontWeight: "700",
-    color: "#E2E8F0",
+    color: colors.text,
   },
 });
-

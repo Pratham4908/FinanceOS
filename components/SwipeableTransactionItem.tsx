@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   PanResponder,
@@ -10,7 +10,9 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
+import { useTheme, ThemeColors } from "@/constants/theme";
 import { formatINR } from "@/lib/finance";
+import { transactionCashFlowDirection } from "@/lib/transactionFilters";
 import { Transaction } from "@/lib/types";
 
 export interface SwipeableTransactionItemProps {
@@ -39,8 +41,13 @@ export function SwipeableTransactionItem({
   onLongPress,
   onToggleSelect,
 }: SwipeableTransactionItemProps) {
+  const { colors, isLight } = useTheme();
+  const s = useMemo(() => createStyles(colors, isLight), [colors, isLight]);
   const translateX = useRef(new Animated.Value(0)).current;
   const [isOpenLeft, setIsOpenLeft] = useState(false);
+  const isOpenLeftRef = useRef(false);
+  const selectionModeRef = useRef(selectionMode);
+  selectionModeRef.current = selectionMode;
   const hasTriggeredThresholdHaptic = useRef(false);
 
   const getMerchantIcon = (merchant?: string, cat?: string) => {
@@ -55,11 +62,22 @@ export function SwipeableTransactionItem({
     return "receipt-outline";
   };
 
-  const isIncome = transaction.type === "income";
+  const isIncome = transactionCashFlowDirection(transaction) === "income";
   const isTransfer = transaction.type === "transfer";
   const canSplit = transaction.type === "expense";
   const actionRevealWidth = canSplit ? 140 : 70;
   const iconName = getMerchantIcon(transaction.merchant, transaction.category);
+  const underlayOpacity = useMemo(
+    () =>
+      selectionMode
+        ? 0
+        : translateX.interpolate({
+            inputRange: [-4, 0, 4],
+            outputRange: [1, 0, 1],
+            extrapolate: "clamp",
+          }),
+    [selectionMode, translateX]
+  );
 
   const resetPosition = (callback?: () => void) => {
     Animated.spring(translateX, {
@@ -69,6 +87,7 @@ export function SwipeableTransactionItem({
       useNativeDriver: Platform.OS !== "web",
     }).start(() => {
       setIsOpenLeft(false);
+      isOpenLeftRef.current = false;
       hasTriggeredThresholdHaptic.current = false;
       if (callback) callback();
     });
@@ -82,21 +101,31 @@ export function SwipeableTransactionItem({
       useNativeDriver: Platform.OS !== "web",
     }).start(() => {
       setIsOpenLeft(true);
+      isOpenLeftRef.current = true;
       void Haptics.selectionAsync();
     });
   };
+
+  useEffect(() => {
+    if (!selectionMode) return;
+    translateX.stopAnimation();
+    translateX.setValue(0);
+    setIsOpenLeft(false);
+    isOpenLeftRef.current = false;
+    hasTriggeredThresholdHaptic.current = false;
+  }, [selectionMode, translateX]);
 
   const panResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => false,
       onMoveShouldSetPanResponder: (_, gestureState) => {
-        if (selectionMode) return false;
+        if (selectionModeRef.current) return false;
         return Math.abs(gestureState.dx) > 12 && Math.abs(gestureState.dy) < 18;
       },
       onPanResponderMove: (_, gestureState) => {
-        if (selectionMode) return;
+        if (selectionModeRef.current) return;
         let dx = gestureState.dx;
-        if (isOpenLeft) {
+        if (isOpenLeftRef.current) {
           dx = gestureState.dx - actionRevealWidth;
         }
 
@@ -113,8 +142,8 @@ export function SwipeableTransactionItem({
         }
       },
       onPanResponderRelease: (_, gestureState) => {
-        if (selectionMode) return;
-        const dx = isOpenLeft ? gestureState.dx - actionRevealWidth : gestureState.dx;
+        if (selectionModeRef.current) return;
+        const dx = isOpenLeftRef.current ? gestureState.dx - actionRevealWidth : gestureState.dx;
 
         // Swiped far right (> 85px): Trigger DUPLICATE
         if (dx > 85) {
@@ -140,7 +169,12 @@ export function SwipeableTransactionItem({
   return (
     <View style={s.container}>
       {/* BACKGROUND ACTIONS (Revealed on Swipe) */}
-      <View style={s.actionsUnderlay} pointerEvents={selectionMode ? "none" : "auto"}>
+      <Animated.View
+        style={[s.actionsUnderlay, { opacity: underlayOpacity }]}
+        pointerEvents={!selectionMode && isOpenLeft ? "auto" : "none"}
+        importantForAccessibility={isOpenLeft ? "yes" : "no-hide-descendants"}
+        accessibilityElementsHidden={!isOpenLeft}
+      >
         {/* Left Action: DUPLICATE (Revealed on Swipe Right) */}
         <View style={s.leftDuplicateAction}>
           <Ionicons name="copy" size={20} color="#FFFFFF" />
@@ -179,7 +213,7 @@ export function SwipeableTransactionItem({
             <Text style={s.actionText}>Delete</Text>
           </Pressable>
         </View>
-      </View>
+      </Animated.View>
 
       {/* FOREGROUND CARD */}
       <Animated.View
@@ -229,17 +263,17 @@ export function SwipeableTransactionItem({
               s.iconBox,
               {
                 backgroundColor: isIncome
-                  ? "rgba(16, 185, 129, 0.14)"
+                  ? colors.lightGreen
                   : isTransfer
-                  ? "rgba(56, 189, 248, 0.14)"
-                  : "rgba(255, 255, 255, 0.06)",
+                  ? colors.lightBlue
+                  : colors.surface,
               },
             ]}
           >
             <Ionicons
               name={iconName as any}
               size={19}
-              color={isIncome ? "#34D399" : isTransfer ? "#38BDF8" : "#F8FAFC"}
+              color={isIncome ? colors.green : isTransfer ? colors.primary : colors.text}
             />
           </View>
 
@@ -255,13 +289,13 @@ export function SwipeableTransactionItem({
               {transaction.receiptUri && (
                 <>
                   <Text style={s.dotSeparator}>•</Text>
-                  <Ionicons name="receipt" size={12} color="#10B981" />
+                  <Ionicons name="receipt" size={12} color={colors.green} />
                 </>
               )}
               {transaction.tags && transaction.tags.length > 0 && (
                 <>
                   <Text style={s.dotSeparator}>•</Text>
-                  <Text style={[s.methodTag, { color: "#38BDF8" }]}>{transaction.tags[0]}</Text>
+                  <Text style={[s.methodTag, { color: colors.primary }]}>{transaction.tags[0]}</Text>
                 </>
               )}
             </View>
@@ -272,7 +306,7 @@ export function SwipeableTransactionItem({
             <Text
               style={[
                 s.amountText,
-                { color: isIncome ? "#34D399" : "#F8FAFC" },
+                { color: isIncome ? colors.green : colors.text },
               ]}
               numberOfLines={1}
             >
@@ -293,17 +327,21 @@ export function SwipeableTransactionItem({
   );
 }
 
-const s = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isLight: boolean) => StyleSheet.create({
   container: {
     position: "relative",
     marginBottom: 8,
   },
   actionsUnderlay: {
-    ...StyleSheet.absoluteFillObject,
+    position: "absolute",
+    top: 2,
+    bottom: 2,
+    left: 2,
+    right: 2,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    borderRadius: 16,
+    borderRadius: 15,
     overflow: "hidden",
   },
   leftDuplicateAction: {
@@ -343,14 +381,14 @@ const s = StyleSheet.create({
     fontWeight: "700",
   },
   cardForeground: {
-    backgroundColor: "#0B0F19",
+    backgroundColor: colors.card,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: colors.border,
   },
   cardForegroundSelected: {
-    backgroundColor: "rgba(16, 185, 129, 0.08)",
-    borderColor: "rgba(52, 211, 153, 0.5)",
+    backgroundColor: isLight ? "rgba(16, 185, 129, 0.1)" : "rgba(16, 185, 129, 0.08)",
+    borderColor: "rgba(16, 185, 129, 0.55)",
   },
   cardPressable: {
     flexDirection: "row",
@@ -377,7 +415,7 @@ const s = StyleSheet.create({
   merchantText: {
     fontSize: 15,
     fontWeight: "700",
-    color: "#F8FAFC",
+    color: colors.text,
     marginBottom: 4,
   },
   tagsRow: {
@@ -387,17 +425,17 @@ const s = StyleSheet.create({
   categoryTag: {
     fontSize: 11,
     fontWeight: "600",
-    color: "#94A3B8",
+    color: colors.secondary,
   },
   dotSeparator: {
     fontSize: 10,
-    color: "#64748B",
+    color: colors.muted,
     marginHorizontal: 5,
   },
   methodTag: {
     fontSize: 11,
     fontWeight: "600",
-    color: "#64748B",
+    color: colors.muted,
   },
   amountCol: {
     alignItems: "flex-end",
@@ -410,7 +448,7 @@ const s = StyleSheet.create({
   timeText: {
     fontSize: 11,
     fontWeight: "600",
-    color: "#64748B",
+    color: colors.muted,
     marginTop: 3,
   },
 });

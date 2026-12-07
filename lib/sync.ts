@@ -1,7 +1,16 @@
 import {pullAll,replaceCloudSnapshot} from "./cloud";
 import {useFinanceStore} from "./store";
 import {processSyncQueue} from "./syncEngine";
-import {normalizeAccount,normalizeRecurring,normalizeTransaction} from "./normalize";
+import {
+  normalizeAccount,
+  normalizeAsset,
+  normalizeBudget,
+  normalizeGoal,
+  normalizeHolding,
+  normalizeLiability,
+  normalizeRecurring,
+  normalizeTransaction,
+} from "./normalize";
 import {reconcileAccounts} from "./reconcile";
 
 export type SyncResult={ok:boolean;message:string;processed?:number;failed?:number;offline?:boolean};
@@ -25,12 +34,12 @@ export async function syncNow():Promise<SyncResult>{
     (cloud.accounts||[]).map(normalizeAccount)
    ),
    transactions:merge(state.transactions,(cloud.transactions||[]).map(normalizeTransaction)),
-   assets:merge(state.assets,cloud.assets||[]),
-   liabilities:merge(state.liabilities,cloud.liabilities||[]),
-   goals:merge(state.goals,cloud.goals||[]),
-   budgets:merge(state.budgets,cloud.budgets||[]),
-   holdings:merge(state.holdings,cloud.holdings||[]),
-   recurring:merge(state.recurring,cloud.recurring||[])
+   assets:merge(state.assets,(cloud.assets||[]).map(normalizeAsset)),
+   liabilities:merge(state.liabilities,(cloud.liabilities||[]).map(normalizeLiability)),
+   goals:merge(state.goals,(cloud.goals||[]).map(normalizeGoal)),
+   budgets:merge(state.budgets,(cloud.budgets||[]).map(normalizeBudget)),
+   holdings:merge(state.holdings,(cloud.holdings||[]).map(normalizeHolding)),
+   recurring:merge(state.recurring,(cloud.recurring||[]).map(normalizeRecurring))
   };
   useFinanceStore.setState(next);
   const latest=useFinanceStore.getState();

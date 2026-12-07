@@ -1,4 +1,4 @@
-import type { Transaction } from "./types";
+import type { Account, Transaction } from "./types";
 
 export type TransactionTypeFilter = "all" | "income" | "expense" | "upi" | "card";
 export type TransactionDateRange = "all" | "7days" | "30days" | "month";
@@ -10,6 +10,30 @@ export interface TransactionFilters {
   dateRange?: TransactionDateRange;
   selectedDate?: string | null;
   selectedWeek?: string | null;
+}
+
+/** Uses a Sunday-based calendar week, scoped by year so week 1 never matches another year. */
+export function getTransactionWeekKey(value: string | Date): string | null {
+  const date = typeof value === "string" ? new Date(value) : value;
+  if (!Number.isFinite(date.getTime())) return null;
+  const year = date.getFullYear();
+  const ordinal = Math.floor((Date.UTC(year, date.getMonth(), date.getDate()) - Date.UTC(year, 0, 1)) / 86_400_000);
+  const firstDayOfWeek = new Date(year, 0, 1).getDay();
+  const week = Math.floor((ordinal + firstDayOfWeek) / 7) + 1;
+  return `${year}-W${String(week).padStart(2, "0")}`;
+}
+
+export function getTransactionWeekLabel(key: string): string {
+  const match = /^(\d{4})-(W\d{2})$/.exec(key);
+  return match ? `${match[2]} · ${match[1]}` : key;
+}
+
+export type TransactionCashFlowDirection = "income" | "expense" | null;
+
+export function transactionCashFlowDirection(transaction: Pick<Transaction, "type">): TransactionCashFlowDirection {
+  if (["income", "refund", "investment_sell"].includes(transaction.type)) return "income";
+  if (["expense", "fee", "liability_payment", "investment_buy"].includes(transaction.type)) return "expense";
+  return null;
 }
 
 function parseTransactionDate(value: string): Date {
@@ -37,6 +61,7 @@ export function filterTransactions(
   transactions: Transaction[],
   filters: TransactionFilters,
   now = new Date(),
+  accounts: Account[] = [],
 ): Transaction[] {
   const query = (filters.query || "").trim().toLocaleLowerCase();
   const type = filters.type || "all";
@@ -45,8 +70,9 @@ export function filterTransactions(
 
   return transactions
     .filter((transaction) => {
-      if (type === "expense" && transaction.type !== "expense") return false;
-      if (type === "income" && transaction.type !== "income") return false;
+      const flowDirection = transactionCashFlowDirection(transaction);
+      if (type === "expense" && flowDirection !== "expense") return false;
+      if (type === "income" && flowDirection !== "income") return false;
       if (type === "upi" && (transaction.paymentMethod || "").toLocaleLowerCase() !== "upi") return false;
       if (type === "card" && !(transaction.paymentMethod || "").toLocaleLowerCase().includes("card")) return false;
 
@@ -56,11 +82,7 @@ export function filterTransactions(
       if (filters.selectedDate && dateKey(date) !== filters.selectedDate) return false;
 
       if (filters.selectedWeek) {
-        const firstJanuary = new Date(date.getFullYear(), 0, 1);
-        const weekNumber = Math.ceil(
-          ((date.getTime() - firstJanuary.getTime()) / 86400000 + firstJanuary.getDay() + 1) / 7,
-        );
-        if (`W${weekNumber}` !== filters.selectedWeek) return false;
+        if (getTransactionWeekKey(date) !== filters.selectedWeek) return false;
       }
 
       if (category !== "all" && (transaction.category || "").trim().toLocaleLowerCase() !== category) return false;
@@ -72,6 +94,12 @@ export function filterTransactions(
           transaction.paymentMethod,
           transaction.note,
           String(transaction.amount),
+          transaction.id,
+          transaction.externalId,
+          accounts.find((account) => account.id === transaction.accountId)?.name,
+          accounts.find((account) => account.id === transaction.accountId)?.institution,
+          accounts.find((account) => account.id === transaction.destinationAccountId)?.name,
+          accounts.find((account) => account.id === transaction.destinationAccountId)?.institution,
         ]
           .filter(Boolean)
           .join(" ")

@@ -15,8 +15,13 @@ export const darkColors = {
   // Luminous FinTech Accents
   primary: "#38BDF8", // Luminous Cyan / Sky
   primaryDeep: "#0284C7",
+  onPrimary: "#042F2E",
   deepBlue: "#070B14",
   navy: "#0E1526",
+  heroBg: "#0E1526",
+  heroText: "#F8FAFC",
+  heroSubText: "#94A3B8",
+  onLightBlue: "#E0F2FE",
   lightBlue: "rgba(56, 189, 248, 0.15)",
 
   // Emerald & Wealth Growth
@@ -49,6 +54,7 @@ export const darkColors = {
   muted: "#64748B",
   border: "rgba(255, 255, 255, 0.09)",
   borderLight: "rgba(255, 255, 255, 0.14)",
+  borderStrong: "rgba(255, 255, 255, 0.22)",
   borderHighlight: "rgba(56, 189, 248, 0.35)",
   track: "rgba(255, 255, 255, 0.08)",
   shadow: "#000000",
@@ -71,8 +77,13 @@ export const lightColors = {
   // Rich Royal Accents
   primary: "#0284C7", // Rich Cerulean
   primaryDeep: "#0369A1",
+  onPrimary: "#FFFFFF",
   deepBlue: "#F0F9FF",
   navy: "#E0F2FE",
+  heroBg: "#0F172A",
+  heroText: "#FFFFFF",
+  heroSubText: "#CBD5E1",
+  onLightBlue: "#0369A1",
   lightBlue: "rgba(2, 132, 199, 0.12)",
 
   // Deep Emerald & Growth
@@ -105,6 +116,7 @@ export const lightColors = {
   muted: "#64748B",
   border: "rgba(15, 23, 42, 0.08)",
   borderLight: "rgba(15, 23, 42, 0.14)",
+  borderStrong: "rgba(15, 23, 42, 0.22)",
   borderHighlight: "rgba(2, 132, 199, 0.35)",
   track: "rgba(15, 23, 42, 0.06)",
   shadow: "rgba(15, 23, 42, 0.06)",

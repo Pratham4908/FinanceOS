@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -13,7 +13,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
-import { colors } from "@/constants/theme";
+import { ThemeColors, useTheme } from "@/constants/theme";
 import { supabase } from "@/lib/supabase";
 import { useFinanceStore } from "@/lib/store";
 import { BrandLogo } from "@/components/BrandLogo";
@@ -33,6 +33,8 @@ type LoginMode = "password" | "otp";
 type AuthType = "email" | "phone";
 
 export default function Login() {
+  const { colors, isLight } = useTheme();
+  const s = useMemo(() => createStyles(colors), [colors, isLight]);
   const params = useLocalSearchParams<{
     prefill?: string;
     mode?: string;
@@ -252,7 +254,13 @@ export default function Login() {
         keyboardShouldPersistTaps="handled"
       >
         <Pressable
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/auth"))}
+          onPress={() => {
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace("/auth");
+            }
+          }}
           style={s.backBtn}
           accessibilityRole="button"
           accessibilityLabel="Back to previous screen"
@@ -640,7 +648,7 @@ export default function Login() {
   );
 }
 
-const s = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.background,

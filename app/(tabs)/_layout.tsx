@@ -86,11 +86,13 @@ export default function TabsLayout() {
               accessibilityRole="button"
               accessibilityLabel="Open quick actions"
               accessibilityHint="Choose a transaction, transfer, SMS import, or Money Coach."
-              style={{
+              style={({ pressed }) => ({
                 top: -16,
                 justifyContent: "center",
                 alignItems: "center",
-              }}
+                opacity: pressed ? 0.88 : 1,
+                transform: [{ scale: pressed ? 0.95 : 1 }],
+              })}
             >
               <View
                 style={{
@@ -109,7 +111,7 @@ export default function TabsLayout() {
                   borderColor: colors.backgroundElevated,
                 }}
               >
-                <Ionicons name="add" size={30} color="#052e16" />
+                <Ionicons name="add" size={30} color={colors.onPrimary} />
               </View>
               <Text style={{ fontSize: 9.5, fontWeight: "900", color: colors.primary, marginTop: 2 }}>
                 Quick Action

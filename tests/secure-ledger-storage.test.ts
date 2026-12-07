@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "@jest/globals";
+import { describe, it, expect, beforeEach, jest } from "@jest/globals";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   encryptLedgerPayload,
@@ -8,11 +8,14 @@ import {
   writeSecureLedger,
   resetCachedSecureLedgerKeyForTests,
 } from "../lib/secureLedgerStorage";
+import { setActiveUserId, useFinanceStore } from "../lib/store";
+import { logger } from "../lib/logger";
 
 describe("Encrypted Local Ledger Storage & Transparent Migration", () => {
   beforeEach(async () => {
     await AsyncStorage.clear();
     resetCachedSecureLedgerKeyForTests();
+    setActiveUserId(null);
   });
 
   it("encrypts and decrypts unicode financial payloads with unique random IVs", async () => {
@@ -88,6 +91,23 @@ describe("Encrypted Local Ledger Storage & Transparent Migration", () => {
     const loaded = await readSecureLedger<{ goals: { id: string; name: string; target: number }[] }>(storageKey);
     expect(loaded.migrated).toBe(false);
     expect(loaded.data?.goals[0].target).toBe(5000000);
+  });
+
+  it("preserves an unreadable ledger instead of hydrating an empty replacement", async () => {
+    const errorSpy = jest.spyOn(logger, "error").mockImplementation(() => {});
+    const originalAccounts = useFinanceStore.getState().accounts;
+    const damagedEnvelope = "enc:v1:malformed";
+    await AsyncStorage.setItem("finance-os-data", damagedEnvelope);
+
+    try {
+      await expect(useFinanceStore.getState().hydrate()).rejects.toThrow("could not be safely opened");
+
+      expect(await AsyncStorage.getItem("finance-os-data")).toBe(damagedEnvelope);
+      expect(useFinanceStore.getState().accounts).toBe(originalAccounts);
+      expect(errorSpy).toHaveBeenCalledWith("Encrypted ledger could not be read; preserving saved records");
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });
 

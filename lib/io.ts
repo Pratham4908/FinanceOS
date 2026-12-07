@@ -152,6 +152,8 @@ export function validateBackup(data: any): boolean {
     "investmentTransactions",
     "documents",
     "alerts",
+    "fixedDeposits",
+    "savingsSweeps",
   ]) {
     if (data[key] !== undefined && (!Array.isArray(data[key]) || data[key].length > MAX_BACKUP_TRANSACTIONS)) {
       return false;

@@ -288,37 +288,33 @@ async function generateRandomBytes(length: number): Promise<Uint8Array> {
       return new Uint8Array(await ExpoCrypto.getRandomBytesAsync(length));
     }
   } catch {
-    // Fall back below in headless test runners
+    // Fail closed below if the platform cryptographic random source is unavailable.
   }
-  const buf = new Uint8Array(length);
-  for (let i = 0; i < length; i++) {
-    buf[i] = Math.floor(Math.random() * 256);
-  }
-  return buf;
+  throw new Error("Secure random generation is unavailable; financial data was not written.");
 }
 
 async function getOrCreateMasterKeyHex(): Promise<string> {
   if (cachedMasterKeyHex) return cachedMasterKeyHex;
 
   if (Platform.OS !== "web") {
-    try {
-      const SecureStore = require("expo-secure-store");
-      if (typeof SecureStore.getItemAsync === "function") {
-        const existing = await SecureStore.getItemAsync(MASTER_KEY_STORE_NAME);
-        if (existing && /^[0-9a-f]{64}$/i.test(existing)) {
-          cachedMasterKeyHex = existing;
-          return existing;
-        }
-        const generated = bytesToHex(await generateRandomBytes(32));
-        await SecureStore.setItemAsync(MASTER_KEY_STORE_NAME, generated, {
-          keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
-        });
-        cachedMasterKeyHex = generated;
-        return generated;
-      }
-    } catch {
-      // Fall back to AsyncStorage key slot in Jest/unsupported simulators
+    const SecureStore = require("expo-secure-store");
+    if (typeof SecureStore.getItemAsync !== "function" || typeof SecureStore.setItemAsync !== "function") {
+      throw new Error("Secure key storage is unavailable; financial data was not written.");
     }
+    const existing = await SecureStore.getItemAsync(MASTER_KEY_STORE_NAME);
+    if (existing) {
+      if (!/^[0-9a-f]{64}$/i.test(existing)) {
+        throw new Error("The saved ledger key is invalid; existing financial data was left untouched.");
+      }
+      cachedMasterKeyHex = existing;
+      return existing;
+    }
+    const generated = bytesToHex(await generateRandomBytes(32));
+    await SecureStore.setItemAsync(MASTER_KEY_STORE_NAME, generated, {
+      keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+    });
+    cachedMasterKeyHex = generated;
+    return generated;
   }
 
   const existing = await AsyncStorage.getItem(WEB_KEY_STORAGE_NAME);

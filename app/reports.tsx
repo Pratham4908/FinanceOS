@@ -482,7 +482,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
   hero:{
-    backgroundColor:colors.deepBlue,
+    backgroundColor:colors.heroBg,
     borderRadius:20,
     padding:20,
     marginTop:9
@@ -498,13 +498,13 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontSize:9,
     fontWeight:"900",
     letterSpacing:1,
-    color:"#DCE9FF"
+    color:colors.heroSubText
   },
 
   heroValue:{
     fontSize:29,
     fontWeight:"900",
-    color:"#fff",
+    color:colors.heroText,
     marginTop:5
   },
 
@@ -519,12 +519,12 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   rateValue:{
     fontSize:17,
     fontWeight:"900",
-    color:"#fff"
+    color:colors.heroText
   },
 
   rateLabel:{
     fontSize:9,
-    color:"#DCE9FF",
+    color:colors.heroSubText,
     marginTop:1
   },
 
@@ -776,6 +776,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     flex:1,
     fontSize:11,
     lineHeight:16,
-    color:colors.deepBlue
+    color:colors.onLightBlue
   }
 });

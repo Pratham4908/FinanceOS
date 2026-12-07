@@ -1,8 +1,8 @@
 {
-  "version": "1.0.1",
-  "versionCode": 1002,
-  "releaseDate": "2026-10-31",
-  "minRequiredVersion": "1.0.0",
+  "version": "0.1.0",
+  "versionCode": 2034,
+  "releaseDate": "2026-12-02",
+  "minRequiredVersion": "0.1.0",
   "title": "FinancesOS Major Update",
   "changelog": [
     "Living Net Worth smooth counter & animations",

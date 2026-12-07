@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -13,10 +13,12 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors } from "@/constants/theme";
+import { ThemeColors, useTheme } from "@/constants/theme";
 import { sendPasswordReset, isValidEmail } from "@/lib/auth";
 
 export default function ForgotPassword() {
+  const { colors, isLight } = useTheme();
+  const s = useMemo(() => createStyles(colors), [colors, isLight]);
   const insets = useSafeAreaInsets();
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
@@ -76,7 +78,13 @@ export default function ForgotPassword() {
       >
         <Pressable
           style={s.backBtn}
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/auth"))}
+          onPress={() => {
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace("/auth/login");
+            }
+          }}
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
@@ -205,7 +213,7 @@ export default function ForgotPassword() {
   );
 }
 
-const s = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.background,

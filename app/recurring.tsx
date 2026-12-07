@@ -1,6 +1,7 @@
 import {useMemo,useState} from "react";
 import {
   Alert,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -13,7 +14,7 @@ import {
 import {Ionicons} from "@expo/vector-icons";
 import {router} from "expo-router";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
-import {colors} from "@/constants/theme";
+import {ThemeColors,useTheme} from "@/constants/theme";
 import {formatINR} from "@/lib/finance";
 import {RecurringRule} from "@/lib/store";
 import {useFinanceStore} from "@/lib/store";
@@ -39,6 +40,8 @@ const frequencies=[
 ];
 
 export default function Recurring(){
+  const {colors,isLight}=useTheme();
+  const s=useMemo(()=>createStyles(colors,isLight),[colors,isLight]);
   const {
     recurring,
     accounts,
@@ -225,11 +228,13 @@ export default function Recurring(){
           <Pressable
             style={s.add}
             onPress={openCreate}
+            accessibilityRole="button"
+            accessibilityLabel="Add recurring rule"
           >
             <Ionicons
               name="add"
               size={25}
-              color="#fff"
+              color={isLight ? "#FFFFFF" : "#07111D"}
             />
           </Pressable>
         </View>
@@ -276,6 +281,8 @@ export default function Recurring(){
             <Pressable
               style={s.emptyButton}
               onPress={openCreate}
+              accessibilityRole="button"
+              accessibilityLabel="Add recurring rule"
             >
               <Text style={s.emptyButtonText}>
                 Add recurring rule
@@ -298,6 +305,9 @@ export default function Recurring(){
               ]}
               onPress={()=>openEdit(rule)}
               onLongPress={()=>confirmDelete(rule)}
+              accessibilityRole="button"
+              accessibilityLabel={`Edit recurring rule: ${rule.name}, ${formatINR(rule.amount)}`}
+              accessibilityHint="Long press to delete this rule."
             >
               <View
                 style={[
@@ -364,31 +374,27 @@ export default function Recurring(){
                   {formatINR(rule.amount)}
                 </Text>
 
-                <Pressable
-                  hitSlop={8}
-                  onPress={()=>toggleActive(rule)}
-                >
-                  <Switch
-                    value={rule.active}
-                    onValueChange={()=>toggleActive(rule)}
-                    trackColor={{
-                      false:colors.border,
-                      true:colors.lightBlue
-                    }}
-                    thumbColor={
-                      rule.active
-                        ?colors.primary
-                        :"#fff"
-                    }
-                  />
-                </Pressable>
+                <Switch
+                  value={rule.active}
+                  onValueChange={()=>toggleActive(rule)}
+                  accessibilityLabel={`${rule.name} recurring rule active`}
+                  trackColor={{
+                    false:colors.border,
+                    true:colors.lightBlue
+                  }}
+                  thumbColor={
+                    rule.active
+                      ?colors.primary
+                      :"#fff"
+                  }
+                />
               </View>
             </Pressable>
           );
         })}
       </ScrollView>
 
-      {show&&(
+      <Modal visible={show} transparent animationType="slide" onRequestClose={close}>
         <View style={s.overlay}>
           <View style={s.sheet}>
             <View style={s.row}>
@@ -398,7 +404,11 @@ export default function Recurring(){
                   :"New recurring rule"}
               </Text>
 
-              <Pressable onPress={close}>
+              <Pressable
+                onPress={close}
+                accessibilityRole="button"
+                accessibilityLabel="Close recurring rule form"
+              >
                 <Ionicons
                   name="close"
                   size={24}
@@ -417,6 +427,8 @@ export default function Recurring(){
                 placeholder="Name"
                 placeholderTextColor={colors.muted}
                 style={s.input}
+                accessibilityLabel="Name"
+                accessibilityHint="Required for a recurring rule."
               />
 
               <TextInput
@@ -426,6 +438,8 @@ export default function Recurring(){
                 placeholder="Amount ₹"
                 placeholderTextColor={colors.muted}
                 style={s.input}
+                accessibilityLabel="Amount in rupees"
+                accessibilityHint="Enter an amount greater than zero."
               />
 
               <TextInput
@@ -434,6 +448,7 @@ export default function Recurring(){
                 placeholder="Merchant (optional)"
                 placeholderTextColor={colors.muted}
                 style={s.input}
+                accessibilityLabel="Merchant, optional"
               />
 
               <Text style={s.fieldLabel}>
@@ -445,6 +460,9 @@ export default function Recurring(){
                   <Pressable
                     key={t}
                     onPress={()=>setType(t)}
+                    accessibilityRole="button"
+                    accessibilityLabel={t==="expense"?"Expense":"Income"}
+                    accessibilityState={{selected:type===t}}
                     style={[
                       s.chip,
                       type===t&&s.activeChip
@@ -473,6 +491,9 @@ export default function Recurring(){
                   <Pressable
                     key={f.key}
                     onPress={()=>setFrequency(f.key)}
+                    accessibilityRole="button"
+                    accessibilityLabel={f.label}
+                    accessibilityState={{selected:frequency===f.key}}
                     style={[
                       s.chip,
                       frequency===f.key&&s.activeChip
@@ -503,6 +524,9 @@ export default function Recurring(){
                     <Pressable
                       key={c}
                       onPress={()=>setCategory(c)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${c} category`}
+                      accessibilityState={{selected:category===c}}
                       style={[
                         s.chip,
                         category===c&&s.activeChip
@@ -530,10 +554,23 @@ export default function Recurring(){
                 showsHorizontalScrollIndicator={false}
               >
                 <View style={s.chips}>
-                  {accounts.map(a=>(
+                  {accounts.length===0 ? (
+                    <Pressable
+                      style={s.emptyButton}
+                      onPress={()=>router.push("/(tabs)/accounts")}
+                      accessibilityRole="button"
+                      accessibilityLabel="Add an account"
+                      accessibilityHint="An account is required to create a recurring rule."
+                    >
+                      <Text style={s.emptyButtonText}>Add an account</Text>
+                    </Pressable>
+                  ) : accounts.map(a=>(
                     <Pressable
                       key={a.id}
                       onPress={()=>setAccountId(a.id)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${a.name} account`}
+                      accessibilityState={{selected:accountId===a.id}}
                       style={[
                         s.chip,
                         accountId===a.id&&s.activeChip
@@ -565,6 +602,8 @@ export default function Recurring(){
                 <Switch
                   value={active}
                   onValueChange={setActive}
+                  accessibilityLabel="Recurring rule active"
+                  accessibilityHint="When enabled, FinanceOS includes this rule in recurring reminders."
                   trackColor={{
                     false:colors.border,
                     true:colors.lightBlue
@@ -581,6 +620,9 @@ export default function Recurring(){
                 style={s.save}
                 onPress={save}
                 disabled={busy}
+                accessibilityRole="button"
+                accessibilityLabel={editing?"Save recurring rule changes":"Create recurring rule"}
+                accessibilityState={{disabled:busy}}
               >
                 <Text style={s.saveText}>
                   {busy
@@ -607,12 +649,12 @@ export default function Recurring(){
             </ScrollView>
           </View>
         </View>
-      )}
+      </Modal>
     </View>
   );
 }
 
-const s=StyleSheet.create({
+const createStyles=(colors:ThemeColors,isLight:boolean)=>StyleSheet.create({
   screen:{
     flex:1,
     backgroundColor:colors.background
@@ -648,7 +690,7 @@ const s=StyleSheet.create({
     width:46,
     height:46,
     borderRadius:16,
-    backgroundColor:colors.primary,
+    backgroundColor:isLight?colors.primaryDeep:colors.primary,
     alignItems:"center",
     justifyContent:"center"
   },
@@ -681,25 +723,25 @@ const s=StyleSheet.create({
     fontSize:9,
     fontWeight:"800",
     letterSpacing:1,
-    color:"#DCE9FF"
+    color:isLight?colors.secondary:"#DCE9FF"
   },
 
   summaryValue:{
     fontSize:21,
     fontWeight:"900",
-    color:"#fff",
+    color:colors.text,
     marginTop:5
   },
 
   divider:{
     width:1,
     height:38,
-    backgroundColor:"rgba(255,255,255,.22)",
+    backgroundColor:colors.border,
     marginHorizontal:14
   },
 
   empty:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     borderRadius:20,
     padding:25,
     alignItems:"center",
@@ -731,7 +773,7 @@ const s=StyleSheet.create({
   },
 
   emptyButton:{
-    backgroundColor:colors.primary,
+    backgroundColor:isLight?colors.primaryDeep:colors.primary,
     borderRadius:13,
     paddingHorizontal:18,
     paddingVertical:12,
@@ -739,12 +781,12 @@ const s=StyleSheet.create({
   },
 
   emptyButtonText:{
-    color:"#fff",
+    color:isLight?"#FFFFFF":"#07111D",
     fontWeight:"900"
   },
 
   card:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     borderRadius:16,
     padding:15,
     flexDirection:"row",
@@ -820,18 +862,14 @@ const s=StyleSheet.create({
   },
 
   overlay:{
-    position:"absolute",
-    left:0,
-    right:0,
-    top:0,
-    bottom:0,
-    backgroundColor:"rgba(23,32,51,.28)",
+    flex:1,
+    backgroundColor:"rgba(23,32,51,.55)",
     justifyContent:"flex-end"
   },
 
   sheet:{
     maxHeight:"92%",
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     borderTopLeftRadius:26,
     borderTopRightRadius:26,
     padding:20,
@@ -918,14 +956,14 @@ const s=StyleSheet.create({
   save:{
     height:52,
     borderRadius:15,
-    backgroundColor:colors.primary,
+    backgroundColor:isLight?colors.primaryDeep:colors.primary,
     alignItems:"center",
     justifyContent:"center",
     marginTop:12
   },
 
   saveText:{
-    color:"#fff",
+    color:isLight?"#FFFFFF":"#07111D",
     fontWeight:"900"
   },
 

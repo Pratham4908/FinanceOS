@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -14,7 +14,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors } from "@/constants/theme";
+import { ThemeColors, useTheme } from "@/constants/theme";
 import { supabase } from "@/lib/supabase";
 import { verifyPasswordResetWithOtp, isValidEmail } from "@/lib/auth";
 
@@ -25,6 +25,8 @@ function first(value: string | string[] | undefined): string | undefined {
 }
 
 export default function ResetPassword() {
+  const { colors, isLight } = useTheme();
+  const s = useMemo(() => createStyles(colors), [colors, isLight]);
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{
     email?: string | string[];
@@ -170,7 +172,13 @@ export default function ResetPassword() {
       >
         <Pressable
           style={s.backBtn}
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/auth"))}
+          onPress={() => {
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace("/auth/login");
+            }
+          }}
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
@@ -337,7 +345,7 @@ export default function ResetPassword() {
   );
 }
 
-const s = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.background,
