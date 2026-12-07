@@ -1,5 +1,5 @@
 import {Transaction} from "./types";
-import {monthlyCashFlow} from "./finance";
+import {isIncomeCashflowTransaction, monthlyCashFlow} from "./finance";
 
 export type CategoryReport = {
   category:string;
@@ -45,7 +45,7 @@ function expenseTransaction(t:Transaction){
 }
 
 function incomeTransaction(t:Transaction){
-  return t.type==="income"||t.type==="refund";
+  return isIncomeCashflowTransaction(t);
 }
 
 export function monthlyReport(

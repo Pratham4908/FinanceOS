@@ -1,6 +1,7 @@
 import {useMemo,useState} from "react";
 import {
   Alert,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -294,7 +295,7 @@ export default function Budgets(){
               <Ionicons
                 name="add"
                 size={24}
-                color="#fff"
+                color={colors.onPrimary}
               />
             </Pressable>
           )}
@@ -392,7 +393,7 @@ export default function Budgets(){
             </Text>
             <Text style={s.savingsBannerSub} numberOfLines={2}>
               {totalSavingsSlated > 0
-                ? `${formatINR(totalSavingsSlated)} from Option B budgets is slated for Savings at month-end.`
+                ? `${formatINR(totalSavingsSlated)} from rollover budgets is slated for Savings at month-end.`
                 : "Review your savings and month-end budget transfers."}
             </Text>
           </View>
@@ -780,10 +781,14 @@ export default function Budgets(){
         visible={show}
         transparent
         animationType="slide"
+        statusBarTranslucent
         onRequestClose={closeForm}
       >
 
-        <View style={s.overlay}>
+        <KeyboardAvoidingView
+          style={s.overlay}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
           <Pressable style={StyleSheet.absoluteFill} onPress={closeForm} accessibilityLabel="Close budget form overlay" />
 
           <View style={[s.sheet, { maxHeight: "88%", paddingBottom: Math.max(insets.bottom, 20) + 16 }]}>
@@ -987,7 +992,7 @@ export default function Budgets(){
 
           </View>
 
-        </View>
+        </KeyboardAvoidingView>
 
       </Modal>
 
@@ -1327,7 +1332,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
   emptyButtonText:{
-    color:"#fff",
+    color:colors.onPrimary,
     fontWeight:"900"
   },
 
@@ -1443,7 +1448,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
     saveText:{
-    color:"#fff",
+    color:colors.onPrimary,
     fontWeight:"900"
   },
 

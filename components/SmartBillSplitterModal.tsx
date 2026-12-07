@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -14,6 +15,7 @@ import {
 import * as Haptics from "expo-haptics";
 import * as Clipboard from "expo-clipboard";
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ThemeColors, useTheme } from "@/constants/theme";
 import { formatINR } from "@/lib/finance";
 import { Transaction } from "@/lib/types";
@@ -105,6 +107,7 @@ export const SmartBillSplitterModal: React.FC<SmartBillSplitterModalProps> = ({
   onSplitCategories,
 }) => {
   const { colors, isLight } = useTheme();
+  const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors, isLight), [colors, isLight]);
 
   const effectiveAmount = transaction?.amount ?? initialAmount;
@@ -348,10 +351,13 @@ export const SmartBillSplitterModal: React.FC<SmartBillSplitterModalProps> = ({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.modalOverlay}>
+    <Modal visible={visible} animationType="slide" transparent statusBarTranslucent onRequestClose={onClose}>
+      <KeyboardAvoidingView
+        style={styles.modalOverlay}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={styles.modalContainer}>
+        <View style={[styles.modalContainer, { paddingBottom: Math.max(insets.bottom, 16) + 10 }]}>
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.headerLeft}>
@@ -893,7 +899,7 @@ export const SmartBillSplitterModal: React.FC<SmartBillSplitterModalProps> = ({
             </View>
           )}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 };

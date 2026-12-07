@@ -8,11 +8,28 @@ export type CapturedFinanceNotification = {
   postedAt: number;
 };
 
+export type NativeSenderRulesConfig = {
+  trustedSenders: string[];
+  blockedSenders: string[];
+  strictVerification: boolean;
+};
+
+export type NativeCaptureDiagnostics = {
+  capturedCount: number;
+  strictVerification: boolean;
+  trustedCount: number;
+  blockedCount: number;
+  encryptionHealthy: boolean;
+};
+
 type NativeFinanceNotificationCapture = {
   hasAccess: () => Promise<boolean>;
   openAccessSettings: () => Promise<boolean>;
   getCapturedNotifications: () => Promise<CapturedFinanceNotification[]>;
   removeCapturedNotifications: (ids: string[]) => Promise<boolean>;
+  setSenderRules?: (trustedJson: string, blockedJson: string, strictVerification: boolean) => Promise<boolean>;
+  getSenderRules?: () => Promise<NativeSenderRulesConfig>;
+  getSmsSyncDiagnostics?: () => Promise<NativeCaptureDiagnostics>;
 };
 
 const nativeCapture = Platform.OS === "android"
@@ -39,4 +56,27 @@ export async function getCapturedFinanceNotifications(): Promise<CapturedFinance
 export async function removeCapturedFinanceNotifications(ids: string[]): Promise<boolean> {
   if (!nativeCapture || ids.length === 0) return false;
   return nativeCapture.removeCapturedNotifications(ids);
+}
+
+export async function setNativeSenderRules(
+  trustedSenders: string[],
+  blockedSenders: string[],
+  strictVerification: boolean
+): Promise<boolean> {
+  if (!nativeCapture?.setSenderRules) return false;
+  return nativeCapture.setSenderRules(
+    JSON.stringify(trustedSenders),
+    JSON.stringify(blockedSenders),
+    strictVerification
+  );
+}
+
+export async function getNativeSenderRules(): Promise<NativeSenderRulesConfig | null> {
+  if (!nativeCapture?.getSenderRules) return null;
+  return nativeCapture.getSenderRules();
+}
+
+export async function getNativeSmsSyncDiagnostics(): Promise<NativeCaptureDiagnostics | null> {
+  if (!nativeCapture?.getSmsSyncDiagnostics) return null;
+  return nativeCapture.getSmsSyncDiagnostics();
 }

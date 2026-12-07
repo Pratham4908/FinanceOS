@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ThemeColors, useTheme } from "@/constants/theme";
 import { supabase } from "@/lib/supabase";
 import { useFinanceStore } from "@/lib/store";
@@ -34,6 +35,7 @@ type AuthType = "email" | "phone";
 
 export default function Login() {
   const { colors, isLight } = useTheme();
+  const insets = useSafeAreaInsets();
   const s = useMemo(() => createStyles(colors), [colors, isLight]);
   const params = useLocalSearchParams<{
     prefill?: string;
@@ -250,7 +252,13 @@ export default function Login() {
       style={s.screen}
     >
       <ScrollView
-        contentContainerStyle={s.content}
+        contentContainerStyle={[
+          s.content,
+          {
+            paddingTop: Math.max(insets.top, 20) + 12,
+            paddingBottom: Math.max(insets.bottom, 20) + 16,
+          },
+        ]}
         keyboardShouldPersistTaps="handled"
       >
         <Pressable
@@ -470,7 +478,7 @@ export default function Login() {
               >
                 {loading ? (
                   <View style={s.loadingRow}>
-                    <ActivityIndicator size="small" color="#fff" />
+                    <ActivityIndicator size="small" color={colors.onPrimary} />
                     <Text style={s.buttonText}>Authenticating…</Text>
                   </View>
                 ) : (
@@ -504,7 +512,7 @@ export default function Login() {
                 >
                   {loading ? (
                     <View style={s.loadingRow}>
-                      <ActivityIndicator size="small" color="#fff" />
+                      <ActivityIndicator size="small" color={colors.onPrimary} />
                       <Text style={s.buttonText}>Dispatching Code…</Text>
                     </View>
                   ) : (
@@ -545,7 +553,7 @@ export default function Login() {
                   >
                     {loading ? (
                       <View style={s.loadingRow}>
-                        <ActivityIndicator size="small" color="#fff" />
+                        <ActivityIndicator size="small" color={colors.onPrimary} />
                         <Text style={s.buttonText}>Verifying…</Text>
                       </View>
                     ) : (
@@ -850,7 +858,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     transform: [{ scale: 0.99 }],
   },
   buttonText: {
-    color: "#FFFFFF",
+    color: colors.onPrimary,
     fontWeight: "900",
     fontSize: 15,
     letterSpacing: 0.3,
@@ -980,7 +988,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   modalPrimaryBtnText: {
     fontSize: 14,
     fontWeight: "900",
-    color: "#FFFFFF",
+    color: colors.onPrimary,
   },
   modalCancelBtn: {
     height: 46,

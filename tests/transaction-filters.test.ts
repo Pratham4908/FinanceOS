@@ -1,4 +1,10 @@
-import { filterTransactions, getTransactionWeekKey, getTransactionWeekLabel } from "../lib/transactionFilters";
+import {
+  filterTransactions,
+  getTransactionDisplaySign,
+  getTransactionWeekKey,
+  getTransactionWeekLabel,
+  transactionCashFlowDirection,
+} from "../lib/transactionFilters";
 import { Account, Transaction } from "../lib/types";
 
 const transaction = (overrides: Partial<Transaction> & Pick<Transaction, "id" | "date">): Transaction => ({
@@ -92,5 +98,20 @@ describe("transaction filters", () => {
     const withInvalidDate = [...transactions, transaction({ id: "invalid-date", date: "not-a-date" })];
 
     expect(filterTransactions(withInvalidDate, {}, now).at(-1)?.id).toBe("invalid-date");
+  });
+
+  it("classifies credited inflows (income, refund, investment_sell, credit/cr) with + sign and transfers with swap prefix", () => {
+    for (const type of ["income", "refund", "investment_sell", "credit", "Credit", "CR", "credited"] as const) {
+      expect(transactionCashFlowDirection({ type })).toBe("income");
+      expect(getTransactionDisplaySign({ type })).toEqual({ kind: "income", prefix: "+" });
+    }
+
+    expect(transactionCashFlowDirection({ type: "transfer" })).toBeNull();
+    expect(getTransactionDisplaySign({ type: "transfer" })).toEqual({ kind: "transfer", prefix: "⇄ " });
+
+    for (const type of ["expense", "fee", "liability_payment", "investment_buy", "debit", "DR", "debited"] as const) {
+      expect(transactionCashFlowDirection({ type })).toBe("expense");
+      expect(getTransactionDisplaySign({ type })).toEqual({ kind: "expense", prefix: "-" });
+    }
   });
 });

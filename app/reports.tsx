@@ -1,10 +1,10 @@
 import {useMemo,useState}from"react";
 import{Platform,Pressable,ScrollView,StyleSheet,Text,View}from"react-native";
 import{Ionicons}from"@expo/vector-icons";
-import{router}from"expo-router";
 import{useSafeAreaInsets}from"react-native-safe-area-context";
-import{colors, useTheme, ThemeColors}from"@/constants/theme";
-import{formatINR}from"@/lib/finance";
+import{ useTheme, ThemeColors }from"@/constants/theme";
+import{formatINR, isIncomeCashflowTransaction}from"@/lib/finance";
+import{safeGoBack}from"@/lib/navigationBack";
 import{
   compareMonths,
   monthLabel,
@@ -19,12 +19,43 @@ export default function Reports(){
   const insets = useSafeAreaInsets();
   const transactions=useFinanceStore(s=>s.transactions);
   const accounts=useFinanceStore(s=>s.accounts);
+  const holdings=useFinanceStore(s=>s.holdings);
+  const goals=useFinanceStore(s=>s.goals);
   const[month,setMonth]=useState(new Date());
+  const[period,setPeriod]=useState<"daily"|"weekly"|"monthly"|"annual">("monthly");
 
   const report=useMemo(
     ()=>compareMonths(transactions,month),
     [transactions,month]
   );
+
+  const periodStats=useMemo(()=>{
+    const now=new Date();
+    const start=new Date(now.getFullYear(),now.getMonth(),now.getDate(),0,0,0);
+    if(period==="weekly") start.setDate(start.getDate()-6);
+    if(period==="annual") start.setMonth(0,1);
+    const matching=transactions.filter((t)=>{
+      if(period==="monthly"){
+        const d=new Date(t.date);
+        return d.getFullYear()===month.getFullYear()&&d.getMonth()===month.getMonth();
+      }
+      return new Date(t.date).getTime()>=start.getTime();
+    });
+    const income=matching.filter((t)=>isIncomeCashflowTransaction(t)).reduce((s,t)=>s+t.amount,0);
+    const expenses=matching.filter((t)=>t.type==="expense"||t.type==="fee").reduce((s,t)=>s+t.amount,0);
+    const savings=income-expenses;
+    const rate=income>0?((savings/income)*100):0;
+    return{
+      income,
+      expenses,
+      savings,
+      rate,
+      count:matching.length,
+      holdingsValue:holdings.reduce((s,h)=>s+(h.quantity*h.currentPrice),0),
+      goalsSaved:goals.reduce((s,g)=>s+g.current,0),
+      goalsTarget:goals.reduce((s,g)=>s+g.target,0),
+    };
+  },[transactions,period,month,holdings,goals]);
 
   const recurring=useMemo(
     ()=>recurringExpenseTotal(transactions,month),
@@ -83,13 +114,7 @@ export default function Reports(){
           <Pressable
             style={s.backBtn}
             hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
-            onPress={() => {
-              if (router.canGoBack()) {
-                router.back();
-              } else {
-                router.replace("/(tabs)/home");
-              }
-            }}
+            onPress={() => safeGoBack("/finance-more")}
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
@@ -104,7 +129,22 @@ export default function Reports(){
           </View>
         </View>
 
+        {/* PERIOD SWITCHER */}
+        <View style={s.periodBar}>
+          {(["daily","weekly","monthly","annual"] as const).map((item)=>{
+            const active=period===item;
+            return(
+              <Pressable key={item} style={[s.periodPill,active&&s.periodPillActive]} onPress={()=>setPeriod(item)}>
+                <Text style={[s.periodText,active&&s.periodTextActive]}>
+                  {item.charAt(0).toUpperCase()+item.slice(1)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
         {/* MONTH SELECTOR */}
+        {period==="monthly" && (
         <View style={s.monthBar}>
           <Pressable style={s.monthButton} onPress={previous}>
             <Ionicons
@@ -131,20 +171,21 @@ export default function Reports(){
             />
           </Pressable>
         </View>
+        )}
 
         {/* CORE METRICS */}
         <View style={s.grid}>
           <View style={s.box}>
-            <Text style={s.label}>INCOME</Text>
+            <Text style={s.label}>{period.toUpperCase()} INCOME</Text>
             <Text style={s.income}>
-              {formatINR(report.current.income)}
+              {formatINR(period==="monthly"?report.current.income:periodStats.income)}
             </Text>
           </View>
 
           <View style={s.box}>
-            <Text style={s.label}>EXPENSES</Text>
+            <Text style={s.label}>{period.toUpperCase()} EXPENSES</Text>
             <Text style={s.expense}>
-              {formatINR(report.current.expenses)}
+              {formatINR(period==="monthly"?report.current.expenses:periodStats.expenses)}
             </Text>
           </View>
         </View>
@@ -153,15 +194,18 @@ export default function Reports(){
         <View style={s.hero}>
           <View style={s.heroTop}>
             <View>
-              <Text style={s.labelLight}>NET SAVING</Text>
+              <Text style={s.labelLight}>NET SAVING ({period.toUpperCase()})</Text>
               <Text style={s.heroValue}>
-                {formatINR(report.current.savings)}
+                {formatINR(period==="monthly"?report.current.savings:periodStats.savings)}
+              </Text>
+              <Text style={[s.rateLabel,{marginTop:6}]}>
+                Goals saved: {formatINR(periodStats.goalsSaved)} / {formatINR(periodStats.goalsTarget)} · Holdings: {formatINR(periodStats.holdingsValue)}
               </Text>
             </View>
 
             <View style={s.rateBadge}>
               <Text style={s.rateValue}>
-                {report.current.savingsRate.toFixed(1)}%
+                {(period==="monthly"?report.current.savingsRate:periodStats.rate).toFixed(1)}%
               </Text>
               <Text style={s.rateLabel}>saved</Text>
             </View>
@@ -777,5 +821,32 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontSize:11,
     lineHeight:16,
     color:colors.onLightBlue
+  },
+  periodBar:{
+    flexDirection:"row",
+    gap:8,
+    marginBottom:12
+  },
+  periodPill:{
+    flex:1,
+    paddingVertical:8,
+    borderRadius:10,
+    backgroundColor:colors.card,
+    borderWidth:1,
+    borderColor:colors.border,
+    alignItems:"center"
+  },
+  periodPillActive:{
+    backgroundColor:colors.lightBlue,
+    borderColor:colors.primary
+  },
+  periodText:{
+    fontSize:11.5,
+    fontWeight:"700",
+    color:colors.secondary
+  },
+  periodTextActive:{
+    color:colors.primary,
+    fontWeight:"800"
   }
 });

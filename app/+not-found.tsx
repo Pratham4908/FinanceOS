@@ -25,7 +25,7 @@ export default function NotFoundScreen() {
           accessibilityRole="button"
           accessibilityLabel="Go to FinanceOS dashboard"
         >
-          <Ionicons name="home-outline" size={18} color="#FFFFFF" />
+          <Ionicons name="home-outline" size={18} color={colors.onPrimary} />
           <Text style={s.primaryText}>Return to Dashboard</Text>
         </Pressable>
       </View>
@@ -87,7 +87,7 @@ const createStyles = (colors: ThemeColors) =>
       width: "100%",
     },
     primaryText: {
-      color: "#FFFFFF",
+      color: colors.onPrimary,
       fontSize: 15,
       fontWeight: "700",
     },

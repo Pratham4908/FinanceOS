@@ -1,11 +1,11 @@
 import {Snapshot} from "./networth";
 import {materializeDueRules,RecurringRule,transactionFromRule} from "./recurring";
 import {Account,Asset,Liability,Transaction} from "./types";
-import {netWorth,totalAssets,totalLiabilities} from "./finance";
+import {netWorth,toLocalDateKey,totalAssets,totalLiabilities} from "./finance";
 
 export function createDailySnapshot(accounts:Account[],assets:Asset[],liabilities:Liability[],existing:Snapshot[],now=new Date()){
- const day=now.toISOString().slice(0,10);
- if(existing.some(s=>s.date.slice(0,10)===day)) return null;
+ const day=toLocalDateKey(now);
+ if(!day||existing.some(s=>toLocalDateKey(s.date)===day)) return null;
  return {id:`snap_${day}`,date:now.toISOString(),netWorth:netWorth(accounts,assets,liabilities),assets:totalAssets(accounts,assets),liabilities:totalLiabilities(accounts,liabilities)};
 }
 export function executeDueRecurring(rules:RecurringRule[],now=new Date()){

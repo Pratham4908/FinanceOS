@@ -26,12 +26,36 @@ interface HubItem {
 
 const FINTECH_INTEGRATIONS: HubItem[] = [
   {
+    icon: "mic-outline",
+    title: "Voice Expense Tracker",
+    sub: "Speak in English, Hindi, Hinglish, or Marathi",
+    path: "/voice",
+    badge: "VOICE",
+    badgeColor: "#8B5CF6",
+  },
+  {
+    icon: "radio-outline",
+    title: "Background Voice & Schedules",
+    sub: "Foreground service notification and timed windows",
+    path: "/voice-background",
+    badge: "SCHEDULE",
+    badgeColor: "#EC4899",
+  },
+  {
     icon: "chatbubbles-outline",
     title: "SMS Parser",
     sub: "Review and import messages",
     path: "/sms-tracker",
-    badge: "MANUAL",
+    badge: "AUTO",
     badgeColor: colors.primary,
+  },
+  {
+    icon: "git-merge-outline",
+    title: "Voice & SMS Reconciliation",
+    sub: "Detect and merge duplicate entries safely",
+    path: "/reconciliation",
+    badge: "VERIFY",
+    badgeColor: "#10B981",
   },
   {
     icon: "wallet-outline",
@@ -357,10 +381,10 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   itemBorder: {
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(255, 255, 255, 0.05)",
+    borderBottomColor: colors.border,
   },
   itemRowPressed: {
-    backgroundColor: "rgba(255, 255, 255, 0.04)",
+    backgroundColor: colors.cardElevated,
   },
   iconWrapper: {
     width: 38,

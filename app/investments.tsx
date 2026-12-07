@@ -15,6 +15,7 @@ import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, useTheme, ThemeColors } from "@/constants/theme";
 import { formatINR } from "@/lib/finance";
+import { safeGoBack } from "@/lib/navigationBack";
 import { marketValue, pnl, pnlPct, portfolioSummary } from "@/lib/investments";
 import { useFinanceStore } from "@/lib/store";
 
@@ -74,13 +75,7 @@ export default function Investments() {
           <Pressable
             style={s.backBtn}
             hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
-            onPress={() => {
-              if (router.canGoBack()) {
-                router.back();
-              } else {
-                router.replace("/(tabs)/home");
-              }
-            }}
+            onPress={() => safeGoBack("/finance-more")}
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
@@ -103,7 +98,7 @@ export default function Investments() {
         </View>
 
         <View style={s.hero}>
-          <Text style={s.label}>PORTFOLIO VALUE</Text>
+          <Text style={s.label}>PORTFOLIO VALUE · MANUAL / LOCAL TRACKING</Text>
           <Text style={s.value}>{formatINR(summary.market)}</Text>
           <View style={s.heroMetaRow}>
             <Text style={s.heroMeta}>Invested {formatINR(summary.invested)}</Text>
@@ -117,6 +112,9 @@ export default function Investments() {
               {formatINR(summary.market - summary.invested)}
             </Text>
           </View>
+          <Text style={[s.meta, { marginTop: 8 }]}>
+            Informational only: values reflect entries saved in FinanceOS (no live broker feed or return guarantee).
+          </Text>
         </View>
 
         <Pressable
@@ -317,7 +315,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     marginTop: 10,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: "rgba(255, 255, 255, 0.08)",
+    borderTopColor: colors.border,
   },
   heroMeta: {
     fontSize: 12,
@@ -371,7 +369,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     padding: 22,
     paddingBottom: Platform.OS === "ios" ? 40 : 25,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.12)",
+    borderColor: colors.borderLight,
   },
   sheetHead: {
     flexDirection: "row",

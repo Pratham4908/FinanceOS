@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Keyboard,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,6 +13,7 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ThemeColors, useTheme } from "@/constants/theme";
 import { formatINR } from "@/lib/finance";
 import {
@@ -31,6 +34,7 @@ const paymentMethods = ["UPI", "Debit Card", "Credit Card", "Cash", "NEFT / NetB
 
 export function EditTransactionModal({ transaction, accounts, onClose, onSave }: Props) {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const [amount, setAmount] = useState("");
   const [merchant, setMerchant] = useState("");
@@ -85,13 +89,16 @@ export function EditTransactionModal({ transaction, accounts, onClose, onSave }:
   const isTransfer = transaction?.type === "transfer";
 
   return (
-    <Modal visible={!!transaction} animationType="slide" transparent onRequestClose={saving ? undefined : onClose}>
-      <View style={styles.overlay}>
+    <Modal visible={!!transaction} animationType="slide" transparent statusBarTranslucent onRequestClose={saving ? undefined : onClose}>
+      <KeyboardAvoidingView
+        style={styles.overlay}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
         <Pressable style={StyleSheet.absoluteFill} onPress={saving ? undefined : onClose} accessibilityLabel="Close transaction editor" />
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 10 }]}>
           <View style={styles.handle} />
           <View style={styles.header}>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.title}>Edit transaction</Text>
               {transaction ? <Text style={styles.subtitle}>{transaction.type.replace(/_/g, " ")} · {formatINR(transaction.amount)}</Text> : null}
             </View>
@@ -175,7 +182,7 @@ export function EditTransactionModal({ transaction, accounts, onClose, onSave }:
             </ScrollView>
           )}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -205,7 +212,7 @@ function makeStyles(colors: ThemeColors) {
     cancelText: { color: colors.secondary, fontWeight: "700" },
     saveButton: { minHeight: 46, justifyContent: "center", alignItems: "center", paddingHorizontal: 20, borderRadius: 14, backgroundColor: colors.primary },
     disabled: { opacity: 0.55 },
-    saveText: { color: colors.background, fontWeight: "800" },
+    saveText: { color: colors.onPrimary, fontWeight: "800" },
     unsupportedBox: { padding: 16, borderRadius: 16, backgroundColor: colors.surface, marginBottom: 18 },
     bodyText: { color: colors.secondary, fontSize: 14, lineHeight: 21 },
   });

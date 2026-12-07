@@ -20,11 +20,21 @@ class FinanceSmsReceiver : BroadcastReceiver() {
       val text = messages.sortedBy { it.timestampMillis }
         .joinToString(separator = "") { it.messageBody.orEmpty() }
         .trim()
-      if (text.isBlank() || !FinanceNotificationListenerService.looksLikeTransaction(sender, text)) return
+      if (text.isBlank()) return
+      val appCtx = context.applicationContext
+      if (!FinanceNotificationListenerService.isSenderAllowed(appCtx, sender, "android.sms")) return
+      if (!FinanceNotificationListenerService.looksLikeTransaction(sender, text)) return
 
       val postedAt = messages.minOfOrNull { it.timestampMillis } ?: System.currentTimeMillis()
       val normalized = text.lowercase().replace(Regex("\\s+"), " ").trim()
-      val id = FinanceNotificationListenerService.sha256("sms|$sender|$postedAt|$normalized")
+      val refToken = FinanceNotificationListenerService.extractReferenceToken(text)
+      val minuteBucket = postedAt / 60_000L
+      val idSeed = if (!refToken.isNullOrBlank()) {
+        "sms|ref|$sender|$refToken"
+      } else {
+        "sms|$sender|$minuteBucket|$normalized"
+      }
+      val id = FinanceNotificationListenerService.sha256(idSeed)
       val item = JSONObject()
         .put("id", id)
         .put("packageName", "android.sms")
@@ -32,10 +42,16 @@ class FinanceSmsReceiver : BroadcastReceiver() {
         .put("text", text.take(FinanceNotificationListenerService.MAX_BODY_LENGTH))
         .put("postedAt", postedAt)
 
-      FinanceNotificationListenerService.updateCaptured(context.applicationContext) { current ->
-        val duplicate = (0 until current.length()).any { index ->
-          current.optJSONObject(index)?.optString("id") == id
-        }
+      FinanceNotificationListenerService.updateCaptured(appCtx) { current ->
+        val duplicate = FinanceNotificationListenerService.isDuplicateEntry(
+          current = current,
+          id = id,
+          packageName = "android.sms",
+          title = sender,
+          body = text,
+          postedAt = postedAt,
+          refToken = refToken
+        )
         if (duplicate) {
           current
         } else {

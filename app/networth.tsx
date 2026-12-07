@@ -194,7 +194,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     marginTop: 16,
     paddingTop: 14,
     borderTopWidth: 1,
-    borderTopColor: "rgba(255, 255, 255, 0.08)",
+    borderTopColor: colors.border,
   },
   statCol: {
     alignItems: "flex-start",

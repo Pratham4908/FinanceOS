@@ -1,8 +1,8 @@
 import { logger } from "@/lib/logger";
 import { Stack, router, usePathname } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Platform, Pressable, Text, View, StyleSheet, StatusBar } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ActivityIndicator, AppState, BackHandler, Platform, Pressable, Text, TextInput, View, StyleSheet, StatusBar } from "react-native";
 import { useFonts } from "expo-font";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
@@ -24,8 +24,10 @@ import { LogoReveal } from "@/components/LogoReveal";
 import { OnboardingModal } from "@/components/OnboardingModal";
 import * as LocalAuthentication from "expo-local-authentication";
 import { getAppLockEnabled, subscribeToAppLock } from "@/lib/appLock";
+import { hasAppPin, verifyAppPin } from "@/lib/pinLock";
 import { getHiddenPagePaths, isPageHidden } from "@/lib/pageVisibility";
-import { hasSeenMessageCaptureSetup, subscribeToMessageCaptureSetup } from "@/lib/firstRunSetup";
+import { getStartupPermissionPromptState, subscribeToMessageCaptureSetup } from "@/lib/firstRunSetup";
+import { resolveBackFallbackRoute, useBackHandler } from "@/lib/navigationBack";
 
 export default function RootLayout() {
 
@@ -52,12 +54,37 @@ export default function RootLayout() {
   const [appLockReady, setAppLockReady] = useState(false);
   const [appLockEnabled, setAppLockEnabledState] = useState(false);
   const [appLocked, setAppLocked] = useState(false);
+  const [pinConfigured, setPinConfigured] = useState(false);
+  const [pinEntry, setPinEntry] = useState("");
   const [lockError, setLockError] = useState("");
-  const [unlockAttempt, setUnlockAttempt] = useState(0);
+  const [unlocking, setUnlocking] = useState(false);
+  const [lockViewMode, setLockViewMode] = useState<"biometric" | "pin">("biometric");
+  const [deviceHasLock, setDeviceHasLock] = useState(true);
+  const [lockWakeTick, setLockWakeTick] = useState(0);
   const [tourPermissionReady, setTourPermissionReady] = useState(Platform.OS !== "android");
   const authInFlight = useRef(false);
+  const authSeqRef = useRef(0);
+  const appLockedRef = useRef(appLocked);
+  const autoPromptedRef = useRef(false);
   const previousPath = useRef(pathname);
   const isAuthPath = pathname === "/auth" || pathname.startsWith("/auth/");
+  const lockOverlayActive = appLockReady && appLockEnabled && appLocked && !isAuthPath;
+
+  useBackHandler(Platform.OS === "android", () => {
+    if (lockOverlayActive) {
+      BackHandler.exitApp();
+      return true;
+    }
+    if (router.canGoBack()) {
+      return false;
+    }
+    const fallbackRoute = resolveBackFallbackRoute(pathname);
+    if (fallbackRoute) {
+      router.replace(fallbackRoute as any);
+      return true;
+    }
+    return false;
+  });
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -77,8 +104,8 @@ export default function RootLayout() {
         setTourPermissionReady(true);
         return;
       }
-      void hasSeenMessageCaptureSetup().then((seen) => {
-        if (active) setTourPermissionReady(seen);
+      void getStartupPermissionPromptState().then((state) => {
+        if (active) setTourPermissionReady(!state.shouldShow);
       });
     };
     refreshTourPermission();
@@ -104,18 +131,24 @@ export default function RootLayout() {
 
   useEffect(() => {
     let active = true;
-    void getAppLockEnabled().then((enabled) => {
+    void Promise.all([getAppLockEnabled(), hasAppPin()]).then(([enabled, pinExists]) => {
       if (!active) return;
-      setAppLockEnabledState(enabled);
-      setAppLocked(enabled && !(pathname === "/auth" || pathname.startsWith("/auth/")));
+      setPinConfigured(pinExists);
+      const effectiveLock = enabled || pinExists;
+      setAppLockEnabledState(effectiveLock);
+      setAppLocked(effectiveLock && !(pathname === "/auth" || pathname.startsWith("/auth/")));
       setAppLockReady(true);
     });
     const unsubscribe = subscribeToAppLock((enabled) => {
-      setAppLockEnabledState(enabled);
-      if (!enabled) {
-        setAppLocked(false);
-        setLockError("");
-      }
+      void hasAppPin().then((pinExists) => {
+        const effectiveLock = enabled || pinExists;
+        setPinConfigured(pinExists);
+        setAppLockEnabledState(effectiveLock);
+        if (!effectiveLock) {
+          setAppLocked(false);
+          setLockError("");
+        }
+      });
     });
     return () => {
       active = false;
@@ -124,15 +157,29 @@ export default function RootLayout() {
   }, []);
 
   useEffect(() => {
+    appLockedRef.current = appLocked;
+    if (!appLocked) {
+      autoPromptedRef.current = false;
+    }
+  }, [appLocked]);
+
+  useEffect(() => {
     if (!appLockEnabled) return;
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state !== "active") {
+      if (state === "background" && !authInFlight.current) {
+        if (!appLockedRef.current) {
+          setLockError("");
+          setPinEntry("");
+          setLockViewMode(deviceHasLock ? "biometric" : pinConfigured ? "pin" : "biometric");
+        }
+        autoPromptedRef.current = false;
         setAppLocked(true);
-        setLockError("");
+      } else if (state === "active" && appLockedRef.current && !authInFlight.current) {
+        setLockWakeTick((t) => t + 1);
       }
     });
     return () => subscription.remove();
-  }, [appLockEnabled]);
+  }, [appLockEnabled, deviceHasLock, pinConfigured]);
 
   useEffect(() => {
     const wasAuthPath = previousPath.current === "/auth" || previousPath.current.startsWith("/auth/");
@@ -141,33 +188,138 @@ export default function RootLayout() {
       setAppLocked(false);
       return;
     }
-    if (wasAuthPath && appLockEnabled) setAppLocked(true);
+    if (wasAuthPath && appLockEnabled) {
+      autoPromptedRef.current = false;
+      setAppLocked(true);
+    }
   }, [appLockEnabled, isAuthPath, pathname]);
+
+  const triggerBiometricUnlock = useCallback(async (manual = false) => {
+    if (!appLockReady || !appLockEnabled || !appLocked || isAuthPath || !sessionChecked) return;
+    if (!manual && authInFlight.current) return;
+
+    const requestId = ++authSeqRef.current;
+    if (manual) {
+      await LocalAuthentication.cancelAuthenticate().catch(() => {});
+      authInFlight.current = false;
+    }
+    if (requestId !== authSeqRef.current) return;
+
+    authInFlight.current = true;
+    setLockViewMode("biometric");
+    setUnlocking(true);
+    setLockError("");
+
+    try {
+      const [hasHardware, enrolledLevel] = await Promise.all([
+        LocalAuthentication.hasHardwareAsync().catch(() => false),
+        LocalAuthentication.getEnrolledLevelAsync().catch(() => LocalAuthentication.SecurityLevel.NONE),
+      ]);
+      if (requestId !== authSeqRef.current) return;
+
+      const available = hasHardware || enrolledLevel !== LocalAuthentication.SecurityLevel.NONE;
+      setDeviceHasLock(available);
+
+      if (!available) {
+        if (pinConfigured) {
+          setLockViewMode("pin");
+          setLockError("");
+        } else {
+          setLockError("No phone fingerprint or screen lock is set up on this device.");
+        }
+        return;
+      }
+
+      const result = await withTimeout(
+        LocalAuthentication.authenticateAsync({
+          promptMessage: "Unlock FinanceOS",
+          cancelLabel: pinConfigured ? "Use App PIN" : "Cancel",
+          fallbackLabel: "Use phone lock",
+          disableDeviceFallback: false,
+          requireConfirmation: false,
+        }),
+        45000,
+        "Biometric unlock timed out"
+      );
+
+      if (requestId !== authSeqRef.current) return;
+      if (result.success) {
+        setPinEntry("");
+        setAppLocked(false);
+        setLockError("");
+        setLockViewMode("biometric");
+        return;
+      }
+
+      if (pinConfigured) {
+        setLockViewMode("pin");
+        if (result.error === "lockout") {
+          setLockError("Too many biometric attempts. Enter your FinanceOS PIN.");
+        } else {
+          setLockError("");
+        }
+        return;
+      }
+
+      if (result.error === "not_enrolled") {
+        setLockError("Set up a phone fingerprint or screen lock in Android Settings.");
+      } else if (result.error === "lockout") {
+        setLockError("Too many biometric attempts. Unlock using your phone screen lock.");
+      } else if (result.error === "user_cancel" || result.error === "system_cancel" || result.error === "app_cancel") {
+        setLockError("Unlock canceled. Tap Unlock FinanceOS when ready.");
+      } else {
+        setLockError("Could not verify phone lock. Tap Unlock FinanceOS to try again.");
+      }
+    } catch (err: any) {
+      if (requestId !== authSeqRef.current) return;
+      const isTimeout = typeof err?.message === "string" && err.message.includes("timed out");
+      if (isTimeout) {
+        await LocalAuthentication.cancelAuthenticate().catch(() => {});
+      }
+      if (pinConfigured) {
+        setLockViewMode("pin");
+        setLockError("");
+      } else if (isTimeout) {
+        setLockError("Phone unlock prompt did not appear in time. Tap Unlock FinanceOS.");
+      } else {
+        setLockError("Could not open the phone unlock prompt. Tap Unlock FinanceOS.");
+      }
+    } finally {
+      if (requestId === authSeqRef.current) {
+        authInFlight.current = false;
+        setUnlocking(false);
+      }
+    }
+  }, [appLockEnabled, appLockReady, appLocked, isAuthPath, pinConfigured, sessionChecked]);
+
+  const handlePinUnlock = useCallback(() => {
+    void verifyAppPin(pinEntry).then((res) => {
+      if (res.valid) {
+        authSeqRef.current += 1;
+        authInFlight.current = false;
+        setUnlocking(false);
+        setPinEntry("");
+        setAppLocked(false);
+        setLockError("");
+        setLockViewMode("biometric");
+        void LocalAuthentication.cancelAuthenticate().catch(() => {});
+      } else {
+        setPinEntry("");
+        setLockError(res.message);
+      }
+    });
+  }, [pinEntry]);
 
   useEffect(() => {
     if (!appLockReady || !appLockEnabled || !appLocked || isAuthPath || !sessionChecked) return;
-    if (authInFlight.current) return;
-    let active = true;
-    authInFlight.current = true;
-    void LocalAuthentication.authenticateAsync({
-      promptMessage: "Unlock FinanceOS",
-      disableDeviceFallback: false,
-      requireConfirmation: false,
-    }).then((result) => {
-      if (!active) return;
-      if (result.success) {
-        setAppLocked(false);
-        setLockError("");
-      } else {
-        setLockError("Unlock with your fingerprint, face, or phone screen lock to continue.");
-      }
-    }).catch(() => {
-      if (active) setLockError("Could not open the phone unlock prompt. Tap Try again.");
-    }).finally(() => {
-      authInFlight.current = false;
-    });
-    return () => { active = false; };
-  }, [appLockEnabled, appLockReady, appLocked, isAuthPath, sessionChecked, unlockAttempt]);
+    if (autoPromptedRef.current || authInFlight.current) return;
+    if (lockViewMode === "pin") return;
+    autoPromptedRef.current = true;
+    const timer = setTimeout(() => {
+      void triggerBiometricUnlock(false);
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [appLockEnabled, appLockReady, appLocked, isAuthPath, lockViewMode, lockWakeTick, sessionChecked, triggerBiometricUnlock]);
 
   /*
    * Supabase authentication state and user data isolation.
@@ -442,28 +594,101 @@ export default function RootLayout() {
   }
 
   if (appLockEnabled && appLocked && !isAuthPath) {
+    const showPinView = pinConfigured && lockViewMode === "pin";
     return (
       <View style={[layoutStyles.lockScreen, { backgroundColor: activeColors.background }]}>
         <StatusBar barStyle={isLight ? "dark-content" : "light-content"} backgroundColor={activeColors.background} />
         <View style={[layoutStyles.lockIcon, { backgroundColor: activeColors.card, borderColor: activeColors.border }]}>
-          <Ionicons name="lock-closed" size={30} color={activeColors.primary} />
+          <Ionicons name={showPinView ? "keypad-outline" : "finger-print"} size={30} color={activeColors.primary} />
         </View>
-        <Text style={[layoutStyles.lockTitle, { color: activeColors.text }]}>FinanceOS is locked</Text>
+        <Text style={[layoutStyles.lockTitle, { color: activeColors.text }]}>Unlock FinanceOS</Text>
         <Text style={[layoutStyles.lockBody, { color: activeColors.secondary }]}>
-          Use your fingerprint, face, or phone screen lock to view your finances.
+          {showPinView
+            ? "Enter your FinanceOS App PIN to continue."
+            : "Verify with your fingerprint, face, or phone screen lock."}
         </Text>
         {!!lockError && <Text style={[layoutStyles.lockError, { color: activeColors.rose }]}>{lockError}</Text>}
-        <Pressable
-          style={[layoutStyles.startupRetryButton, { backgroundColor: activeColors.primary }]}
-          accessibilityRole="button"
-          accessibilityLabel="Unlock FinanceOS"
-          onPress={() => {
-            setLockError("");
-            setUnlockAttempt((attempt) => attempt + 1);
-          }}
-        >
-          <Text style={layoutStyles.startupRetryText}>Unlock FinanceOS</Text>
-        </Pressable>
+        {showPinView ? (
+          <View style={{ width: 240, alignItems: "center", gap: 12 }}>
+            <TextInput
+              style={[
+                layoutStyles.pinInput,
+                {
+                  width: "100%",
+                  color: activeColors.text,
+                  backgroundColor: activeColors.card,
+                  borderColor: activeColors.border,
+                },
+              ]}
+              value={pinEntry}
+              onChangeText={setPinEntry}
+              placeholder="Enter App PIN"
+              placeholderTextColor={activeColors.muted}
+              secureTextEntry
+              keyboardType="numeric"
+              returnKeyType="done"
+              autoFocus
+              onSubmitEditing={handlePinUnlock}
+              maxLength={8}
+            />
+            <Pressable
+              style={[layoutStyles.startupRetryButton, { width: "100%", backgroundColor: activeColors.primary }]}
+              accessibilityRole="button"
+              accessibilityLabel="Unlock FinanceOS with PIN"
+              onPress={handlePinUnlock}
+            >
+              <Text style={[layoutStyles.startupRetryText, { color: activeColors.onPrimary }]}>Unlock</Text>
+            </Pressable>
+            {deviceHasLock && (
+              <Pressable
+                style={{ paddingVertical: 8, paddingHorizontal: 12 }}
+                accessibilityRole="button"
+                accessibilityLabel="Use fingerprint or screen lock"
+                onPress={() => {
+                  void triggerBiometricUnlock(true);
+                }}
+              >
+                <Text style={{ color: activeColors.primary, fontSize: 13, fontWeight: "700" }}>
+                  Use Fingerprint / Screen Lock
+                </Text>
+              </Pressable>
+            )}
+          </View>
+        ) : (
+          <View style={{ width: 240, alignItems: "center", gap: 12 }}>
+            <Pressable
+              style={[layoutStyles.startupRetryButton, { width: "100%", backgroundColor: activeColors.primary }]}
+              accessibilityRole="button"
+              accessibilityLabel="Unlock FinanceOS"
+              onPress={() => {
+                void triggerBiometricUnlock(true);
+              }}
+            >
+              <Text style={[layoutStyles.startupRetryText, { color: activeColors.onPrimary }]}>
+                {unlocking ? "Verifying..." : "Unlock FinanceOS"}
+              </Text>
+            </Pressable>
+            {pinConfigured && (
+              <Pressable
+                style={{ paddingVertical: 8, paddingHorizontal: 12 }}
+                accessibilityRole="button"
+                accessibilityLabel="Use App PIN instead"
+                onPress={() => {
+                  authSeqRef.current += 1;
+                  authInFlight.current = false;
+                  setUnlocking(false);
+                  setLockError("");
+                  setLockViewMode("pin");
+                  void LocalAuthentication.cancelAuthenticate().catch(() => {});
+                }}
+              >
+                <Text style={{ color: activeColors.primary, fontSize: 13, fontWeight: "700" }}>
+                  Use App PIN instead
+                </Text>
+              </Pressable>
+            )}
+          </View>
+        )}
       </View>
     );
   }
@@ -563,6 +788,16 @@ const layoutStyles = StyleSheet.create({
     color: "#FFFFFF",
     fontSize: 16,
     fontWeight: "800",
+  },
+  pinInput: {
+    height: 46,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    fontSize: 16,
+    fontWeight: "800",
+    textAlign: "center",
+    letterSpacing: 4,
   },
   rootOuter: {
     flex: 1,

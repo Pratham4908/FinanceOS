@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ThemeColors, useTheme } from "@/constants/theme";
 import { useFinanceStore } from "@/lib/store";
 import { BrandLogo } from "@/components/BrandLogo";
@@ -32,6 +33,7 @@ type SignupType = "email" | "phone";
 
 export default function Signup() {
   const { colors, isLight } = useTheme();
+  const insets = useSafeAreaInsets();
   const s = useMemo(() => createStyles(colors), [colors, isLight]);
   const params = useLocalSearchParams<{ prefill?: string; type?: string }>();
   const initialIdentity = resolveAuthRouteIdentity(params.type, params.prefill);
@@ -222,7 +224,13 @@ export default function Signup() {
       style={s.screen}
     >
       <ScrollView
-        contentContainerStyle={s.content}
+        contentContainerStyle={[
+          s.content,
+          {
+            paddingTop: Math.max(insets.top, 20) + 12,
+            paddingBottom: Math.max(insets.bottom, 20) + 16,
+          },
+        ]}
         keyboardShouldPersistTaps="handled"
       >
         <Pressable
@@ -433,7 +441,7 @@ export default function Signup() {
           >
             {loading ? (
               <View style={s.loadingRow}>
-                <ActivityIndicator size="small" color="#fff" />
+                <ActivityIndicator size="small" color={colors.onPrimary} />
                 <Text style={s.buttonText}>Creating Private Vault…</Text>
               </View>
             ) : (
@@ -507,7 +515,7 @@ export default function Signup() {
                 ]}
               >
                 {loading ? (
-                  <ActivityIndicator size="small" color="#fff" />
+                  <ActivityIndicator size="small" color={colors.onPrimary} />
                 ) : (
                   <Text style={s.modalPrimaryBtnText}>
                     Verify & Activate Vault
@@ -778,7 +786,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     transform: [{ scale: 0.99 }],
   },
   buttonText: {
-    color: "#FFFFFF",
+    color: colors.onPrimary,
     fontWeight: "900",
     fontSize: 15,
     letterSpacing: 0.3,
@@ -883,7 +891,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   modalPrimaryBtnText: {
     fontSize: 14,
     fontWeight: "900",
-    color: "#FFFFFF",
+    color: colors.onPrimary,
   },
   modalCancelBtn: {
     height: 46,

@@ -37,6 +37,12 @@ export function OnboardingModal({ visible }: OnboardingModalProps) {
   const halo = useRef(new Animated.Value(0)).current;
   const step = APP_TOUR_STEPS[currentStep];
   const accent = colors[step.accent];
+  const onAccent =
+    step.accent === "primary"
+      ? colors.onPrimary
+      : step.accent === "gold"
+        ? "#042F2E"
+        : "#FFFFFF";
 
   useEffect(() => {
     let active = true;
@@ -247,11 +253,11 @@ export function OnboardingModal({ visible }: OnboardingModalProps) {
               accessibilityState={{ disabled: finishing, busy: finishing }}
             >
               {finishing ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
+                <ActivityIndicator size="small" color={onAccent} />
               ) : (
                 <>
-                  <Text style={s.primaryButtonText}>{currentStep === APP_TOUR_STEPS.length - 1 ? "Start exploring" : "Continue"}</Text>
-                  <Ionicons name={currentStep === APP_TOUR_STEPS.length - 1 ? "checkmark" : "arrow-forward"} size={17} color="#FFFFFF" />
+                  <Text style={[s.primaryButtonText, { color: onAccent }]}>{currentStep === APP_TOUR_STEPS.length - 1 ? "Start exploring" : "Continue"}</Text>
+                  <Ionicons name={currentStep === APP_TOUR_STEPS.length - 1 ? "checkmark" : "arrow-forward"} size={17} color={onAccent} />
                 </>
               )}
             </Pressable>

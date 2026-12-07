@@ -277,15 +277,15 @@ function normalizeDate(value:any){
 
   const v=String(value).trim();
 
-  if(/^\\d{4}$/.test(v)){
+  if(/^\d{4}$/.test(v)){
     return `${v}-01-01`;
   }
 
-  if(/^\\d{4}-\\d{2}$/.test(v)){
+  if(/^\d{4}-\d{2}$/.test(v)){
     return `${v}-01`;
   }
 
-  if(/^\\d{4}-\\d{2}-\\d{2}$/.test(v)){
+  if(/^\d{4}-\d{2}-\d{2}$/.test(v)){
     return v;
   }
 
@@ -436,8 +436,13 @@ export async function resolveCloudAccountId(
     return localId;
   }
 
-  // If all else fails, generate a stable fallback UUID so the cloud transaction insert succeeds
-  const fallbackUuid = "00000000-0000-4000-8000-" + localId.replace(/[^a-zA-Z0-9]/g, "").padStart(12, "0").slice(-12);
+  // Deterministic RFC-compliant v4-style hex fallback UUID (only hex digits 0-9a-f)
+  let hash = 2166136261;
+  for (let i = 0; i < localId.length; i++) {
+    hash = Math.imul(hash ^ localId.charCodeAt(i), 16777619) >>> 0;
+  }
+  const hexTail = `${hash.toString(16).padStart(8, "0")}${(hash ^ 0x5f3759df).toString(16).padStart(4, "0")}`.slice(0, 12);
+  const fallbackUuid = `00000000-0000-4000-8000-${hexTail}`;
   cloudAccountIds.set(localId, fallbackUuid);
   return fallbackUuid;
 }

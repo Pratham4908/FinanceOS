@@ -1,3 +1,5 @@
+import {normalizeBudgetCategoryKey} from "./budget";
+import {isSameLocalMonth} from "./finance";
 import {Account,Goal,Transaction} from "./types";
 
 export type AlertItem={
@@ -30,6 +32,7 @@ export type AlertRecurring={
 };
 
 const daysBetween=(a:Date,b:Date)=>{
+  if(Number.isNaN(a.getTime())||Number.isNaN(b.getTime()))return Number.NaN;
   return Math.ceil(
     (a.getTime()-b.getTime())/
     (1000*60*60*24)
@@ -86,14 +89,12 @@ export function buildAlerts(
 
     if(b.monthlyLimit<=0)continue;
 
+    const normalizedBudgetCategory=normalizeBudgetCategoryKey(b.category);
     const spent=expenses
       .filter(t=>{
-        const d=new Date(t.date);
-
         return(
-          t.category===b.category&&
-          d.getFullYear()===now.getFullYear()&&
-          d.getMonth()===now.getMonth()
+          normalizeBudgetCategoryKey(t.category)===normalizedBudgetCategory&&
+          isSameLocalMonth(t.date,now)
         );
       })
       .reduce(
@@ -167,7 +168,7 @@ export function buildAlerts(
     const deadline=new Date(goal.deadline);
     const days=daysBetween(deadline,now);
 
-    if(days>=0&&days<=30){
+    if(Number.isFinite(days)&&days>=0&&days<=30){
 
       const remaining=Math.max(
         0,
@@ -199,7 +200,7 @@ export function buildAlerts(
     const next=new Date(rule.nextRun);
     const days=daysBetween(next,now);
 
-    if(days>=0&&days<=7){
+    if(Number.isFinite(days)&&days>=0&&days<=7){
 
       out.push({
         id:`recurring_due_${rule.id}`,
@@ -222,12 +223,7 @@ export function buildAlerts(
   const categoryTotals=
     expenses.reduce<Record<string,number>>(
       (out,t)=>{
-        const d=new Date(t.date);
-
-        if(
-          d.getFullYear()===now.getFullYear()&&
-          d.getMonth()===now.getMonth()
-        ){
+        if(isSameLocalMonth(t.date,now)){
           out[t.category]=
             (out[t.category]||0)+t.amount;
         }

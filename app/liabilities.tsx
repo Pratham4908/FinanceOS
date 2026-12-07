@@ -581,7 +581,7 @@ export default function Liabilities(){
         <Ionicons
           name="add"
           size={30}
-          color="#fff"
+          color={colors.onPrimary}
         />
 
       </Pressable>
@@ -1076,7 +1076,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
   emptyButtonText:{
-    color:"#fff",
+    color:colors.onPrimary,
     fontWeight:"900"
   },
 

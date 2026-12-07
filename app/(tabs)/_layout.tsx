@@ -17,14 +17,15 @@ export default function TabsLayout() {
     <>
     <Tabs
       key={themeMode}
+      backBehavior="initialRoute"
       screenOptions={{
         headerShown: false,
         sceneStyle: { backgroundColor: colors.background },
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.muted,
         tabBarStyle: {
-          height: 60 + Math.max(insets.bottom, Platform.OS === "android" ? 6 : 10),
-          paddingTop: 8,
+          height: 66 + Math.max(insets.bottom, Platform.OS === "android" ? 8 : 10),
+          paddingTop: 6,
           paddingBottom: Math.max(insets.bottom, 8),
           backgroundColor: colors.backgroundElevated,
           borderTopColor: colors.border,
@@ -87,33 +88,38 @@ export default function TabsLayout() {
               accessibilityLabel="Open quick actions"
               accessibilityHint="Choose a transaction, transfer, SMS import, or Money Coach."
               style={({ pressed }) => ({
-                top: -16,
+                flex: 1,
                 justifyContent: "center",
                 alignItems: "center",
+                marginTop: -4,
                 opacity: pressed ? 0.88 : 1,
                 transform: [{ scale: pressed ? 0.95 : 1 }],
               })}
             >
               <View
                 style={{
-                  width: 54,
-                  height: 54,
-                  borderRadius: 27,
+                  width: 34,
+                  height: 34,
+                  borderRadius: 17,
                   backgroundColor: colors.primary,
                   justifyContent: "center",
                   alignItems: "center",
                   shadowColor: colors.primary,
-                  shadowOffset: { width: 0, height: 6 },
-                  shadowOpacity: 0.6,
-                  shadowRadius: 10,
-                  elevation: 9,
-                  borderWidth: 3,
+                  shadowOffset: { width: 0, height: 3 },
+                  shadowOpacity: 0.35,
+                  shadowRadius: 6,
+                  elevation: 5,
+                  borderWidth: 2,
                   borderColor: colors.backgroundElevated,
                 }}
               >
-                <Ionicons name="add" size={30} color={colors.onPrimary} />
+                <Ionicons name="add" size={20} color={colors.onPrimary} />
               </View>
-              <Text style={{ fontSize: 9.5, fontWeight: "900", color: colors.primary, marginTop: 2 }}>
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                style={{ fontSize: 10, fontWeight: "800", letterSpacing: 0.2, color: colors.primary, marginTop: 2 }}
+              >
                 Quick Action
               </Text>
             </Pressable>

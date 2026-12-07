@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -27,13 +28,18 @@ import {
 } from "@/lib/finance";
 import { useFinanceStore } from "@/lib/store";
 import { Transaction } from "@/lib/types";
+import { getTransactionDisplaySign } from "@/lib/transactionFilters";
 import { spendingWithinBudgets } from "@/lib/budget";
 import {
   isPaymentMethodCompatibleWithAccount,
   suggestAccountForPaymentMethod,
 } from "@/lib/paymentAccounts";
 import { MessageCaptureSetupModal } from "@/components/MessageCaptureSetupModal";
-import { hasSeenMessageCaptureSetup, markMessageCaptureSetupSeen } from "@/lib/firstRunSetup";
+import {
+  getStartupPermissionPromptState,
+  markPermissionPromptHandled,
+  StartupPermissionPromptState,
+} from "@/lib/firstRunSetup";
 import { AnimatedNumber } from "@/components/AnimatedNumber";
 import { MagneticPullRefresh } from "@/components/MagneticPullRefresh";
 import { AppUpdateModal } from "@/components/AppUpdateModal";
@@ -104,6 +110,7 @@ export default function Home() {
   const insets = useSafeAreaInsets();
   const [permissionSetupChecked, setPermissionSetupChecked] = useState(false);
   const [permissionSetupComplete, setPermissionSetupComplete] = useState(false);
+  const [permissionPromptState, setPermissionPromptState] = useState<StartupPermissionPromptState | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   // Undo Toast state
   const [undoToast, setUndoToast] = useState<UndoState | null>(null);
@@ -134,9 +141,10 @@ export default function Home() {
 
   useEffect(() => {
     let mounted = true;
-    void hasSeenMessageCaptureSetup().then((seen) => {
+    void getStartupPermissionPromptState().then((state) => {
       if (mounted) {
-        setPermissionSetupComplete(Platform.OS !== "android" || seen);
+        setPermissionPromptState(state);
+        setPermissionSetupComplete(!state.shouldShow);
         setPermissionSetupChecked(true);
       }
     });
@@ -144,7 +152,7 @@ export default function Home() {
   }, []);
 
   const completePermissionSetup = async () => {
-    await markMessageCaptureSetupSeen();
+    await markPermissionPromptHandled();
     setPermissionSetupComplete(true);
   };
 
@@ -470,6 +478,18 @@ export default function Home() {
               style={({ pressed }) => [s.moreToggleBtn, pressed && s.headerActionPressed]}
               onPress={() => {
                 void Haptics.selectionAsync().catch(() => {});
+                router.push("/voice" as any);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Voice Transaction Entry"
+              accessibilityHint="Speak expenses in English, Hindi, Hinglish, or Marathi."
+            >
+              <Ionicons name="mic-outline" size={18} color="#8B5CF6" />
+            </Pressable>
+            <Pressable
+              style={({ pressed }) => [s.moreToggleBtn, pressed && s.headerActionPressed]}
+              onPress={() => {
+                void Haptics.selectionAsync().catch(() => {});
                 router.push("/finance-more");
               }}
               accessibilityRole="button"
@@ -603,13 +623,13 @@ export default function Home() {
               <View style={[s.billIconCircle, { backgroundColor: "rgba(56, 189, 248, 0.15)" }]}>
                 <Ionicons name="repeat-outline" size={16} color={colors.primary} />
               </View>
-              <View style={{ flex: 1, marginLeft: 12 }}>
+              <View style={{ flex: 1, minWidth: 0, marginLeft: 12, marginRight: 8 }}>
                 <Text style={s.billItemTitle} numberOfLines={1}>{payment.name}</Text>
-                <Text style={s.billItemSub}>
+                <Text style={s.billItemSub} numberOfLines={1}>
                   {new Date(payment.nextRun).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })} · {payment.frequency}
                 </Text>
               </View>
-              <Text style={s.billItemAmount}>{formatCurrency(payment.amount, hideBalances)}</Text>
+              <Text style={[s.billItemAmount, { flexShrink: 0 }]}>{formatCurrency(payment.amount, hideBalances)}</Text>
             </View>
           ))}
         </View>
@@ -637,8 +657,9 @@ export default function Home() {
             </View>
           ) : (
             recent.map((tx) => {
-              const isIncome = tx.type === "income";
-              const isTransfer = tx.type === "transfer";
+              const txSign = getTransactionDisplaySign(tx);
+              const isIncome = txSign.kind === "income";
+              const isTransfer = txSign.kind === "transfer";
               const iconName = getMerchantIcon(tx.merchant, tx.category);
 
               return (
@@ -674,14 +695,14 @@ export default function Home() {
                     />
                   </View>
 
-                  <View style={{ flex: 1, marginLeft: 12 }}>
+                  <View style={{ flex: 1, minWidth: 0, marginLeft: 12, marginRight: 8 }}>
                     <Text style={s.txMerchant} numberOfLines={1}>
                       {tx.merchant || tx.category || "Transaction"}
                     </Text>
                     <View style={s.txMetaRow}>
-                      <Text style={s.txCategory}>{tx.category}</Text>
+                      <Text style={s.txCategory} numberOfLines={1}>{tx.category}</Text>
                       <Text style={s.txDot}>•</Text>
-                      <Text style={s.txMethod}>{formatDateIndian(tx.date)}</Text>
+                      <Text style={s.txMethod} numberOfLines={1}>{formatDateIndian(tx.date)}</Text>
                     </View>
                   </View>
 
@@ -689,6 +710,7 @@ export default function Home() {
                     style={[
                       s.txAmount,
                       {
+                        flexShrink: 0,
                         color: isIncome
                           ? colors.green
                           : isTransfer
@@ -697,7 +719,7 @@ export default function Home() {
                       },
                     ]}
                   >
-                    {isIncome ? "+" : isTransfer ? "⇄ " : "-"}
+                    {txSign.prefix}
                     {formatCurrency(tx.amount, hideBalances)}
                   </Text>
                   <Ionicons name="chevron-forward" size={14} color={colors.muted} style={{ marginLeft: 6 }} />
@@ -738,11 +760,15 @@ export default function Home() {
         visible={showAddModal}
         animationType="slide"
         transparent
+        statusBarTranslucent
         onRequestClose={() => setShowAddModal(false)}
       >
-        <View style={s.modalOverlay}>
+        <KeyboardAvoidingView
+          style={s.modalOverlay}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowAddModal(false)} />
-          <View style={s.modalSheet}>
+          <View style={[s.modalSheet, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
             <View style={s.modalHandle} />
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>Quick Transaction</Text>
@@ -900,7 +926,7 @@ export default function Home() {
               </Text>
             </Pressable>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ============================================================ */}
@@ -910,14 +936,18 @@ export default function Home() {
         visible={showTransferModal}
         animationType="slide"
         transparent
+        statusBarTranslucent
         onRequestClose={() => setShowTransferModal(false)}
       >
-        <View style={s.modalOverlay}>
+        <KeyboardAvoidingView
+          style={s.modalOverlay}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowTransferModal(false)} />
-          <View style={s.modalSheet}>
+          <View style={[s.modalSheet, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
             <View style={s.modalHandle} />
             <View style={s.modalHeader}>
-              <View>
+              <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
                 <Text style={s.modalTitle}>Transfer Between Accounts</Text>
                 <Text style={s.modalSub}>Move funds without inflating income or expenses</Text>
               </View>
@@ -1016,7 +1046,7 @@ export default function Home() {
               <Text style={s.primaryModalBtnText}>{savingTransfer ? "Recording…" : "Complete Transfer"}</Text>
             </Pressable>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* RECENT ACTIVITY TRANSACTION DETAIL & SPLIT MODAL */}
@@ -1035,26 +1065,27 @@ export default function Home() {
                 <Text style={s.detailMerchant} numberOfLines={2}>
                   {selectedHomeTx.merchant || selectedHomeTx.category || "Transaction"}
                 </Text>
-                <Text
-                  style={[
-                    s.detailAmount,
-                    {
-                      color:
-                        selectedHomeTx.type === "income"
-                          ? colors.green
-                          : selectedHomeTx.type === "transfer"
-                          ? colors.primary
-                          : colors.red,
-                    },
-                  ]}
-                >
-                  {selectedHomeTx.type === "income"
-                    ? "+"
-                    : selectedHomeTx.type === "transfer"
-                    ? "⇄ "
-                    : "-"}
-                  {formatCurrency(selectedHomeTx.amount, hideBalances)}
-                </Text>
+                {(() => {
+                  const detailSign = getTransactionDisplaySign(selectedHomeTx);
+                  return (
+                    <Text
+                      style={[
+                        s.detailAmount,
+                        {
+                          color:
+                            detailSign.kind === "income"
+                              ? colors.green
+                              : detailSign.kind === "transfer"
+                              ? colors.primary
+                              : colors.red,
+                        },
+                      ]}
+                    >
+                      {detailSign.prefix}
+                      {formatCurrency(selectedHomeTx.amount, hideBalances)}
+                    </Text>
+                  );
+                })()}
               </View>
 
               <View style={s.detailRows}>
@@ -1177,6 +1208,8 @@ export default function Home() {
 
       <MessageCaptureSetupModal
         visible={permissionSetupChecked && !permissionSetupComplete}
+        isUpdatePrompt={Boolean(permissionPromptState?.isUpdatePrompt)}
+        missingKeys={permissionPromptState?.missingKeys}
         onComplete={completePermissionSetup}
       />
 
@@ -1454,6 +1487,7 @@ const createStyles = (colors: ThemeColors) =>
       marginTop: 2,
     },
     txCategory: {
+      flexShrink: 1,
       fontSize: 10,
       fontWeight: "700",
       color: colors.secondary,
@@ -1464,6 +1498,7 @@ const createStyles = (colors: ThemeColors) =>
       color: colors.muted,
     },
     txMethod: {
+      flexShrink: 0,
       fontSize: 10,
       color: colors.muted,
     },
@@ -1624,7 +1659,7 @@ const createStyles = (colors: ThemeColors) =>
     },
     quickChip: {
       flex: 1,
-      backgroundColor: "rgba(255, 255, 255, 0.05)",
+      backgroundColor: colors.cardElevated,
       paddingVertical: 6,
       borderRadius: 8,
       alignItems: "center",

@@ -3,17 +3,20 @@ import {useMemo,useState} from "react";
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
   ScrollView,
   TouchableOpacity,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View, RefreshControl} from "react-native";
 import {Ionicons} from "@expo/vector-icons";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
+import {safeGoBack} from "@/lib/navigationBack";
 import {colors, useTheme, ThemeColors} from "@/constants/theme";
 import {formatCurrency} from "@/lib/finance";
 import {useFinanceStore} from "@/lib/store";
@@ -70,6 +73,7 @@ export default function Accounts(){
     savingsSweeps,
     addAccount,
     updateAccount,
+    addTransaction,
     deleteAccount,
     archiveAccount,
     restoreAccount,
@@ -92,6 +96,7 @@ export default function Accounts(){
   const[institution,setInstitution]=useState("");
   const[balance,setBalance]=useState("");
   const[type,setType]=useState<AccountType>("bank");
+  const[recordBalanceDiff,setRecordBalanceDiff]=useState(true);
 
   const totalBalance=useMemo(
     ()=>accounts.reduce((sum,a)=>sum+a.balance,0),
@@ -124,6 +129,7 @@ export default function Accounts(){
     setInstitution(account?.institution||"");
     setBalance(account?String(account.balance):"");
     setType(account?.type||"bank");
+    setRecordBalanceDiff(true);
 
     logger.info("ACCOUNTS SETTING SHOW TRUE");
     setShow(true);
@@ -152,12 +158,35 @@ export default function Accounts(){
     }
 
     if(edit){
-      updateAccount(edit.id,{
-        name:name.trim(),
-        institution:institution.trim()||"Personal",
-        balance:parsed,
-        type
-      });
+      const delta=parsed-edit.balance;
+      if(recordBalanceDiff && Math.abs(delta)>=0.01){
+        updateAccount(edit.id,{
+          name:name.trim(),
+          institution:institution.trim()||"Personal",
+          type
+        });
+        const isInflow=delta>0;
+        void addTransaction({
+          id:createAccountId(),
+          accountId:edit.id,
+          amount:Number(Math.abs(delta).toFixed(2)),
+          type:isInflow?"income":"expense",
+          category:"Other",
+          merchant:isInflow?"Unrecorded Credit (Balance Sync)":"Unrecorded Expense (Balance Sync)",
+          paymentMethod:type==="credit_card"?"Credit Card":type==="cash"?"Cash":"UPI",
+          note:`Real balance updated to ${formatCurrency(parsed,false)} (caught missed SMS/alert)`,
+          date:new Date().toISOString(),
+          source:"manual",
+          tags:["balance_sync","missing_sms"],
+        });
+      }else{
+        updateAccount(edit.id,{
+          name:name.trim(),
+          institution:institution.trim()||"Personal",
+          balance:parsed,
+          type
+        });
+      }
     }else{
       addAccount({
         id:createAccountId(),
@@ -269,7 +298,16 @@ export default function Accounts(){
 
         {/* HEADER */}
         <View style={s.head}>
-          <View style={{flex:1}}>
+          <Pressable
+            style={s.backBtn}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            onPress={() => safeGoBack("/finance-more")}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+          >
+            <Ionicons name="arrow-back" size={20} color={colors.text} />
+          </Pressable>
+          <View style={{flex:1, marginLeft: 12}}>
             <Text style={s.title}>Accounts</Text>
             <Text style={s.sub}>
               Every place your money lives.
@@ -320,7 +358,7 @@ export default function Accounts(){
               <Ionicons
                 name="add"
                 size={25}
-                color="#fff"
+                color={colors.onPrimary}
               />
             </TouchableOpacity>
           </View>
@@ -644,7 +682,7 @@ export default function Accounts(){
                   <Ionicons
                     name="add-circle-outline"
                     size={17}
-                    color="#fff"
+                    color={colors.onPrimary}
                   />
                   <Text style={s.emptyButtonPrimaryText}>
                     Add account
@@ -658,9 +696,12 @@ export default function Accounts(){
       </ScrollView>
 
       {/* ADD / EDIT SHEET */}
-      <Modal visible={show} transparent animationType="slide" onRequestClose={close}>
-        <View style={s.overlay}>
-          <View style={s.sheet}>
+      <Modal visible={show} transparent animationType="slide" statusBarTranslucent onRequestClose={close}>
+        <KeyboardAvoidingView
+          style={s.overlay}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
+          <View style={[s.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
 
             <View style={s.sheetHeader}>
               <View>
@@ -726,6 +767,36 @@ export default function Accounts(){
               style={s.input}
             />
 
+            {edit && Number.isFinite(Number(balance)) && Math.abs(Number(balance)-edit.balance)>=0.01 && (
+              <View style={{
+                flexDirection:"row",
+                alignItems:"center",
+                justifyContent:"space-between",
+                gap:12,
+                padding:12,
+                marginTop:10,
+                borderRadius:12,
+                backgroundColor:colors.cardElevated,
+                borderWidth:1,
+                borderColor:colors.border
+              }}>
+                <View style={{flex:1}}>
+                  <Text style={{fontSize:12,fontWeight:"700",color:colors.text}}>
+                    Record missing {Number(balance) < edit.balance ? "expense" : "income"} ({formatCurrency(Math.abs(Number(balance)-edit.balance),false)})
+                  </Text>
+                  <Text style={{fontSize:11,color:colors.secondary,marginTop:2}}>
+                    Logs the balance difference in Activity when a bank/UPI SMS didn’t arrive.
+                  </Text>
+                </View>
+                <Switch
+                  value={recordBalanceDiff}
+                  onValueChange={setRecordBalanceDiff}
+                  trackColor={{false:colors.border,true:colors.primary}}
+                  accessibilityLabel="Record balance difference as missing transaction"
+                />
+              </View>
+            )}
+
             <Text style={s.fieldLabel}>
               ACCOUNT TYPE
             </Text>
@@ -782,7 +853,7 @@ export default function Accounts(){
                 <Ionicons
                   name="checkmark"
                   size={19}
-                  color="#fff"
+                  color={colors.onPrimary}
                 />
 
                 <Text style={s.saveText}>
@@ -794,7 +865,7 @@ export default function Accounts(){
             </View>
 
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
@@ -1173,7 +1244,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     elevation: 4,
   },
   emptyButtonPrimaryText: {
-    color: "#fff",
+    color: colors.onPrimary,
     fontSize: 13,
     fontWeight: "900",
   },
@@ -1332,7 +1403,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
   saveText:{
-    color:"#fff",
+    color:colors.onPrimary,
     fontWeight:"900"
   }
 });

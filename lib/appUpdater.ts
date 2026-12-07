@@ -9,9 +9,9 @@ const nativeBuild = Number(Constants?.nativeBuildVersion);
 export const CURRENT_APP_VERSION =
   typeof Constants?.expoConfig?.version === "string" && Constants.expoConfig.version.trim()
     ? Constants.expoConfig.version.trim()
-    : "0.1.0";
+    : "2.0.0";
 export const CURRENT_APP_BUILD =
-  Number.isFinite(nativeBuild) && nativeBuild > 0 ? nativeBuild : 2034;
+  Number.isFinite(nativeBuild) && nativeBuild > 0 ? nativeBuild : 2040;
 
 const DISMISSED_UPDATE_KEY = "financeos_dismissed_update_version";
 

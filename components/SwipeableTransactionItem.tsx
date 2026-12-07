@@ -12,7 +12,7 @@ import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme, ThemeColors } from "@/constants/theme";
 import { formatINR } from "@/lib/finance";
-import { transactionCashFlowDirection } from "@/lib/transactionFilters";
+import { getTransactionDisplaySign } from "@/lib/transactionFilters";
 import { Transaction } from "@/lib/types";
 
 export interface SwipeableTransactionItemProps {
@@ -62,8 +62,9 @@ export function SwipeableTransactionItem({
     return "receipt-outline";
   };
 
-  const isIncome = transactionCashFlowDirection(transaction) === "income";
-  const isTransfer = transaction.type === "transfer";
+  const txSign = getTransactionDisplaySign(transaction);
+  const isIncome = txSign.kind === "income";
+  const isTransfer = txSign.kind === "transfer";
   const canSplit = transaction.type === "expense";
   const actionRevealWidth = canSplit ? 140 : 70;
   const iconName = getMerchantIcon(transaction.merchant, transaction.category);
@@ -283,19 +284,47 @@ export function SwipeableTransactionItem({
               {transaction.merchant || transaction.category || "Transaction"}
             </Text>
             <View style={s.tagsRow}>
-              <Text style={s.categoryTag}>{transaction.category}</Text>
+              <Text style={s.categoryTag}>
+                {transaction.category}
+                {transaction.subcategory ? ` (${transaction.subcategory})` : ""}
+              </Text>
               <Text style={s.dotSeparator}>•</Text>
               <Text style={s.methodTag}>{transaction.paymentMethod || "UPI"}</Text>
+              <Text style={s.dotSeparator}>•</Text>
+              <Text
+                style={[
+                  s.methodTag,
+                  {
+                    color:
+                      transaction.source === "voice"
+                        ? "#8B5CF6"
+                        : transaction.source === "sync"
+                          ? colors.primary
+                          : transaction.source === "recurring"
+                            ? colors.gold
+                            : colors.secondary,
+                    fontWeight: "700",
+                  },
+                ]}
+              >
+                {transaction.source === "voice"
+                  ? "Voice"
+                  : transaction.source === "sync"
+                    ? "SMS"
+                    : transaction.source === "recurring"
+                      ? "Recurring"
+                      : "Manual"}
+              </Text>
               {transaction.receiptUri && (
                 <>
                   <Text style={s.dotSeparator}>•</Text>
                   <Ionicons name="receipt" size={12} color={colors.green} />
                 </>
               )}
-              {transaction.tags && transaction.tags.length > 0 && (
+              {transaction.tags?.some((tag) => tag === "reconciled_voice_sms") && (
                 <>
                   <Text style={s.dotSeparator}>•</Text>
-                  <Text style={[s.methodTag, { color: colors.primary }]}>{transaction.tags[0]}</Text>
+                  <Ionicons name="checkmark-done" size={12} color={colors.green} />
                 </>
               )}
             </View>
@@ -306,11 +335,17 @@ export function SwipeableTransactionItem({
             <Text
               style={[
                 s.amountText,
-                { color: isIncome ? colors.green : colors.text },
+                {
+                  color: isIncome
+                    ? colors.green
+                    : isTransfer
+                    ? colors.primary
+                    : colors.text,
+                },
               ]}
               numberOfLines={1}
             >
-              {isIncome ? "+" : "-"}
+              {txSign.prefix}
               {hideBalances ? "••••" : formatINR(transaction.amount)}
             </Text>
             <Text style={s.timeText}>
