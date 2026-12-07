@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Platform,
   Pressable,
@@ -11,10 +11,12 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors } from "@/constants/theme";
+import { ThemeColors, useTheme } from "@/constants/theme";
 import { useFinanceStore } from "@/lib/store";
 
 export default function AlertsScreen() {
+  const { colors, isLight } = useTheme();
+  const s = useMemo(() => createStyles(colors), [colors, isLight]);
   const insets = useSafeAreaInsets();
   const [refreshing, setRefreshing] = useState(false);
   const { alerts, refreshAlerts, markAlertRead } = useFinanceStore();
@@ -67,7 +69,7 @@ export default function AlertsScreen() {
 
         <View style={{ flex: 1, marginLeft: 12 }}>
           <Text style={s.title}>Alerts & Notifications</Text>
-          <Text style={s.sub}>Real-time intelligence and anomaly signals</Text>
+          <Text style={s.sub}>Alerts generated from records saved in this app</Text>
         </View>
       </View>
 
@@ -115,9 +117,9 @@ export default function AlertsScreen() {
             size={38}
             color={colors.green}
           />
-          <Text style={s.emptyT}>All Systems Clean</Text>
+          <Text style={s.emptyT}>No alerts right now</Text>
           <Text style={s.msg}>
-            No spending anomalies or threshold breaches detected.
+            New alerts appear here when the app's local checks find something to review.
           </Text>
         </View>
       )}
@@ -125,7 +127,7 @@ export default function AlertsScreen() {
   );
 }
 
-const s = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.background,

@@ -14,6 +14,8 @@ module.exports = {
 
   android: {
     package: "com.personal.financeos",
+    versionCode: 2034,
+    permissions: ["android.permission.RECEIVE_SMS"],
     adaptiveIcon: {
       foregroundImage: "./assets/financeos-adaptive.png",
       backgroundColor: "#0A0E17"
@@ -33,7 +35,8 @@ module.exports = {
 
   plugins: [
     "expo-router",
-    "expo-background-task"
+    "expo-background-task",
+    ["expo-local-authentication", { faceIDPermission: "Allow FinanceOS to use Face ID to protect your financial records." }]
   ],
 
   extra: {

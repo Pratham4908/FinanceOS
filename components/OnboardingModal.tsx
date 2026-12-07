@@ -1,197 +1,262 @@
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  AccessibilityInfo,
+  ActivityIndicator,
+  Alert,
+  Animated,
   Modal,
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
   Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
   useWindowDimensions,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { colors, useTheme, ThemeColors } from "@/constants/theme";
+import * as Haptics from "expo-haptics";
+import { router } from "expo-router";
+import { useTheme, ThemeColors } from "@/constants/theme";
 import { useFinanceStore } from "@/lib/store";
+import { APP_TOUR_ROUTES, APP_TOUR_STEPS } from "@/lib/appTour";
 import { BrandLogo } from "./BrandLogo";
 
 interface OnboardingModalProps {
   visible: boolean;
-  onClose: () => void;
 }
 
-interface Step {
-  icon: keyof typeof Ionicons.glyphMap;
-  badge: string;
-  badgeColor: string;
-  title: string;
-  description: string;
-  highlight: string;
-}
-
-const STEPS: Step[] = [
-  {
-    icon: "shield-checkmark",
-    badge: "HARDWARE-ISOLATED",
-    badgeColor: colors.primary,
-    title: "Welcome to FinanceOS",
-    description:
-      "Your financial command center is completely private. Every user receives a cryptographically isolated ledger with zero third-party telemetry.",
-    highlight: "100% Sovereign Privacy",
-  },
-  {
-    icon: "business",
-    badge: "REAL BANK LINKING",
-    badgeColor: colors.green,
-    title: "Live Banking & PAN Sync",
-    description:
-      "Connect your actual bank accounts and PAN through RBI-regulated Account Aggregators. View your true net worth with zero fake or mock data.",
-    highlight: "Automated Bank Ingestion",
-  },
-  {
-    icon: "trending-up",
-    badge: "WEALTH INTELLIGENCE",
-    badgeColor: "#F59E0B",
-    title: "Automations & AI Insights",
-    description:
-      "Schedule recurring rules, receive intelligent spending anomaly alerts, and get real-time cash flow diagnostics built to protect and grow your capital.",
-    highlight: "Zero Manual Bookkeeping",
-  },
-  {
-    icon: "finger-print",
-    badge: "BIOMETRIC VAULT",
-    badgeColor: colors.violet,
-    title: "Biometric & Offline Protection",
-    description:
-      "Secure your vault with Face ID, Fingerprint, or Master PIN. All data is cached on your device for lightning-fast offline operation.",
-    highlight: "You Own Your Financial Future",
-  },
-];
-
-export function OnboardingModal({ visible, onClose }: OnboardingModalProps) {
+export function OnboardingModal({ visible }: OnboardingModalProps) {
   const { colors, isLight } = useTheme();
-  const s = React.useMemo(() => createStyles(colors), [colors, isLight]);
+  const s = useMemo(() => createStyles(colors), [colors, isLight]);
+  const { width, height } = useWindowDimensions();
   const [currentStep, setCurrentStep] = useState(0);
-  const completeOnboarding = useFinanceStore((s) => s.completeOnboarding);
-  const { width } = useWindowDimensions();
+  const [reduceMotion, setReduceMotion] = useState(false);
+  const [finishing, setFinishing] = useState(false);
+  const completeOnboarding = useFinanceStore((state) => state.completeOnboarding);
+  const entrance = useRef(new Animated.Value(1)).current;
+  const halo = useRef(new Animated.Value(0)).current;
+  const step = APP_TOUR_STEPS[currentStep];
+  const accent = colors[step.accent];
 
-  const handleNext = async () => {
-    if (currentStep < STEPS.length - 1) {
-      setCurrentStep(currentStep + 1);
-    } else {
+  useEffect(() => {
+    let active = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
+      if (active) setReduceMotion(enabled);
+    });
+    const subscription = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduceMotion);
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!visible) return;
+    const destination = APP_TOUR_ROUTES[step.id];
+    if (destination) router.replace(destination as any);
+  }, [currentStep, step.id, visible]);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      entrance.setValue(1);
+      halo.setValue(0);
+      return;
+    }
+
+    entrance.setValue(0);
+    Animated.spring(entrance, {
+      toValue: 1,
+      friction: 8,
+      tension: 64,
+      useNativeDriver: true,
+    }).start();
+
+    const pulse = Animated.sequence([
+      Animated.timing(halo, { toValue: 1, duration: 900, useNativeDriver: true }),
+      Animated.timing(halo, { toValue: 0, duration: 900, useNativeDriver: true }),
+    ]);
+    pulse.start();
+    return () => pulse.stop();
+  }, [currentStep, entrance, halo, reduceMotion]);
+
+  const finishTour = async () => {
+    if (finishing) return;
+    setFinishing(true);
+    try {
+      router.replace("/(tabs)/home");
       await completeOnboarding();
-      onClose();
+      setCurrentStep(0);
+    } catch {
+      Alert.alert("Tour not saved", "FinanceOS could not save this preference. You can close the tour and try again later.");
+    } finally {
+      setFinishing(false);
     }
   };
 
-  const handleSkip = async () => {
-    await completeOnboarding();
-    onClose();
+  const goNext = () => {
+    void Haptics.selectionAsync().catch(() => {});
+    if (currentStep < APP_TOUR_STEPS.length - 1) {
+      setCurrentStep((index) => Math.min(index + 1, APP_TOUR_STEPS.length - 1));
+      AccessibilityInfo.announceForAccessibility(`${APP_TOUR_STEPS[currentStep + 1].title}. Step ${currentStep + 2} of ${APP_TOUR_STEPS.length}.`);
+      return;
+    }
+    void finishTour();
   };
 
-  const step = STEPS[currentStep];
+  const goBack = () => {
+    void Haptics.selectionAsync().catch(() => {});
+    setCurrentStep((index) => Math.max(0, index - 1));
+  };
+
+  const handleSkip = () => void finishTour();
+  const translateX = entrance.interpolate({ inputRange: [0, 1], outputRange: [14, 0] });
+  const iconScale = halo.interpolate({ inputRange: [0, 1], outputRange: [1, 1.055] });
+  const iconGlow = halo.interpolate({ inputRange: [0, 1], outputRange: [0.08, 0.24] });
 
   return (
     <Modal
       visible={visible}
       transparent
-      animationType="fade"
+      animationType={reduceMotion ? "none" : "fade"}
       onRequestClose={handleSkip}
+      statusBarTranslucent
     >
       <View style={s.overlay}>
-        <View style={[s.modalCard, { maxWidth: Math.min(width - 32, 460) }]}>
-          {/* Header Bar */}
-          <View style={s.modalHeader}>
-            <BrandLogo size="sm" />
+        <View
+          style={[s.modalCard, { width: Math.min(width - 32, 460), height: Math.max(360, Math.min(height - 40, 680)) }]}
+          accessibilityViewIsModal
+        >
+          <View style={s.header}>
+            <View style={s.brandRow}>
+              <BrandLogo size="sm" />
+              <View style={s.stepStatus}>
+                <Text style={s.stepStatusText}>BUTTON-BY-BUTTON GUIDE</Text>
+                <Text style={s.stepCounter}>{String(currentStep + 1).padStart(2, "0")} / {String(APP_TOUR_STEPS.length).padStart(2, "0")}</Text>
+              </View>
+            </View>
             <Pressable
               onPress={handleSkip}
+              disabled={finishing}
               hitSlop={12}
-              style={s.skipButton}
-              accessibilityLabel="Skip onboarding"
+              style={({ pressed }) => [s.skipButton, pressed && s.pressed]}
+              accessibilityRole="button"
+              accessibilityLabel="Skip app tour"
+              accessibilityHint="Closes the guide and opens FinanceOS. You can replay it from Settings."
             >
               <Text style={s.skipText}>Skip</Text>
+              <Ionicons name="close" size={15} color={colors.secondary} />
             </Pressable>
           </View>
 
-          {/* Central Hero Icon & Badge */}
-          <View style={s.heroContainer}>
-            <View
+          <View
+            style={s.progressTrack}
+            accessibilityRole="progressbar"
+            accessibilityLabel="Tour progress"
+            accessibilityValue={{ min: 0, max: APP_TOUR_STEPS.length, now: currentStep + 1, text: `Step ${currentStep + 1} of ${APP_TOUR_STEPS.length}` }}
+          >
+            <Animated.View
               style={[
-                s.iconOrb,
+                s.progressFill,
+                { backgroundColor: accent, width: `${((currentStep + 1) / APP_TOUR_STEPS.length) * 100}%` },
+              ]}
+            />
+          </View>
+
+          <ScrollView
+            style={s.stepScroll}
+            contentContainerStyle={s.stepContent}
+            showsVerticalScrollIndicator={false}
+            bounces={false}
+          >
+            <Animated.View
+              style={[
+                s.stepBody,
                 {
-                  backgroundColor: `${step.badgeColor}18`,
-                  borderColor: `${step.badgeColor}40`,
+                  opacity: entrance,
+                  transform: [{ translateX }, { scale: entrance.interpolate({ inputRange: [0, 1], outputRange: [0.985, 1] }) }],
                 },
               ]}
             >
-              <Ionicons name={step.icon} size={36} color={step.badgeColor} />
-            </View>
+              <View style={s.heroWrap}>
+                <Animated.View
+                  style={[
+                    s.heroHalo,
+                    {
+                      backgroundColor: accent,
+                      opacity: iconGlow,
+                      transform: [{ scale: iconScale }],
+                    },
+                  ]}
+                />
+                <View style={[s.iconOrb, { borderColor: `${accent}55`, backgroundColor: `${accent}16` }]}>
+                  <Ionicons name={step.icon as keyof typeof Ionicons.glyphMap} size={34} color={accent} />
+                </View>
+              </View>
 
-            <View
-              style={[
-                s.badgePill,
-                {
-                  backgroundColor: `${step.badgeColor}15`,
-                  borderColor: `${step.badgeColor}35`,
-                },
-              ]}
-            >
-              <Text style={[s.badgeText, { color: step.badgeColor }]}>
-                {step.badge}
-              </Text>
-            </View>
+              <View style={[s.eyebrowPill, { backgroundColor: `${accent}17`, borderColor: `${accent}38` }]}>
+                <Text style={[s.eyebrow, { color: accent }]}>{step.eyebrow}</Text>
+              </View>
 
-            <Text style={s.stepTitle}>{step.title}</Text>
-            <Text style={s.stepDescription}>{step.description}</Text>
+              <Text style={s.stepTitle} accessibilityRole="header" accessibilityLiveRegion="polite">{step.title}</Text>
+              <Text style={s.stepDescription}>{step.description}</Text>
 
-            <View style={s.highlightCard}>
-              <Ionicons
-                name="checkmark-circle"
-                size={16}
-                color={colors.green}
-              />
-              <Text style={s.highlightText}>{step.highlight}</Text>
-            </View>
-          </View>
+              <View style={s.buttonCard}>
+                <View style={[s.whereIcon, { backgroundColor: `${accent}18` }]}>
+                  <Ionicons name="hand-right-outline" size={16} color={accent} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.whereLabel}>BUTTON OR FEATURE</Text>
+                  <Text style={s.whereText}>{step.button}</Text>
+                </View>
+              </View>
 
-          {/* Step Indicators */}
-          <View style={s.dotsRow}>
-            {STEPS.map((_, i) => (
-              <View
-                key={i}
-                style={[
-                  s.dot,
-                  i === currentStep && s.dotActive,
-                  i === currentStep && { backgroundColor: step.badgeColor },
-                ]}
-              />
-            ))}
-          </View>
+              <View style={s.whereCard}>
+                <View style={[s.whereIcon, { backgroundColor: `${accent}18` }]}>
+                  <Ionicons name="navigate-outline" size={16} color={accent} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.whereLabel}>WHERE TO FIND IT</Text>
+                  <Text style={s.whereText}>{step.where}</Text>
+                </View>
+              </View>
+            </Animated.View>
+          </ScrollView>
 
-          {/* Action Footer */}
-          <View style={s.footerRow}>
-            {currentStep > 0 && (
+          <View style={s.footer}>
+            {currentStep > 0 ? (
               <Pressable
-                onPress={() => setCurrentStep(currentStep - 1)}
-                style={s.backBtn}
+                onPress={goBack}
+                disabled={finishing}
+                style={({ pressed }) => [s.backButton, pressed && s.pressed]}
+                accessibilityRole="button"
+                accessibilityLabel="Previous tour step"
               >
-                <Text style={s.backBtnText}>Back</Text>
+                <Ionicons name="arrow-back" size={17} color={colors.text} />
+                <Text style={s.backButtonText}>Back</Text>
               </Pressable>
+            ) : (
+              <View style={s.backSpacer} />
             )}
 
             <Pressable
-              onPress={handleNext}
-              style={({ pressed }) => [
-                s.nextBtn,
-                { backgroundColor: step.badgeColor },
-                pressed && { opacity: 0.85, transform: [{ scale: 0.98 }] },
-              ]}
+              onPress={goNext}
+              disabled={finishing}
+              style={({ pressed }) => [s.primaryButton, { backgroundColor: accent }, pressed && s.primaryPressed, finishing && s.buttonDisabled]}
+              accessibilityRole="button"
+              accessibilityLabel={currentStep === APP_TOUR_STEPS.length - 1 ? "Finish app tour" : "Next tour step"}
+              accessibilityState={{ disabled: finishing, busy: finishing }}
             >
-              <Text style={s.nextBtnText}>
-                {currentStep === STEPS.length - 1
-                  ? "Launch Command Center 🚀"
-                  : "Next Step ›"}
-              </Text>
+              {finishing ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <>
+                  <Text style={s.primaryButtonText}>{currentStep === APP_TOUR_STEPS.length - 1 ? "Start exploring" : "Continue"}</Text>
+                  <Ionicons name={currentStep === APP_TOUR_STEPS.length - 1 ? "checkmark" : "arrow-forward"} size={17} color="#FFFFFF" />
+                </>
+              )}
             </Pressable>
           </View>
+          <Text style={s.footerHint}>Use Back or Skip any time · Replay from Settings</Text>
         </View>
       </View>
     </Modal>
@@ -201,154 +266,91 @@ export function OnboardingModal({ visible, onClose }: OnboardingModalProps) {
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.75)",
+    backgroundColor: "rgba(3, 7, 18, 0.78)",
     alignItems: "center",
     justifyContent: "center",
     padding: 16,
-    ...Platform.select({
-      web: { backdropFilter: "blur(8px)" },
-    }),
+    ...Platform.select({ web: { backdropFilter: "blur(10px)" } }),
   },
   modalCard: {
     width: "100%",
     backgroundColor: colors.card,
-    borderRadius: 24,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    padding: 24,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.5,
-    shadowRadius: 24,
-    elevation: 16,
+    borderRadius: 26,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    padding: 20,
+    shadowColor: colors.shadow,
+    shadowOffset: { width: 0, height: 18 },
+    shadowOpacity: 0.38,
+    shadowRadius: 28,
+    elevation: 18,
+    overflow: "hidden",
   },
-  modalHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 20,
-  },
+  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 15 },
+  brandRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  stepStatus: { gap: 2 },
+  stepStatusText: { color: colors.secondary, fontSize: 9, fontWeight: "900", letterSpacing: 1.3 },
+  stepCounter: { color: colors.text, fontSize: 12, fontWeight: "800", letterSpacing: 0.6 },
   skipButton: {
+    minHeight: 42,
     paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 12,
-    backgroundColor: colors.backgroundElevated,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  skipText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.secondary,
-  },
-  heroContainer: {
-    alignItems: "center",
-    paddingVertical: 10,
-  },
-  iconOrb: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1.5,
-    marginBottom: 16,
-  },
-  badgePill: {
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 20,
-    borderWidth: 1,
-    marginBottom: 12,
-  },
-  badgeText: {
-    fontSize: 11,
-    fontWeight: "900",
-    letterSpacing: 0.8,
-  },
-  stepTitle: {
-    fontSize: 22,
-    fontWeight: "900",
-    color: colors.text,
-    textAlign: "center",
-    marginBottom: 10,
-  },
-  stepDescription: {
-    fontSize: 14,
-    lineHeight: 22,
-    color: colors.secondary,
-    textAlign: "center",
-    marginBottom: 16,
-  },
-  highlightCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    backgroundColor: colors.backgroundElevated,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  highlightText: {
-    fontSize: 12,
-    fontWeight: "800",
-    color: colors.text,
-  },
-  dotsRow: {
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 8,
-    marginVertical: 20,
-  },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: colors.border,
-  },
-  dotActive: {
-    width: 24,
-    borderRadius: 4,
-  },
-  footerRow: {
-    flexDirection: "row",
-    gap: 12,
-    alignItems: "center",
-  },
-  backBtn: {
-    flex: 1,
-    height: 50,
     borderRadius: 14,
+    backgroundColor: colors.backgroundElevated,
+    borderWidth: 1,
+    borderColor: colors.border,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: 5,
+  },
+  skipText: { color: colors.secondary, fontSize: 12, fontWeight: "800" },
+  pressed: { opacity: 0.78, transform: [{ scale: 0.98 }] },
+  progressTrack: { height: 5, borderRadius: 4, backgroundColor: colors.track, overflow: "hidden", marginBottom: 4 },
+  progressFill: { height: "100%", borderRadius: 4 },
+  stepScroll: { flex: 1 },
+  stepContent: { flexGrow: 1, justifyContent: "center", paddingVertical: 12 },
+  stepBody: { alignItems: "center", paddingHorizontal: 2 },
+  heroWrap: { width: 86, height: 86, alignItems: "center", justifyContent: "center", marginBottom: 12 },
+  heroHalo: { position: "absolute", width: 78, height: 78, borderRadius: 39 },
+  iconOrb: { width: 68, height: 68, borderRadius: 24, alignItems: "center", justifyContent: "center", borderWidth: 1.5 },
+  eyebrowPill: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999, borderWidth: 1, marginBottom: 10 },
+  eyebrow: { fontSize: 9, fontWeight: "900", letterSpacing: 0.95, textAlign: "center" },
+  stepTitle: { color: colors.text, fontSize: 23, lineHeight: 29, fontWeight: "900", letterSpacing: -0.55, textAlign: "center", marginBottom: 8 },
+  stepDescription: { color: colors.secondary, fontSize: 13, lineHeight: 19, fontWeight: "500", textAlign: "center", maxWidth: 390 },
+  whereCard: {
+    width: "100%",
+    marginTop: 16,
+    padding: 12,
+    borderRadius: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
     backgroundColor: colors.backgroundElevated,
     borderWidth: 1,
     borderColor: colors.border,
   },
-  backBtnText: {
-    fontSize: 14,
-    fontWeight: "800",
-    color: colors.secondary,
-  },
-  nextBtn: {
-    flex: 2,
-    height: 50,
-    borderRadius: 14,
+  buttonCard: {
+    width: "100%",
+    marginTop: 12,
+    padding: 12,
+    borderRadius: 16,
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 4,
+    gap: 10,
+    backgroundColor: colors.cardElevated,
+    borderWidth: 1,
+    borderColor: colors.borderHighlight,
   },
-  nextBtnText: {
-    fontSize: 14,
-    fontWeight: "900",
-    color: "#FFFFFF",
-    letterSpacing: 0.3,
-  },
+  whereIcon: { width: 34, height: 34, borderRadius: 11, alignItems: "center", justifyContent: "center" },
+  whereLabel: { color: colors.muted, fontSize: 8, fontWeight: "900", letterSpacing: 1.1, marginBottom: 3 },
+  whereText: { color: colors.text, fontSize: 11, lineHeight: 16, fontWeight: "800" },
+  footer: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 12 },
+  backSpacer: { minWidth: 86, minHeight: 50 },
+  backButton: { minWidth: 86, minHeight: 50, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, borderRadius: 15, backgroundColor: colors.backgroundElevated, borderWidth: 1, borderColor: colors.border },
+  backButtonText: { color: colors.text, fontSize: 13, fontWeight: "800" },
+  primaryButton: { flex: 1, minHeight: 50, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 15, paddingHorizontal: 14, shadowColor: colors.primary, shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.24, shadowRadius: 10, elevation: 4 },
+  primaryPressed: { opacity: 0.86, transform: [{ scale: 0.985 }] },
+  buttonDisabled: { opacity: 0.6 },
+  primaryButtonText: { color: "#FFFFFF", fontSize: 13, fontWeight: "900", letterSpacing: 0.2 },
+  footerHint: { marginTop: 10, color: colors.muted, fontSize: 10, fontWeight: "600", textAlign: "center" },
 });

@@ -1,3 +1,5 @@
 <resources>
   <string name="app_name">Finance OS</string>
+  <string name="notification_listener_name">FinanceOS transaction alerts</string>
+  <string name="notification_listener_description">Capture transaction-like notifications on this device for review before they are added to your ledger.</string>
 </resources>

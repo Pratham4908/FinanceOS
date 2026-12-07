@@ -1,26 +1,25 @@
-import {
-  normalizeAutoLockDelay,
-  shouldAutoLockAfterBackground,
-} from "../lib/appLock";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { getAppLockEnabled, setAppLockEnabled, subscribeToAppLock } from "@/lib/appLock";
 
-describe("FinanceOS background auto-lock", () => {
-  it("normalizes unsupported saved delays to the five-minute default", () => {
-    expect(normalizeAutoLockDelay(5)).toBe(5);
-    expect(normalizeAutoLockDelay("5")).toBe(5);
-    expect(normalizeAutoLockDelay(2)).toBe(5);
+describe("optional app lock preference", () => {
+  beforeEach(async () => {
+    await AsyncStorage.clear();
   });
 
-  it("does not lock when app lock is disabled or no background time was recorded", () => {
-    expect(shouldAutoLockAfterBackground(false, 1, 0, 60_000)).toBe(false);
-    expect(shouldAutoLockAfterBackground(true, 1, null, 60_000)).toBe(false);
+  it("is off by default and can be enabled or disabled", async () => {
+    expect(await getAppLockEnabled()).toBe(false);
+    await setAppLockEnabled(true);
+    expect(await getAppLockEnabled()).toBe(true);
+    await setAppLockEnabled(false);
+    expect(await getAppLockEnabled()).toBe(false);
   });
 
-  it("waits until the selected delay has elapsed", () => {
-    expect(shouldAutoLockAfterBackground(true, 5, 10_000, 309_999)).toBe(false);
-    expect(shouldAutoLockAfterBackground(true, 5, 10_000, 310_000)).toBe(true);
-  });
-
-  it("rejects negative elapsed time", () => {
-    expect(shouldAutoLockAfterBackground(true, 1, 20_000, 19_999)).toBe(false);
+  it("notifies the root app when the lock preference changes", async () => {
+    const changes: boolean[] = [];
+    const unsubscribe = subscribeToAppLock((enabled) => changes.push(enabled));
+    await setAppLockEnabled(true);
+    unsubscribe();
+    await setAppLockEnabled(false);
+    expect(changes).toEqual([true]);
   });
 });

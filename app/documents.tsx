@@ -18,7 +18,7 @@ import * as IntentLauncher from "expo-intent-launcher";
 import {Ionicons} from "@expo/vector-icons";
 import {router} from "expo-router";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
-import {colors} from "@/constants/theme";
+import {ThemeColors, useTheme} from "@/constants/theme";
 import {formatINR} from "@/lib/finance";
 import {
   DocumentCategory,
@@ -30,6 +30,8 @@ import {
 import {useFinanceStore} from "@/lib/store";
 
 export default function Documents(){
+  const { colors, isLight } = useTheme();
+  const s = useMemo(() => createStyles(colors), [colors, isLight]);
   const insets = useSafeAreaInsets();
 
   const {
@@ -301,11 +303,13 @@ export default function Documents(){
           <Pressable
             style={s.add}
             onPress={()=>setShow(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Add document"
           >
             <Ionicons
               name="add"
               size={24}
-              color="#fff"
+              color={colors.onPrimary}
             />
           </Pressable>
 
@@ -776,7 +780,7 @@ export default function Documents(){
   );
 }
 
-const s=StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
 
   screen:{
     flex:1,
@@ -1107,7 +1111,7 @@ const s=StyleSheet.create({
   },
 
   saveText:{
-    color:"#fff",
+    color:colors.onPrimary,
     fontWeight:"900"
   },
 

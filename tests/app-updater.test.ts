@@ -60,9 +60,10 @@ describe("In-App Direct Update Engine", () => {
   });
 
   it("respects dismissed update build number unless ignoreDismissed is true", async () => {
+    const dismissedBuild = CURRENT_APP_BUILD + 4;
     const mockManifest = {
       version: "1.0.1",
-      versionCode: 1005,
+      versionCode: dismissedBuild,
       releaseDate: "2026-10-31",
       title: "Optional Update",
       changelog: ["Bug fixes"],
@@ -75,8 +76,7 @@ describe("In-App Direct Update Engine", () => {
       json: async () => mockManifest,
     });
 
-    // Dismiss build 1005
-    await dismissUpdate(1005);
+    await dismissUpdate(dismissedBuild);
 
     // Normal check should ignore it
     const res = await checkForAppUpdate(false);

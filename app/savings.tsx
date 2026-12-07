@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Modal,
@@ -6,44 +6,64 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTheme, ThemeColors } from "@/constants/theme";
 import { formatINR } from "@/lib/finance";
-import { spendingByCategory } from "@/lib/budget";
+import { spendingByCategory, spendingForBudgetCategory } from "@/lib/budget";
 import { useFinanceStore } from "@/lib/store";
 import { Account, MonthlySavingsSweep } from "@/lib/types";
+import { getSavingsAccounts, getSavingsFundingAccounts } from "@/lib/savings";
+import { createId } from "@/lib/id";
 
 export default function SavingsScreen() {
   const { colors, isLight } = useTheme();
   const s = useMemo(() => createStyles(colors), [colors, isLight]);
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
 
   const {
     accounts,
     transactions,
     budgets,
     savingsSweeps,
+    savingsSweepSourceAccountId,
+    savingsSweepDestinationAccountId,
+    savingsSweepEnabledFromMonth,
     sweepBudgetToSavings,
+    setSavingsSweepAccounts,
+    setSavingsSweepEnabled,
     addAccount,
     addTransfer,
   } = useFinanceStore();
 
   const [sweeping, setSweeping] = useState(false);
-  const [selectedDestId, setSelectedDestId] = useState<string>("");
   const [showManualModal, setShowManualModal] = useState(false);
   const [transferType, setTransferType] = useState<"deposit" | "withdraw">("deposit");
   const [transferAmount, setTransferAmount] = useState("");
   const [transferNote, setTransferNote] = useState("");
   const [selectedSourceId, setSelectedSourceId] = useState<string>("");
+  const [manualVaultId, setManualVaultId] = useState<string>("");
+  const [savingSweepSetup, setSavingSweepSetup] = useState(false);
+  const [savingTransfer, setSavingTransfer] = useState(false);
+  const [creatingVault, setCreatingVault] = useState(false);
+  const [setupSourceAccountId, setSetupSourceAccountId] = useState("");
+  const [setupDestinationAccountId, setSetupDestinationAccountId] = useState("");
 
-  const now = useMemo(() => new Date(), []);
+  const [now, setNow] = useState(() => new Date());
+  useFocusEffect(
+    useCallback(() => {
+      setNow(new Date());
+    }, [])
+  );
   const currentMonthKey = useMemo(
     () => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`,
     [now]
@@ -67,14 +87,17 @@ export default function SavingsScreen() {
 
   const budgetBreakdown = useMemo(() => {
     return budgets.map((b) => {
-      const spent = categorySpending[b.category] || 0;
+      const spent = spendingForBudgetCategory(categorySpending, b.category);
       const unspent = Math.max(0, b.monthlyLimit - spent);
+      const action: "carry_over" | "transfer_to_savings" =
+        b.unusedAction || (b.rollover ? "carry_over" : "transfer_to_savings");
       return {
         id: b.id,
         category: b.category,
         limit: b.monthlyLimit,
         spent,
         unspent,
+        unusedAction: action,
         percent: b.monthlyLimit > 0 ? Math.min(100, Math.round((spent / b.monthlyLimit) * 100)) : 0,
       };
     });
@@ -88,8 +111,18 @@ export default function SavingsScreen() {
     () => budgetBreakdown.reduce((sum, item) => sum + item.spent, 0),
     [budgetBreakdown]
   );
-  const totalUnspentSurplus = useMemo(
-    () => budgetBreakdown.reduce((sum, item) => sum + item.unspent, 0),
+  const totalSavingsSweepSurplus = useMemo(
+    () =>
+      budgetBreakdown
+        .filter((item) => item.unusedAction === "transfer_to_savings")
+        .reduce((sum, item) => sum + item.unspent, 0),
+    [budgetBreakdown]
+  );
+  const totalCarryOverSurplus = useMemo(
+    () =>
+      budgetBreakdown
+        .filter((item) => item.unusedAction === "carry_over")
+        .reduce((sum, item) => sum + item.unspent, 0),
     [budgetBreakdown]
   );
 
@@ -99,44 +132,120 @@ export default function SavingsScreen() {
   );
 
   // Savings accounts identification
-  const savingsAccounts = useMemo(() => {
-    return accounts.filter(
-      (a) =>
-        a.name.toLowerCase().includes("savings") ||
-        a.name.toLowerCase().includes("vault") ||
-        a.institution.toLowerCase().includes("savings")
-    );
-  }, [accounts]);
+  const savingsAccounts = useMemo(() => getSavingsAccounts(accounts), [accounts]);
 
   const primaryVaultAccount = useMemo(() => {
-    return (
-      savingsAccounts[0] ||
-      accounts.find((a) => a.type === "bank") ||
-      null
+    return savingsAccounts.find((account) => account.id === savingsSweepDestinationAccountId) || savingsAccounts[0] || null;
+  }, [savingsAccounts, savingsSweepDestinationAccountId]);
+  const sourceAccounts = useMemo(
+    () => getSavingsFundingAccounts(accounts, savingsAccounts),
+    [accounts, savingsAccounts]
+  );
+  const configuredSourceAccount = sourceAccounts.find((account) => account.id === savingsSweepSourceAccountId) || null;
+  const configuredDestinationAccount = savingsAccounts.find((account) => account.id === savingsSweepDestinationAccountId) || null;
+  const isSweepConfigured = Boolean(
+    configuredSourceAccount && configuredDestinationAccount && configuredSourceAccount.id !== configuredDestinationAccount.id
+  );
+  const isAutoSweepEnabled = Boolean(savingsSweepEnabledFromMonth && isSweepConfigured);
+  const isSetupPairSaved =
+    setupSourceAccountId === savingsSweepSourceAccountId &&
+    setupDestinationAccountId === savingsSweepDestinationAccountId;
+
+  useEffect(() => {
+    setSetupSourceAccountId((prev) =>
+      prev && sourceAccounts.some((account) => account.id === prev)
+        ? prev
+        : (savingsSweepSourceAccountId || sourceAccounts[0]?.id || "")
     );
-  }, [savingsAccounts, accounts]);
+    setSetupDestinationAccountId((prev) =>
+      prev && savingsAccounts.some((account) => account.id === prev)
+        ? prev
+        : (savingsSweepDestinationAccountId || savingsAccounts[0]?.id || "")
+    );
+  }, [savingsSweepSourceAccountId, savingsSweepDestinationAccountId, sourceAccounts, savingsAccounts]);
+
+  const createSavingsVault = () => {
+    if (creatingVault) return;
+    setCreatingVault(true);
+    const account: Account = {
+      id: createId(),
+      name: "Savings Vault",
+      institution: "Personal savings",
+      type: "bank",
+      balance: 0,
+      connected: false,
+    };
+    try {
+      addAccount(account);
+      setSetupDestinationAccountId(account.id);
+      setManualVaultId(account.id);
+    } catch {
+      Alert.alert("Could Not Create Savings", "The Savings account could not be created.");
+    } finally {
+      setCreatingVault(false);
+    }
+  };
+
+  const saveSweepSetup = async () => {
+    if (!setupSourceAccountId || !setupDestinationAccountId || setupSourceAccountId === setupDestinationAccountId) {
+      Alert.alert("Choose Two Accounts", "Select different funding and Savings accounts.");
+      return;
+    }
+    setSavingSweepSetup(true);
+    try {
+      await setSavingsSweepAccounts(setupSourceAccountId, setupDestinationAccountId);
+      Alert.alert(
+        "Accounts saved",
+        isAutoSweepEnabled
+          ? "Automatic month-end transfers remain on for these accounts."
+          : "Automatic transfers are off. Turn them on below whenever you want."
+      );
+    } catch {
+      Alert.alert("Could Not Save", "The Savings account setup could not be saved. Please try again.");
+    } finally {
+      setSavingSweepSetup(false);
+    }
+  };
+
+  const handleAutomaticSweepChange = async (enabled: boolean) => {
+    if (savingSweepSetup) return;
+    setSavingSweepSetup(true);
+    try {
+      const saved = await setSavingsSweepEnabled(enabled);
+      if (!saved) {
+        Alert.alert("Save accounts first", "Choose and save different funding and Savings accounts before turning on automatic transfers.");
+      }
+    } catch {
+      Alert.alert("Could Not Update", "The automatic transfer setting could not be saved. Please try again.");
+    } finally {
+      setSavingSweepSetup(false);
+    }
+  };
 
   const totalSavingsPool = useMemo(() => {
-    if (savingsAccounts.length > 0) {
-      return savingsAccounts.reduce((sum, a) => sum + Math.max(0, a.balance), 0);
-    }
-    return primaryVaultAccount ? Math.max(0, primaryVaultAccount.balance) : 0;
-  }, [savingsAccounts, primaryVaultAccount]);
+    return savingsAccounts.reduce((sum, a) => sum + Math.max(0, a.balance), 0);
+  }, [savingsAccounts]);
+  const selectedManualVault = savingsAccounts.find((account) => account.id === manualVaultId) || primaryVaultAccount;
 
   // Handle Manual Sweep
   const handleExecuteSweep = async () => {
-    if (totalUnspentSurplus <= 0) {
-      Alert.alert("No Surplus", "There is currently no unspent budget to transfer.");
+    const sweepableAmount = totalSavingsSweepSurplus;
+    if (sweepableAmount <= 0) {
+      Alert.alert("No Savings Surplus", "No unspent budget is currently assigned to transfer to Savings. Carry-forward categories are excluded.");
+      return;
+    }
+    if (!isSweepConfigured) {
+      Alert.alert("Set Up Savings Accounts", "Choose and save a funding account and a Savings account first.");
       return;
     }
 
     const confirmMsg = `Transfer remaining unspent budget of ${formatINR(
-      totalUnspentSurplus
-    )} from ${budgetBreakdown.filter((b) => b.unspent > 0).length} categories to your Savings Vault?`;
+      sweepableAmount
+    )} from your categories directly to your Savings Vault?`;
 
     const proceed = () => {
       setSweeping(true);
-      void sweepBudgetToSavings(now, selectedDestId || primaryVaultAccount?.id)
+      void sweepBudgetToSavings(now, configuredDestinationAccount?.id, configuredSourceAccount?.id)
         .then((res) => {
           if (res.success) {
             Alert.alert("Savings Sweep Complete", res.message);
@@ -166,44 +275,61 @@ export default function SavingsScreen() {
 
   // Handle Manual Deposit / Withdrawal
   const handleManualTransfer = async () => {
-    const amt = parseFloat(transferAmount);
+    if (savingTransfer) return;
+    const amt = Number(transferAmount);
     if (isNaN(amt) || amt <= 0) {
       Alert.alert("Invalid Amount", "Please enter a valid transfer amount.");
       return;
     }
 
-    if (!primaryVaultAccount) {
-      // Create vault account if none exists
-      const newAcc: Account = {
-        id: `vault_${Date.now()}`,
+    let vault = selectedManualVault;
+    const sourceId = selectedSourceId || savingsSweepSourceAccountId || sourceAccounts.find((a) => a.id !== vault?.id)?.id;
+    if (!sourceId || !sourceAccounts.some((account) => account.id === sourceId)) {
+      Alert.alert("Account Required", "Please select a funding account.");
+      return;
+    }
+    const sourceAccount = accounts.find((account) => account.id === sourceId);
+    if (transferType === "deposit" && sourceAccount && amt > sourceAccount.balance) {
+      Alert.alert("Insufficient Balance", `The selected account has ${formatINR(Math.max(0, sourceAccount.balance))} available.`);
+      return;
+    }
+    if (!vault && transferType === "deposit") {
+      vault = {
+        id: createId(),
         name: "Savings Vault",
-        institution: "FinanceOS Automated Reserve",
+        institution: "Personal savings",
         type: "bank",
         balance: 0,
         connected: false,
       };
-      addAccount(newAcc);
+      addAccount(vault);
     }
-
-    const vaultId = primaryVaultAccount?.id || `vault_${Date.now()}`;
-    const sourceId = selectedSourceId || accounts.find((a) => a.id !== vaultId)?.id;
-
-    if (!sourceId && transferType === "deposit") {
-      Alert.alert("Account Required", "Please select a funding account.");
+    if (!vault) {
+      Alert.alert("Savings Account Required", "Create a Savings account before making a withdrawal.");
       return;
     }
 
-    if (transferType === "deposit" && sourceId) {
-      await addTransfer(sourceId, vaultId, amt, transferNote || "Manual deposit to Savings Vault");
-      Alert.alert("Deposit Successful", `${formatINR(amt)} deposited into Savings Vault.`);
-    } else if (transferType === "withdraw" && sourceId) {
-      await addTransfer(vaultId, sourceId, amt, transferNote || "Withdrawal from Savings Vault");
-      Alert.alert("Withdrawal Complete", `${formatINR(amt)} transferred from Savings Vault.`);
+    setSavingTransfer(true);
+    try {
+      if (transferType === "deposit") {
+        await addTransfer(sourceId, vault.id, amt, transferNote || "Manual deposit to Savings Vault");
+        Alert.alert("Deposit Recorded", `${formatINR(amt)} transferred from ${sourceAccount?.name || "your account"} to ${vault.name} in this ledger.`);
+      } else {
+        if (amt > vault.balance) {
+          Alert.alert("Insufficient Savings", `This Savings account has ${formatINR(Math.max(0, vault.balance))} available.`);
+          return;
+        }
+        await addTransfer(vault.id, sourceId, amt, transferNote || "Withdrawal from Savings Vault");
+        Alert.alert("Withdrawal Recorded", `${formatINR(amt)} transferred from ${vault.name} to ${sourceAccount?.name || "your account"} in this ledger.`);
+      }
+      setShowManualModal(false);
+      setTransferAmount("");
+      setTransferNote("");
+    } catch (error: any) {
+      Alert.alert("Transfer Failed", error?.message || "The transfer could not be recorded.");
+    } finally {
+      setSavingTransfer(false);
     }
-
-    setShowManualModal(false);
-    setTransferAmount("");
-    setTransferNote("");
   };
 
   return (
@@ -212,22 +338,28 @@ export default function SavingsScreen() {
       <View style={[s.header, { paddingTop: Math.max(insets.top, 16) }]}>
         <Pressable
           style={s.backButton}
-          onPress={() => router.back()}
+          onPress={() => {
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace("/(tabs)/home");
+            }
+          }}
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
           <Ionicons name="arrow-back" size={22} color={colors.text} />
         </Pressable>
         <View style={s.headerTitleWrap}>
-          <Text style={s.headerTitle}>Savings & Wealth Vault</Text>
-          <Text style={s.headerSubtitle}>Month-End Budget Rollover System</Text>
+          <Text style={s.headerTitle}>Savings</Text>
+          <Text style={s.headerSubtitle}>Move unused budget into savings</Text>
         </View>
         <Pressable
           style={s.infoButton}
           onPress={() =>
             Alert.alert(
-              "Automated Savings Sweep",
-              "On the last day of each calendar month, FinanceOS automatically calculates surplus budget remaining in each category and sweeps it directly into your Savings Vault. This turns unused budget limits into compounding wealth automatically."
+              "Month-End Savings Transfer",
+              "FinanceOS transfers only budgets marked Transfer to Savings. It uses the funding account you select and records a transfer to your Savings account. Android may delay background work, so it runs when the system next allows it. Carry-forward budgets are excluded."
             )
           }
           accessibilityRole="button"
@@ -249,7 +381,7 @@ export default function SavingsScreen() {
             </View>
             <View style={s.liveBadge}>
               <View style={s.liveDot} />
-              <Text style={s.liveBadgeText}>SOVEREIGN VAULT</Text>
+              <Text style={s.liveBadgeText}>SAVINGS</Text>
             </View>
           </View>
 
@@ -258,8 +390,8 @@ export default function SavingsScreen() {
 
           <View style={s.heroMetricsRow}>
             <View style={s.heroMetricItem}>
-              <Text style={s.heroMetricLabel}>Active Vaults</Text>
-              <Text style={s.heroMetricVal}>{Math.max(1, savingsAccounts.length)}</Text>
+              <Text style={s.heroMetricLabel}>Savings accounts</Text>
+              <Text style={s.heroMetricVal}>{savingsAccounts.length}</Text>
             </View>
             <View style={s.heroMetricDivider} />
             <View style={s.heroMetricItem}>
@@ -268,9 +400,9 @@ export default function SavingsScreen() {
             </View>
             <View style={s.heroMetricDivider} />
             <View style={s.heroMetricItem}>
-              <Text style={s.heroMetricLabel}>Next Auto-Sweep</Text>
+              <Text style={s.heroMetricLabel}>Month-end</Text>
               <Text style={[s.heroMetricVal, { color: colors.primary }]}>
-                {isLastDay ? "Today!" : `${daysRemaining}d left`}
+                {!isSweepConfigured ? "Set up" : !isAutoSweepEnabled ? "Off" : isLastDay ? "Today" : `${daysRemaining}d left`}
               </Text>
             </View>
           </View>
@@ -280,6 +412,8 @@ export default function SavingsScreen() {
               style={[s.heroActionButton, { backgroundColor: colors.surfaceLight }]}
               onPress={() => {
                 setTransferType("deposit");
+                setSelectedSourceId(savingsSweepSourceAccountId || sourceAccounts[0]?.id || "");
+                setManualVaultId(savingsSweepDestinationAccountId || primaryVaultAccount?.id || "");
                 setShowManualModal(true);
               }}
               accessibilityRole="button"
@@ -293,6 +427,8 @@ export default function SavingsScreen() {
               style={[s.heroActionButton, { backgroundColor: colors.surfaceLight }]}
               onPress={() => {
                 setTransferType("withdraw");
+                setSelectedSourceId(savingsSweepSourceAccountId || sourceAccounts[0]?.id || "");
+                setManualVaultId(savingsSweepDestinationAccountId || primaryVaultAccount?.id || "");
                 setShowManualModal(true);
               }}
               accessibilityRole="button"
@@ -304,12 +440,107 @@ export default function SavingsScreen() {
           </View>
         </View>
 
+        <View style={s.card}>
+          <View style={s.cardTitleWithIcon}>
+            <Ionicons name="swap-horizontal" size={20} color={colors.primary} />
+            <Text style={s.cardTitle}>Automatic transfer setup</Text>
+          </View>
+          <Text style={s.cardDescription}>
+            Choose the funding and Savings accounts, then switch automatic month-end transfers on or off. Transfers are recorded between these accounts; they do not connect to your bank.
+          </Text>
+
+          <Text style={s.inputLabel}>FUNDING ACCOUNT</Text>
+          {sourceAccounts.length === 0 ? (
+            <Text style={s.emptySubText}>Add a separate bank, cash, or wallet account to fund transfers.</Text>
+          ) : (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.accountPickerRow}>
+              {sourceAccounts.filter((account) => account.id !== setupDestinationAccountId).map((account) => (
+                <Pressable
+                  key={account.id}
+                  onPress={() => setSetupSourceAccountId(account.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Use ${account.name} as the funding account`}
+                  accessibilityState={{ selected: setupSourceAccountId === account.id }}
+                  style={[s.accountChoice, setupSourceAccountId === account.id && s.accountChoiceSelected]}
+                >
+                  <Text style={[s.accountChoiceText, setupSourceAccountId === account.id && { color: colors.primary }]}>{account.name}</Text>
+                  <Text style={s.accountChoiceBalance}>{formatINR(account.balance)}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          )}
+
+          <Text style={s.inputLabel}>SAVINGS ACCOUNT</Text>
+          {savingsAccounts.length === 0 ? (
+            <Pressable style={[s.createSavingsButton, creatingVault && { opacity: 0.6 }]} onPress={createSavingsVault} disabled={creatingVault} accessibilityRole="button" accessibilityLabel="Create a Savings Vault">
+              <Ionicons name="add-circle-outline" size={18} color={colors.green} />
+              <Text style={[s.accountChoiceText, { color: colors.green }]}>{creatingVault ? "Creating…" : "Create Savings Vault"}</Text>
+            </Pressable>
+          ) : (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.accountPickerRow}>
+              {savingsAccounts.filter((account) => account.id !== setupSourceAccountId).map((account) => (
+                <Pressable
+                  key={account.id}
+                  onPress={() => setSetupDestinationAccountId(account.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Use ${account.name} as the Savings account`}
+                  accessibilityState={{ selected: setupDestinationAccountId === account.id }}
+                  style={[s.accountChoice, setupDestinationAccountId === account.id && s.accountChoiceSelected]}
+                >
+                  <Text style={[s.accountChoiceText, setupDestinationAccountId === account.id && { color: colors.primary }]}>{account.name}</Text>
+                  <Text style={s.accountChoiceBalance}>{formatINR(account.balance)}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          )}
+          <Pressable
+            style={[s.setupSaveButton, (savingSweepSetup || sourceAccounts.length === 0 || savingsAccounts.length === 0) && { opacity: 0.55 }]}
+            onPress={() => void saveSweepSetup()}
+            disabled={savingSweepSetup || sourceAccounts.length === 0 || savingsAccounts.length === 0}
+            accessibilityRole="button"
+            accessibilityLabel="Save automatic Savings transfer accounts"
+          >
+            <Text style={s.sweepButtonText}>{savingSweepSetup ? "Saving…" : "Save accounts"}</Text>
+          </Pressable>
+          <View style={s.autoTransferToggleRow}>
+            <View style={s.autoTransferTextCol}>
+              <Text style={s.autoTransferTitle}>Automatic month-end transfers</Text>
+              <Text style={s.autoTransferStatus}>
+                {isSweepConfigured
+                  ? isAutoSweepEnabled
+                    ? "On · You can switch this off any time."
+                    : isSetupPairSaved
+                    ? "Off · No automatic savings transfer will run."
+                    : "Save the selected accounts before turning this on."
+                  : "Save two different accounts before turning this on."}
+              </Text>
+            </View>
+            <Switch
+              value={isAutoSweepEnabled}
+              onValueChange={(enabled) => void handleAutomaticSweepChange(enabled)}
+              disabled={savingSweepSetup || (!isAutoSweepEnabled && (!isSweepConfigured || !isSetupPairSaved))}
+              trackColor={{ false: colors.border, true: colors.primary }}
+              thumbColor={isAutoSweepEnabled ? colors.background : colors.secondary}
+              accessibilityLabel="Automatic month-end Savings transfers"
+              accessibilityHint="Turn scheduled Savings transfers on or off. Manual transfers remain available when this is off."
+              accessibilityState={{ checked: isAutoSweepEnabled, disabled: savingSweepSetup || (!isAutoSweepEnabled && (!isSweepConfigured || !isSetupPairSaved)) }}
+            />
+          </View>
+          <Text style={s.emptySubText}>
+            {isAutoSweepEnabled
+              ? "Android controls when background work can run and may delay a month-end transfer."
+              : "With this switch off, scheduled transfers stop. Manual deposits, withdrawals, and budget sweeps remain available."}
+          </Text>
+        </View>
+
         {/* Month-End Budget Rollover Engine Card */}
         <View style={s.card}>
           <View style={s.cardHeaderRow}>
             <View style={s.cardTitleWithIcon}>
               <Ionicons name="sync-circle" size={22} color={colors.primary} />
-              <Text style={s.cardTitle}>Month-End Budget Rollover</Text>
+              <Text style={s.cardTitle} numberOfLines={2}>
+                Month-End Budget Rollover
+              </Text>
             </View>
             <View
               style={[
@@ -317,6 +548,8 @@ export default function SavingsScreen() {
                 {
                   backgroundColor: isAlreadySwept
                     ? "rgba(16, 185, 129, 0.15)"
+                    : !isAutoSweepEnabled
+                    ? colors.surfaceLight
                     : isLastDay
                     ? "rgba(245, 158, 11, 0.15)"
                     : "rgba(56, 189, 248, 0.15)",
@@ -329,55 +562,69 @@ export default function SavingsScreen() {
                   {
                     color: isAlreadySwept
                       ? colors.green
+                      : !isAutoSweepEnabled
+                      ? colors.secondary
                       : isLastDay
                       ? colors.gold
                       : colors.primary,
                   },
                 ]}
               >
-                {isAlreadySwept
-                  ? "SWEPT FOR THIS MONTH"
+                {!isSweepConfigured
+                  ? "SET UP ACCOUNTS"
+                  : isAlreadySwept
+                  ? "SWEPT"
+                : !isAutoSweepEnabled
+                ? "AUTO OFF"
                   : isLastDay
                   ? "DUE TODAY"
-                  : `SWEEPS IN ${daysRemaining} DAYS`}
+                  : `IN ${daysRemaining} DAYS`}
               </Text>
             </View>
           </View>
 
           <Text style={s.cardDescription}>
-            Unspent budget limits from your active categories will automatically transfer to your
-            Savings Vault at 11:59 PM on the last day of the month ({lastDayOfMonth.toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" })}).
+            {isAutoSweepEnabled
+              ? `On the last day of the month (${lastDayOfMonth.toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" })}), FinanceOS attempts an internal transfer for budgets set to Transfer to Savings. Android may delay background execution. The transfer is capped at the funding account’s available balance; carry-forward budgets are not included.`
+              : "Automatic transfers are off. Switch them on above to schedule this month-end transfer. Carry-forward budgets are never included."}
           </Text>
 
           {/* Surplus Financial Summary Grid */}
           <View style={s.surplusGrid}>
             <View style={s.surplusBox}>
-              <Text style={s.surplusBoxLabel}>Monthly Budget</Text>
-              <Text style={s.surplusBoxVal}>{formatINR(totalMonthlyBudget)}</Text>
+              <Text style={s.surplusBoxLabel}>Budget</Text>
+              <Text style={s.surplusBoxVal} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                {formatINR(totalMonthlyBudget)}
+              </Text>
             </View>
             <View style={s.surplusBox}>
-              <Text style={s.surplusBoxLabel}>Budget Spent</Text>
-              <Text style={[s.surplusBoxVal, { color: colors.red }]}>
+              <Text style={s.surplusBoxLabel}>Spent</Text>
+              <Text style={[s.surplusBoxVal, { color: colors.red }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                 {formatINR(totalSpentInBudgeted)}
               </Text>
             </View>
             <View style={[s.surplusBox, s.surplusHighlightBox]}>
-              <Text style={s.surplusBoxLabel}>Pending Surplus</Text>
-              <Text style={[s.surplusBoxVal, { color: colors.green, fontWeight: "900" }]}>
-                {formatINR(totalUnspentSurplus)}
+              <Text style={s.surplusBoxLabel}>To Savings</Text>
+              <Text style={[s.surplusBoxVal, { color: colors.green, fontWeight: "900" }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                {formatINR(totalSavingsSweepSurplus)}
               </Text>
             </View>
           </View>
+          {totalCarryOverSurplus > 0 && (
+            <Text style={[s.emptySubText, { marginTop: 8 }]}>
+              {formatINR(totalCarryOverSurplus)} stays in budgets set to Carry Forward.
+            </Text>
+          )}
 
           {/* Action Trigger Button */}
           <Pressable
             style={({ pressed }) => [
               s.sweepButton,
-              isAlreadySwept && s.sweepButtonDisabled,
-              pressed && !isAlreadySwept && s.cardPressed,
+              (isAlreadySwept || !isSweepConfigured || totalSavingsSweepSurplus <= 0) && s.sweepButtonDisabled,
+              pressed && !isAlreadySwept && isSweepConfigured && totalSavingsSweepSurplus > 0 && s.cardPressed,
             ]}
             onPress={handleExecuteSweep}
-            disabled={isAlreadySwept || sweeping}
+            disabled={isAlreadySwept || sweeping || !isSweepConfigured || totalSavingsSweepSurplus <= 0}
             accessibilityRole="button"
             accessibilityLabel="Sweep remaining budget now"
           >
@@ -390,8 +637,12 @@ export default function SavingsScreen() {
               {sweeping
                 ? "Processing Sweep..."
                 : isAlreadySwept
-                ? "Surplus Already Transferred This Month"
-                : `Sweep ${formatINR(totalUnspentSurplus)} to Savings Now`}
+                ? "Already Transferred This Month"
+                : !isSweepConfigured
+                ? "Set Up Accounts Above"
+                : totalSavingsSweepSurplus <= 0
+                ? "No Savings-Directed Surplus"
+                : `Transfer ${formatINR(totalSavingsSweepSurplus)} to Savings`}
             </Text>
           </Pressable>
         </View>
@@ -418,7 +669,13 @@ export default function SavingsScreen() {
             </View>
           ) : (
             budgetBreakdown.map((item) => (
-              <View key={item.id} style={s.categoryRow}>
+              <Pressable
+                key={item.id}
+                style={({ pressed }) => [s.categoryRow, pressed && { opacity: 0.78 }]}
+                onPress={() => router.push("/budgets" as any)}
+                accessibilityRole="button"
+                accessibilityLabel={`${item.category}, ${item.unusedAction === "carry_over" ? "Carries over to next month" : "Auto-transfers to Savings"}. Tap to edit budget rule.`}
+              >
                 <View style={s.categoryInfoCol}>
                   <View style={s.categoryHeaderRow}>
                     <Text style={s.categoryName}>{item.category}</Text>
@@ -449,8 +706,33 @@ export default function SavingsScreen() {
                     </Text>
                     <Text style={s.categoryMetaText}>{item.percent}% used</Text>
                   </View>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6 }}>
+                    <View
+                      style={{
+                        paddingHorizontal: 8,
+                        paddingVertical: 3,
+                        borderRadius: 6,
+                        backgroundColor:
+                          item.unusedAction === "carry_over"
+                            ? colors.lightBlue
+                            : "rgba(16, 185, 129, 0.12)",
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 11,
+                          fontWeight: "700",
+                          color: item.unusedAction === "carry_over" ? colors.primary : colors.green,
+                        }}
+                      >
+                        {item.unusedAction === "carry_over"
+                          ? "Option A: Carries Over to Next Month"
+                          : "Option B: Auto-Transfers to Savings"}
+                      </Text>
+                    </View>
+                  </View>
                 </View>
-              </View>
+              </Pressable>
             ))
           )}
         </View>
@@ -512,8 +794,9 @@ export default function SavingsScreen() {
       </ScrollView>
 
       {/* Manual Deposit / Withdraw Modal */}
-      <Modal visible={showManualModal} transparent animationType="slide">
+      <Modal visible={showManualModal} transparent animationType="slide" onRequestClose={() => setShowManualModal(false)}>
         <View style={s.modalOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowManualModal(false)} />
           <View style={s.modalContainer}>
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>
@@ -524,6 +807,7 @@ export default function SavingsScreen() {
               </Pressable>
             </View>
 
+            <ScrollView style={{ maxHeight: Math.min(480, height * 0.65) }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             <Text style={s.inputLabel}>AMOUNT (₹)</Text>
             <TextInput
               style={s.textInput}
@@ -534,6 +818,64 @@ export default function SavingsScreen() {
               onChangeText={setTransferAmount}
             />
 
+            <Text style={s.inputLabel}>
+              {transferType === "deposit" ? "FROM ACCOUNT" : "TO ACCOUNT"}
+            </Text>
+            {sourceAccounts.length > 0 ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.accountPickerRow}>
+                {sourceAccounts.filter((account) => account.id !== selectedManualVault?.id).map((account) => {
+                  const activeSourceId = selectedSourceId || savingsSweepSourceAccountId || sourceAccounts[0]?.id;
+                  const isSelected = activeSourceId === account.id;
+                  return (
+                    <Pressable
+                      key={account.id}
+                      onPress={() => setSelectedSourceId(account.id)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Choose ${account.name}`}
+                      accessibilityState={{ selected: isSelected }}
+                      style={[s.accountChoice, isSelected && s.accountChoiceSelected]}
+                    >
+                      <Text style={[s.accountChoiceText, isSelected && { color: colors.primary }]}>{account.name}</Text>
+                      <Text style={s.accountChoiceBalance}>{formatINR(account.balance)}</Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            ) : (
+              <Text style={s.emptySubText}>Add a separate bank, cash, or wallet account to fund transfers.</Text>
+            )}
+
+            <Text style={s.inputLabel}>SAVINGS ACCOUNT</Text>
+            {savingsAccounts.length === 0 ? (
+              <Pressable style={[s.createSavingsButton, creatingVault && { opacity: 0.6 }]} onPress={createSavingsVault} disabled={creatingVault} accessibilityRole="button" accessibilityLabel="Create a Savings Vault">
+                <Ionicons name="add-circle-outline" size={18} color={colors.green} />
+                <Text style={[s.accountChoiceText, { color: colors.green }]}>{creatingVault ? "Creating…" : "Create Savings Vault"}</Text>
+              </Pressable>
+            ) : (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.accountPickerRow}>
+                {savingsAccounts.map((account) => {
+                  const isSelected = selectedManualVault?.id === account.id;
+                  return (
+                    <Pressable
+                      key={account.id}
+                      onPress={() => setManualVaultId(account.id)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Use ${account.name} for this transfer`}
+                      accessibilityState={{ selected: isSelected }}
+                      style={[s.accountChoice, isSelected && s.accountChoiceSelected]}
+                    >
+                      <Text style={[s.accountChoiceText, isSelected && { color: colors.primary }]}>{account.name}</Text>
+                      <Text style={s.accountChoiceBalance}>{formatINR(account.balance)}</Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            )}
+
+            {transferType === "withdraw" && selectedManualVault ? (
+              <Text style={s.emptySubText}>Available in {selectedManualVault.name}: {formatINR(selectedManualVault.balance)}</Text>
+            ) : null}
+
             <Text style={s.inputLabel}>NOTE (OPTIONAL)</Text>
             <TextInput
               style={s.textInput}
@@ -542,6 +884,7 @@ export default function SavingsScreen() {
               value={transferNote}
               onChangeText={setTransferNote}
             />
+            </ScrollView>
 
             <View style={s.modalButtonsRow}>
               <Pressable
@@ -555,11 +898,13 @@ export default function SavingsScreen() {
                 style={[
                   s.modalButton,
                   { backgroundColor: transferType === "deposit" ? colors.green : colors.primary },
+                  (savingTransfer || sourceAccounts.length === 0) && { opacity: 0.55 },
                 ]}
-                onPress={handleManualTransfer}
+                onPress={() => void handleManualTransfer()}
+                disabled={savingTransfer || sourceAccounts.length === 0}
               >
                 <Text style={[s.modalButtonText, { color: "#FFFFFF" }]}>
-                  {transferType === "deposit" ? "Confirm Deposit" : "Confirm Withdrawal"}
+                  {savingTransfer ? "Saving…" : transferType === "deposit" ? "Record Deposit" : "Record Withdrawal"}
                 </Text>
               </Pressable>
             </View>
@@ -620,6 +965,53 @@ const createStyles = (colors: ThemeColors) =>
     scrollContent: {
       padding: 16,
       gap: 16,
+    },
+    accountPickerRow: {
+      gap: 8,
+      paddingBottom: 4,
+    },
+    accountChoice: {
+      minWidth: 128,
+      paddingHorizontal: 12,
+      paddingVertical: 9,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+      borderRadius: 12,
+    },
+    accountChoiceSelected: {
+      borderColor: colors.primary,
+      backgroundColor: colors.lightBlue,
+    },
+    accountChoiceText: {
+      color: colors.text,
+      fontSize: 12,
+      fontWeight: "700",
+    },
+    accountChoiceBalance: {
+      color: colors.secondary,
+      fontSize: 11,
+      marginTop: 3,
+    },
+    createSavingsButton: {
+      minHeight: 44,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      paddingHorizontal: 12,
+    },
+    setupSaveButton: {
+      minHeight: 46,
+      marginTop: 14,
+      borderRadius: 12,
+      backgroundColor: colors.primary,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: 14,
     },
     heroCard: {
       backgroundColor: colors.cardElevated,
@@ -749,12 +1141,15 @@ const createStyles = (colors: ThemeColors) =>
       flexDirection: "row",
       alignItems: "center",
       gap: 8,
+      flex: 1,
+      minWidth: 0,
     },
     cardTitle: {
       fontSize: 16,
       fontWeight: "800",
       color: colors.text,
       letterSpacing: -0.2,
+      flexShrink: 1,
     },
     cardDescription: {
       fontSize: 13,
@@ -762,10 +1157,40 @@ const createStyles = (colors: ThemeColors) =>
       lineHeight: 18,
       marginBottom: 14,
     },
+    autoTransferToggleRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+      marginTop: 12,
+      marginBottom: 10,
+      padding: 12,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+    },
+    autoTransferTextCol: {
+      flex: 1,
+      minWidth: 0,
+    },
+    autoTransferTitle: {
+      color: colors.text,
+      fontSize: 13,
+      fontWeight: "800",
+    },
+    autoTransferStatus: {
+      color: colors.secondary,
+      fontSize: 11,
+      lineHeight: 16,
+      marginTop: 3,
+    },
     statusPill: {
       paddingHorizontal: 10,
       paddingVertical: 4,
       borderRadius: 12,
+      marginLeft: 8,
+      flexShrink: 0,
     },
     statusPillText: {
       fontSize: 10,

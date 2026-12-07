@@ -1,7 +1,9 @@
+import { logger } from "@/lib/logger";
 import {useMemo,useState} from "react";
 import {
   ActivityIndicator,
   Alert,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -11,10 +13,9 @@ import {
   TextInput,
   View, RefreshControl} from "react-native";
 import {Ionicons} from "@expo/vector-icons";
-import {router} from "expo-router";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {colors, useTheme, ThemeColors} from "@/constants/theme";
-import {formatINR} from "@/lib/finance";
+import {formatCurrency} from "@/lib/finance";
 import {useFinanceStore} from "@/lib/store";
 import {Account,AccountType} from "@/lib/types";
 
@@ -37,7 +38,7 @@ const types:AccountType[]=[
   "investment"
 ];
 
-type Filter="all"|AccountType;
+type Filter="all"|"archived"|AccountType;
 
 function typeLabel(type:AccountType){
   switch(type){
@@ -63,12 +64,21 @@ export default function Accounts(){
   const s = useMemo(() => createStyles(colors), [colors, isLight]);
   const {
     accounts,
+    archivedAccounts,
+    transactions,
+    recurring,
+    savingsSweeps,
     addAccount,
     updateAccount,
     deleteAccount,
+    archiveAccount,
+    restoreAccount,
     refreshAccounts,
     triggerFullFinancialSync,
     isAutoSyncing,
+    hideBalances,
+    hiddenAccountBalanceIds,
+    setAccountBalanceHidden,
   }=useFinanceStore();
 
   const insets = useSafeAreaInsets();
@@ -90,10 +100,11 @@ export default function Accounts(){
 
   const filtered=useMemo(()=>{
     const q=search.trim().toLowerCase();
+    const source=filter==="archived"?archivedAccounts:accounts;
 
-    return accounts.filter(a=>{
+    return source.filter(a=>{
       const matchesType=
-        filter==="all" || a.type===filter;
+        filter==="all" || filter==="archived" || a.type===filter;
 
       const matchesSearch=
         !q ||
@@ -103,13 +114,10 @@ export default function Accounts(){
 
       return matchesType && matchesSearch;
     });
-  },[accounts,search,filter]);
+  },[accounts,archivedAccounts,search,filter]);
 
   const open=(account?:Account)=>{
-    console.log("ACCOUNTS OPEN CALLED", {
-      accountId: account?.id || null,
-      accountName: account?.name || null,
-    });
+    logger.info("ACCOUNTS OPEN CALLED");
 
     setEdit(account||null);
     setName(account?.name||"");
@@ -117,7 +125,7 @@ export default function Accounts(){
     setBalance(account?String(account.balance):"");
     setType(account?.type||"bank");
 
-    console.log("ACCOUNTS SETTING SHOW TRUE");
+    logger.info("ACCOUNTS SETTING SHOW TRUE");
     setShow(true);
   };
 
@@ -165,6 +173,28 @@ export default function Accounts(){
   };
 
   const confirmDelete=(account:Account)=>{
+    const linkedTransactions=transactions.filter(transaction=>
+      transaction.accountId===account.id||transaction.destinationAccountId===account.id
+    ).length;
+    const linkedRecurring=recurring.filter(rule=>rule.accountId===account.id).length;
+    const linkedSweeps=savingsSweeps.filter(sweep=>sweep.destinationAccountId===account.id).length+
+      Number(useFinanceStore.getState().savingsSweepSourceAccountId===account.id)+
+      Number(useFinanceStore.getState().savingsSweepDestinationAccountId===account.id);
+
+    if(linkedTransactions>0&&!linkedRecurring&&!linkedSweeps){
+      Alert.alert(
+        "Keep this account’s history?",
+        `${linkedTransactions} saved transaction(s) still use this account. Archive it to remove it from active balances and payment choices while keeping its history. You can restore it from the Archived filter.`,
+        [
+          {text:"Cancel",style:"cancel"},
+          {text:"Archive account",onPress:()=>{
+            if(!archiveAccount(account.id))Alert.alert("Could not archive account","Update any recurring rules or Savings setup that still uses this account, then try again.");
+          }},
+        ]
+      );
+      return;
+    }
+
     Alert.alert(
       "Delete account?",
       `This will remove "${account.name}" from Finance OS.`,
@@ -176,11 +206,27 @@ export default function Accounts(){
         {
           text:"Delete",
           style:"destructive",
-          onPress:()=>deleteAccount(account.id)
+          onPress:()=>{
+            const removed=deleteAccount(account.id);
+            if(!removed){
+              const references=[];
+              if(linkedTransactions)references.push(`${linkedTransactions} transaction(s)`);
+              if(linkedRecurring)references.push(`${linkedRecurring} recurring rule(s)`);
+              if(linkedSweeps)references.push("Savings automation");
+              Alert.alert(
+                "Account is in use",
+                `${references.join(", ")||"Saved records"} still use this account. Update recurring rules or Savings automation first. Transaction history is kept safe.`
+              );
+            }else{
+              Alert.alert("Account deleted", `${account.name} was removed.`);
+            }
+          }
         }
       ]
     );
   };
+
+  const showingArchived=filter==="archived";
 
   const refresh=async()=>{
     if(refreshing)return;
@@ -241,8 +287,10 @@ export default function Accounts(){
                 try {
                   const res = await triggerFullFinancialSync();
                   Alert.alert(
-                    "Accounts Synced",
-                    `Synced ${res.accountsSynced} bank accounts and cards.\n\nTransactions reconciled and live balances updated.`
+                    res.success ? "Cloud Sync Complete" : "Sync Not Complete",
+                    res.success
+                      ? `Synced ${res.accountsSynced ?? 0} local account record(s) with your cloud backup.`
+                      : res.message
                   );
                 } catch (err: any) {
                   Alert.alert("Sync Error", err?.message || "Failed to sync accounts.");
@@ -250,7 +298,7 @@ export default function Accounts(){
               }}
               disabled={isAutoSyncing}
               accessibilityRole="button"
-              accessibilityLabel="Sync All Accounts"
+              accessibilityLabel="Sync cloud records"
             >
               {isAutoSyncing ? (
                 <ActivityIndicator size="small" color={colors.primary} />
@@ -263,7 +311,7 @@ export default function Accounts(){
               style={s.add}
               activeOpacity={0.7}
               onPress={()=>{
-                console.log("ADD ACCOUNT TOUCHABLE PRESS");
+                logger.info("ADD ACCOUNT TOUCHABLE PRESS");
                 open();
               }}
               accessibilityRole="button"
@@ -304,7 +352,7 @@ export default function Accounts(){
                 }
               ]}
             >
-              {formatINR(totalBalance)}
+              {formatCurrency(totalBalance,hideBalances)}
             </Text>
 
             <Text style={s.accountCount}>
@@ -397,6 +445,16 @@ export default function Accounts(){
               </Text>
             </Pressable>
           ))}
+          <Pressable
+            onPress={()=>setFilter("archived")}
+            style={[s.filterChip,filter==="archived"&&s.filterActive]}
+            accessibilityRole="button"
+            accessibilityLabel="Show archived accounts"
+            accessibilityState={{selected:filter==="archived"}}
+          >
+            <Ionicons name="archive-outline" size={15} color={filter==="archived"?colors.primary:colors.secondary}/>
+            <Text style={[s.filterText,filter==="archived"&&s.filterTextActive]}>Archived</Text>
+          </Pressable>
         </ScrollView>
 
         {/* RESULT COUNT */}
@@ -468,7 +526,9 @@ export default function Accounts(){
 
                   <View style={s.badge}>
                     <Text style={s.badgeText}>
-                      {account.connected
+                      {showingArchived
+                        ? "Archived"
+                        : account.connected
                         ? "Connected"
                         : "Manual"}
                     </Text>
@@ -476,51 +536,71 @@ export default function Accounts(){
                 </View>
               </View>
 
-              <Text
-                style={[
-                  s.amount,
-                  {
-                    color:
-                      account.balance<0
-                        ? colors.red
-                        : colors.text
-                  }
-                ]}
-                numberOfLines={1}
+              <Pressable
+                style={s.balanceVisibility}
+                onPress={()=>setAccountBalanceHidden(account.id,!hiddenAccountBalanceIds.includes(account.id))}
+                accessibilityRole="button"
+                accessibilityLabel={`${hiddenAccountBalanceIds.includes(account.id)?"Show":"Hide"} ${account.name} balance`}
+                accessibilityHint="Changes visibility of this account balance on Home and Accounts."
               >
-                {formatINR(account.balance)}
-              </Text>
+                <Text
+                  style={[
+                    s.amount,
+                    {
+                      color:
+                        account.balance<0
+                          ? colors.red
+                          : colors.text
+                    }
+                  ]}
+                  numberOfLines={1}
+                >
+                  {formatCurrency(account.balance,hideBalances||hiddenAccountBalanceIds.includes(account.id))}
+                </Text>
+                <View style={s.balanceVisibilityHint}>
+                  <Ionicons name={hiddenAccountBalanceIds.includes(account.id)?"eye-outline":"eye-off-outline"} size={13} color={colors.secondary} />
+                  <Text style={s.balanceVisibilityText}>{hiddenAccountBalanceIds.includes(account.id)?"Show balance":"Hide balance"}</Text>
+                </View>
+              </Pressable>
             </View>
 
             {/* ACTIONS */}
             <View style={s.actions}>
-              <Pressable
-                style={s.editButton}
-                onPress={()=>open(account)}
-              >
-                <Ionicons
-                  name="create-outline"
-                  size={17}
-                  color={colors.primary}
-                />
-                <Text style={s.editText}>
-                  Edit
-                </Text>
-              </Pressable>
+              {showingArchived ? (
+                <Pressable
+                  style={s.editButton}
+                  onPress={() => {
+                    if (!restoreAccount(account.id)) Alert.alert("Could not restore account", "Please try again.");
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Restore ${account.name} to active accounts`}
+                >
+                  <Ionicons name="refresh-outline" size={17} color={colors.primary} />
+                  <Text style={s.editText}>Restore account</Text>
+                </Pressable>
+              ) : (
+                <>
+                  <Pressable
+                    style={s.editButton}
+                    onPress={()=>open(account)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Edit ${account.name}`}
+                  >
+                    <Ionicons name="create-outline" size={17} color={colors.primary} />
+                    <Text style={s.editText}>Edit</Text>
+                  </Pressable>
 
-              <Pressable
-                style={s.deleteButton}
-                onPress={()=>confirmDelete(account)}
-              >
-                <Ionicons
-                  name="trash-outline"
-                  size={17}
-                  color={colors.red}
-                />
-                <Text style={s.deleteText}>
-                  Delete
-                </Text>
-              </Pressable>
+                  <Pressable
+                    style={s.deleteButton}
+                    onPress={()=>confirmDelete(account)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Delete ${account.name}`}
+                  >
+                    <Ionicons name="trash-outline" size={17} color={colors.red} />
+                    <Text style={s.deleteText}>Delete</Text>
+                  </Pressable>
+                </>
+              )}
             </View>
           </View>
         ))}
@@ -531,7 +611,9 @@ export default function Accounts(){
             <View style={s.emptyIcon}>
               <Ionicons
                 name={
-                  accounts.length===0
+                  showingArchived
+                    ? "archive-outline"
+                    : accounts.length===0
                     ? "wallet-outline"
                     : "search-outline"
                 }
@@ -541,58 +623,31 @@ export default function Accounts(){
             </View>
 
             <Text style={s.emptyTitle}>
-              {accounts.length===0
+              {showingArchived
+                ? "No archived accounts"
+                : accounts.length===0
                 ? "No accounts yet"
                 : "No accounts found"}
             </Text>
 
             <Text style={s.emptyText}>
-              {accounts.length===0
+              {showingArchived
+                ? "Accounts you archive will appear here, with their transaction history kept safe."
+                : accounts.length===0
                 ? "Add your first bank, cash, card, wallet or investment account."
                 : "Try another search or clear your filters."}
             </Text>
 
-            {accounts.length===0&&(
+            {!showingArchived&&accounts.length===0&&(
               <View style={s.emptyActionsGroup}>
-                <Pressable
-                  style={s.emptyButtonPrimary}
-                  onPress={()=>router.push("/connections")}
-                >
+                <Pressable style={s.emptyButtonPrimary} onPress={()=>open()}>
                   <Ionicons
-                    name="link"
+                    name="add-circle-outline"
                     size={17}
                     color="#fff"
                   />
                   <Text style={s.emptyButtonPrimaryText}>
-                    Link via RBI Account Aggregator
-                  </Text>
-                </Pressable>
-
-                <Pressable
-                  style={s.emptyButtonSecondary}
-                  onPress={()=>router.push("/sms-tracker")}
-                >
-                  <Ionicons
-                    name="chatbubbles-outline"
-                    size={17}
-                    color={colors.primary}
-                  />
-                  <Text style={s.emptyButtonSecondaryText}>
-                    Live SMS & Statement Sync
-                  </Text>
-                </Pressable>
-
-                <Pressable
-                  style={s.emptyButtonGhost}
-                  onPress={()=>open()}
-                >
-                  <Ionicons
-                    name="add-circle-outline"
-                    size={17}
-                    color={colors.secondary}
-                  />
-                  <Text style={s.emptyButtonGhostText}>
-                    Add Account Manually
+                    Add account
                   </Text>
                 </Pressable>
               </View>
@@ -603,7 +658,7 @@ export default function Accounts(){
       </ScrollView>
 
       {/* ADD / EDIT SHEET */}
-      {show&&(
+      <Modal visible={show} transparent animationType="slide" onRequestClose={close}>
         <View style={s.overlay}>
           <View style={s.sheet}>
 
@@ -740,7 +795,7 @@ export default function Accounts(){
 
           </View>
         </View>
-      )}
+      </Modal>
     </View>
   );
 }
@@ -998,6 +1053,26 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     flexShrink:0
   },
 
+  balanceVisibility:{
+    alignItems:"flex-end",
+    minWidth:110,
+    maxWidth:150,
+    marginLeft:6
+  },
+
+  balanceVisibilityHint:{
+    flexDirection:"row",
+    alignItems:"center",
+    gap:4,
+    marginTop:4
+  },
+
+  balanceVisibilityText:{
+    color:colors.secondary,
+    fontSize:9,
+    fontWeight:"700"
+  },
+
   actions:{
     flexDirection:"row",
     borderTopWidth:1,
@@ -1136,12 +1211,8 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
   overlay:{
-    position:"absolute",
-    left:0,
-    right:0,
-    top:0,
-    bottom:0,
-    backgroundColor:"rgba(23,32,51,.35)",
+    flex:1,
+    backgroundColor:"rgba(23,32,51,.55)",
     justifyContent:"flex-end"
   },
 

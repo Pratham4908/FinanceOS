@@ -1,3 +1,4 @@
+import { logger } from "./logger";
 import NetInfo from "@react-native-community/netinfo";
 import {loadSyncQueue,removeSyncOperation,updateSyncOperation,SyncOperation} from "./syncQueue";
 import {supabase} from "./supabase";
@@ -44,10 +45,7 @@ export async function processSyncQueue():Promise<EngineResult>{
        typeof op.entityId==="string" &&
        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(op.entityId)
      ){
-       console.log(
-         "SYNC SKIP LEGACY BUDGET ID",
-         op.entityId
-       );
+       logger.info("SYNC SKIP LEGACY BUDGET ID");
      }else{
        row.id=op.entityId;
      }

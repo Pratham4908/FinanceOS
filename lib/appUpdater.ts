@@ -1,11 +1,17 @@
 import { Platform } from "react-native";
+import Constants from "expo-constants";
 import * as FileSystem from "expo-file-system";
 import * as IntentLauncher from "expo-intent-launcher";
 import * as Linking from "expo-linking";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-export const CURRENT_APP_VERSION = "1.0.0";
-export const CURRENT_APP_BUILD = 1001;
+const nativeBuild = Number(Constants?.nativeBuildVersion);
+export const CURRENT_APP_VERSION =
+  typeof Constants?.expoConfig?.version === "string" && Constants.expoConfig.version.trim()
+    ? Constants.expoConfig.version.trim()
+    : "0.1.0";
+export const CURRENT_APP_BUILD =
+  Number.isFinite(nativeBuild) && nativeBuild > 0 ? nativeBuild : 2034;
 
 const DISMISSED_UPDATE_KEY = "financeos_dismissed_update_version";
 

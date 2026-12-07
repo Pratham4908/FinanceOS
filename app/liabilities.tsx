@@ -325,11 +325,13 @@ export default function Liabilities(){
           <Pressable
             style={s.add}
             onPress={openCreate}
+            accessibilityRole="button"
+            accessibilityLabel="Add liability"
           >
             <Ionicons
               name="add"
               size={24}
-              color="#fff"
+              color={colors.onPrimary}
             />
           </Pressable>
 
@@ -712,7 +714,14 @@ export default function Liabilities(){
           </View>
         </Modal>
 
-        )}{paymentFor&&(
+        )}
+
+        <Modal
+          visible={Boolean(paymentFor)}
+          transparent
+          animationType="slide"
+          onRequestClose={closePayment}
+        >
 
         <View style={s.overlay}>
 
@@ -727,10 +736,10 @@ export default function Liabilities(){
                 </Text>
 
                 <Text style={s.sheetSub}>
-                  {paymentFor.name}
+                  {paymentFor?.name || ""}
                   {" · "}
                   {formatINR(
-                    paymentFor.outstandingAmount
+                    paymentFor?.outstandingAmount || 0
                   )}{" "}
                   outstanding
                 </Text>
@@ -839,7 +848,7 @@ export default function Liabilities(){
 
         </View>
 
-      )}
+      </Modal>
 
     </View>
   );
@@ -899,7 +908,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
   summary:{
-    backgroundColor:colors.deepBlue,
+    backgroundColor:colors.heroBg,
     borderRadius:22,
     padding:20,
     marginBottom:14
@@ -913,13 +922,13 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontSize:10,
     fontWeight:"900",
     letterSpacing:1,
-    color:"#DCE9FF"
+    color:colors.heroSubText
   },
 
   summaryValue:{
     fontSize:30,
     fontWeight:"900",
-    color:"#fff",
+    color:colors.heroText,
     marginTop:5
   },
 
@@ -935,13 +944,13 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontSize:9,
     fontWeight:"900",
     letterSpacing:.6,
-    color:"#DCE9FF"
+    color:colors.heroSubText
   },
 
   smallValue:{
     fontSize:13,
     fontWeight:"800",
-    color:"#fff",
+    color:colors.heroText,
     marginTop:3
   },
 
@@ -1091,7 +1100,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
   sheet:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     borderTopLeftRadius:26,
     borderTopRightRadius:26,
     padding:20,
@@ -1176,7 +1185,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
   saveText:{
-    color:"#fff",
+    color:colors.onPrimary,
     fontWeight:"900"
   },
 

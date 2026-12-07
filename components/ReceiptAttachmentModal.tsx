@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   Image,
@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
+import { ThemeColors, useTheme } from "../constants/theme";
 import { Transaction } from "../lib/types";
 import { useFinanceStore } from "../lib/store";
 
@@ -37,6 +38,8 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
   transaction,
   onClose,
 }) => {
+  const { colors, isLight } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isLight), [colors, isLight]);
   const { updateTransaction } = useFinanceStore();
 
   const [note, setNote] = useState("");
@@ -96,15 +99,14 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
     setCustomTagInput("");
   };
 
-  const handleGenerateDigitalInvoice = () => {
+  const handleGenerateReferenceCard = () => {
     try {
       if (Platform.OS !== "web") {
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       }
     } catch {}
-    // Simulated digital receipt voucher generated on device
-    const invoiceId = `INV-${transaction.id.slice(0, 8).toUpperCase()}`;
-    setReceiptUri(`digital-voucher:${invoiceId}`);
+    const refId = `REF-${transaction.id.slice(0, 8).toUpperCase()}`;
+    setReceiptUri(`ref-note:${refId}`);
     if (!tags.includes("#reimbursable")) {
       setTags([...tags, "#reimbursable"]);
     }
@@ -175,11 +177,11 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
           <View style={styles.header}>
             <View style={styles.headerLeft}>
               <View style={styles.headerIconBadge}>
-                <Ionicons name="receipt-outline" size={20} color="#10B981" />
+                <Ionicons name="receipt-outline" size={20} color={colors.green} />
               </View>
               <View>
                 <Text style={styles.title}>Receipt & Notes</Text>
-                <Text style={styles.subtitle}>Audit Vault & Expense Documentation</Text>
+                <Text style={styles.subtitle}>Transaction Notes, Tags & Reference</Text>
               </View>
             </View>
             <Pressable
@@ -188,7 +190,7 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
               accessibilityRole="button"
               accessibilityLabel="Close"
             >
-              <Ionicons name="close" size={22} color="#94A3B8" />
+              <Ionicons name="close" size={22} color={colors.secondary} />
             </Pressable>
           </View>
 
@@ -203,7 +205,7 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
             <Text
               style={[
                 styles.txAmount,
-                { color: transaction.type === "expense" ? "#F43F5E" : "#10B981" },
+                { color: transaction.type === "expense" ? colors.red : colors.green },
               ]}
             >
               {formattedAmount}
@@ -212,31 +214,33 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
 
           <ScrollView style={styles.scrollArea} showsVerticalScrollIndicator={false}>
             {/* Receipt Section */}
-            <Text style={styles.sectionTitle}>RECEIPT / INVOICE ATTACHMENT</Text>
+            <Text style={styles.sectionTitle}>REFERENCE & DOCUMENTATION</Text>
 
             {receiptUri ? (
               <View style={styles.receiptPreviewContainer}>
-                {receiptUri.startsWith("digital-voucher:") ? (
+                {receiptUri.startsWith("digital-voucher:") || receiptUri.startsWith("ref-note:") ? (
                   <View style={styles.digitalVoucherBox}>
                     <View style={styles.voucherHeader}>
-                      <Ionicons name="shield-checkmark" size={18} color="#10B981" />
-                      <Text style={styles.voucherTitle}>VERIFIED DIGITAL TAX INVOICE</Text>
+                      <Ionicons name="document-text" size={18} color={colors.green} />
+                      <Text style={styles.voucherTitle}>LOCAL RECEIPT REFERENCE</Text>
                     </View>
-                    <Text style={styles.voucherId}>{receiptUri.replace("digital-voucher:", "")}</Text>
+                    <Text style={styles.voucherId}>
+                      {receiptUri.replace("digital-voucher:", "").replace("ref-note:", "")}
+                    </Text>
                     <View style={styles.voucherDivider} />
                     <View style={styles.voucherRow}>
                       <Text style={styles.voucherLabel}>Merchant:</Text>
-                      <Text style={styles.voucherVal}>{transaction.merchant || "Direct Transfer"}</Text>
+                      <Text style={styles.voucherVal}>{transaction.merchant || "Direct Entry"}</Text>
                     </View>
                     <View style={styles.voucherRow}>
-                      <Text style={styles.voucherLabel}>Net Total:</Text>
-                      <Text style={[styles.voucherVal, { color: "#10B981", fontWeight: "800" }]}>
+                      <Text style={styles.voucherLabel}>Amount:</Text>
+                      <Text style={[styles.voucherVal, { color: colors.green, fontWeight: "800" }]}>
                         ₹{transaction.amount.toLocaleString("en-IN")}
                       </Text>
                     </View>
                     <View style={styles.voucherRow}>
-                      <Text style={styles.voucherLabel}>Audit Hash:</Text>
-                      <Text style={styles.voucherHash}>SHA256-{transaction.id.slice(0, 16)}</Text>
+                      <Text style={styles.voucherLabel}>Entry ID:</Text>
+                      <Text style={styles.voucherHash}>{transaction.id.slice(0, 18)}</Text>
                     </View>
                   </View>
                 ) : (
@@ -260,31 +264,31 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
                     style={styles.removeReceiptBtn}
                     onPress={() => setReceiptUri(undefined)}
                     accessibilityRole="button"
-                    accessibilityLabel="Remove receipt attachment"
+                    accessibilityLabel="Remove reference attachment"
                   >
-                    <Ionicons name="trash-outline" size={14} color="#F43F5E" />
-                    <Text style={styles.removeReceiptText}>Remove Receipt</Text>
+                    <Ionicons name="trash-outline" size={14} color={colors.red} />
+                    <Text style={styles.removeReceiptText}>Remove Reference</Text>
                   </Pressable>
                 </View>
               </View>
             ) : (
               <View style={styles.emptyReceiptDropzone}>
                 <View style={styles.dropzoneIconBox}>
-                  <Ionicons name="camera-outline" size={26} color="#64748B" />
+                  <Ionicons name="document-attach-outline" size={26} color={colors.muted} />
                 </View>
-                <Text style={styles.dropzoneTitle}>No Receipt Attached</Text>
+                <Text style={styles.dropzoneTitle}>No Reference Card Attached</Text>
                 <Text style={styles.dropzoneSubtitle}>
-                  Keep proof of purchase for taxes, reimbursements, and warranties.
+                  Keep a structured reference tag & note for expense reimbursements or tracking.
                 </Text>
                 <View style={styles.dropzoneBtnRow}>
                   <Pressable
                     style={styles.generateVoucherBtn}
-                    onPress={handleGenerateDigitalInvoice}
+                    onPress={handleGenerateReferenceCard}
                     accessibilityRole="button"
-                    accessibilityLabel="Generate Digital Invoice"
+                    accessibilityLabel="Attach Reference Card"
                   >
-                    <Ionicons name="document-text-outline" size={15} color="#10B981" />
-                    <Text style={styles.generateVoucherText}>Generate Tax Voucher</Text>
+                    <Ionicons name="document-text-outline" size={15} color={colors.green} />
+                    <Text style={styles.generateVoucherText}>Attach Reference Card</Text>
                   </Pressable>
                 </View>
               </View>
@@ -302,7 +306,7 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
                   accessibilityLabel={`Remove tag ${tag}`}
                 >
                   <Text style={styles.activeTagText}>{tag}</Text>
-                  <Ionicons name="close-circle" size={14} color="#10B981" />
+                  <Ionicons name="close-circle" size={14} color={colors.green} />
                 </Pressable>
               ))}
             </View>
@@ -317,7 +321,7 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
                   accessibilityRole="button"
                   accessibilityLabel={`Add tag ${p}`}
                 >
-                  <Ionicons name="add" size={12} color="#94A3B8" />
+                  <Ionicons name="add" size={12} color={colors.secondary} />
                   <Text style={styles.presetTagText}>{p}</Text>
                 </Pressable>
               ))}
@@ -328,7 +332,7 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
               <TextInput
                 style={styles.customTagInput}
                 placeholder="Add custom tag (e.g. #trip)"
-                placeholderTextColor="#64748B"
+                placeholderTextColor={colors.muted}
                 value={customTagInput}
                 onChangeText={setCustomTagInput}
                 onSubmitEditing={handleAddCustomTag}
@@ -348,7 +352,7 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
             <TextInput
               style={styles.notesInput}
               placeholder="Add memo, warranty details, or client name..."
-              placeholderTextColor="#64748B"
+              placeholderTextColor={colors.muted}
               value={note}
               onChangeText={setNote}
               multiline
@@ -361,7 +365,7 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
           <Pressable
             style={[
               styles.saveBtn,
-              savedSuccess && { backgroundColor: "#10B981" },
+              savedSuccess && { backgroundColor: colors.green },
             ]}
             onPress={handleSave}
             accessibilityRole="button"
@@ -370,10 +374,10 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
             <Ionicons
               name={savedSuccess ? "checkmark-circle" : "save-outline"}
               size={18}
-              color="#000000"
+              color={colors.onPrimary}
             />
             <Text style={styles.saveBtnText}>
-              {savedSuccess ? "Attachments Saved!" : "Save Attachments & Notes"}
+              {savedSuccess ? "Notes & Tags Saved!" : "Save Attachments & Notes"}
             </Text>
           </Pressable>
         </Animated.View>
@@ -382,21 +386,21 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isLight: boolean) => StyleSheet.create({
   overlay: {
     flex: 1,
     justifyContent: "flex-end",
-    backgroundColor: "rgba(0, 0, 0, 0.75)",
+    backgroundColor: isLight ? "rgba(15, 23, 42, 0.45)" : "rgba(0, 0, 0, 0.75)",
   },
   backdrop: {
     ...StyleSheet.absoluteFillObject,
   },
   container: {
-    backgroundColor: "#0B0F19",
+    backgroundColor: colors.card,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.12)",
+    borderColor: colors.border,
     paddingHorizontal: 20,
     paddingTop: 20,
     paddingBottom: Platform.OS === "ios" ? 36 : 24,
@@ -417,34 +421,34 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: "rgba(16, 185, 129, 0.15)",
+    backgroundColor: colors.lightGreen,
     alignItems: "center",
     justifyContent: "center",
   },
   title: {
     fontSize: 17,
     fontWeight: "700",
-    color: "#F8FAFC",
+    color: colors.text,
   },
   subtitle: {
     fontSize: 12,
-    color: "#94A3B8",
+    color: colors.secondary,
     marginTop: 2,
   },
   closeBtn: {
     padding: 6,
     borderRadius: 8,
-    backgroundColor: "rgba(255, 255, 255, 0.05)",
+    backgroundColor: colors.surface,
   },
   txSummaryCard: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "rgba(255, 255, 255, 0.04)",
+    backgroundColor: colors.cardElevated,
     borderRadius: 16,
     padding: 14,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: colors.border,
     marginBottom: 16,
   },
   txSummaryLeft: {
@@ -453,11 +457,11 @@ const styles = StyleSheet.create({
   txMerchant: {
     fontSize: 15,
     fontWeight: "700",
-    color: "#F8FAFC",
+    color: colors.text,
   },
   txCategory: {
     fontSize: 12,
-    color: "#94A3B8",
+    color: colors.secondary,
     marginTop: 2,
   },
   txAmount: {
@@ -471,7 +475,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: "800",
     letterSpacing: 1,
-    color: "#64748B",
+    color: colors.muted,
     marginBottom: 10,
   },
   emptyReceiptDropzone: {
@@ -481,14 +485,14 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1.5,
     borderStyle: "dashed",
-    borderColor: "rgba(255, 255, 255, 0.14)",
-    backgroundColor: "rgba(255, 255, 255, 0.02)",
+    borderColor: colors.border,
+    backgroundColor: colors.cardElevated,
   },
   dropzoneIconBox: {
     width: 48,
     height: 48,
     borderRadius: 14,
-    backgroundColor: "rgba(255, 255, 255, 0.05)",
+    backgroundColor: colors.surface,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 8,
@@ -496,11 +500,11 @@ const styles = StyleSheet.create({
   dropzoneTitle: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#F8FAFC",
+    color: colors.text,
   },
   dropzoneSubtitle: {
     fontSize: 11,
-    color: "#94A3B8",
+    color: colors.secondary,
     textAlign: "center",
     marginTop: 4,
     marginBottom: 12,
@@ -517,28 +521,28 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 10,
-    backgroundColor: "rgba(16, 185, 129, 0.15)",
+    backgroundColor: colors.lightGreen,
     borderWidth: 1,
-    borderColor: "rgba(16, 185, 129, 0.3)",
+    borderColor: isLight ? "rgba(5, 150, 105, 0.35)" : "rgba(16, 185, 129, 0.3)",
   },
   generateVoucherText: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#10B981",
+    color: colors.green,
   },
   receiptPreviewContainer: {
     borderRadius: 16,
     overflow: "hidden",
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.1)",
-    backgroundColor: "rgba(15, 23, 42, 0.6)",
+    borderColor: colors.border,
+    backgroundColor: colors.cardElevated,
     padding: 14,
   },
   digitalVoucherBox: {
     borderRadius: 12,
-    backgroundColor: "#070B14",
+    backgroundColor: colors.backgroundElevated,
     borderWidth: 1,
-    borderColor: "rgba(16, 185, 129, 0.25)",
+    borderColor: isLight ? "rgba(5, 150, 105, 0.3)" : "rgba(16, 185, 129, 0.25)",
     padding: 14,
   },
   voucherHeader: {
@@ -549,19 +553,19 @@ const styles = StyleSheet.create({
   voucherTitle: {
     fontSize: 10,
     fontWeight: "800",
-    color: "#10B981",
+    color: colors.green,
     letterSpacing: 0.5,
   },
   voucherId: {
     fontSize: 14,
     fontWeight: "800",
-    color: "#F8FAFC",
+    color: colors.text,
     fontFamily: Platform.OS === "ios" ? "Courier" : "monospace",
     marginTop: 4,
   },
   voucherDivider: {
     height: 1,
-    backgroundColor: "rgba(255, 255, 255, 0.08)",
+    backgroundColor: colors.border,
     marginVertical: 10,
   },
   voucherRow: {
@@ -571,15 +575,15 @@ const styles = StyleSheet.create({
   },
   voucherLabel: {
     fontSize: 11,
-    color: "#94A3B8",
+    color: colors.secondary,
   },
   voucherVal: {
     fontSize: 11,
-    color: "#F8FAFC",
+    color: colors.text,
   },
   voucherHash: {
     fontSize: 10,
-    color: "#64748B",
+    color: colors.muted,
     fontFamily: Platform.OS === "ios" ? "Courier" : "monospace",
   },
   imageZoomWrapper: {
@@ -624,7 +628,7 @@ const styles = StyleSheet.create({
   },
   removeReceiptText: {
     fontSize: 11,
-    color: "#F43F5E",
+    color: colors.red,
     fontWeight: "600",
   },
   tagsContainer: {
@@ -640,14 +644,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 10,
-    backgroundColor: "rgba(16, 185, 129, 0.15)",
+    backgroundColor: colors.lightGreen,
     borderWidth: 1,
-    borderColor: "rgba(16, 185, 129, 0.35)",
+    borderColor: isLight ? "rgba(5, 150, 105, 0.35)" : "rgba(16, 185, 129, 0.35)",
   },
   activeTagText: {
     fontSize: 11,
     fontWeight: "700",
-    color: "#10B981",
+    color: colors.green,
   },
   presetTagsRow: {
     flexDirection: "row",
@@ -660,14 +664,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
-    backgroundColor: "rgba(255, 255, 255, 0.05)",
+    backgroundColor: colors.cardElevated,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: colors.border,
     marginRight: 6,
   },
   presetTagText: {
     fontSize: 11,
-    color: "#94A3B8",
+    color: colors.secondary,
   },
   customTagRow: {
     flexDirection: "row",
@@ -675,19 +679,19 @@ const styles = StyleSheet.create({
   },
   customTagInput: {
     flex: 1,
-    backgroundColor: "rgba(255, 255, 255, 0.05)",
+    backgroundColor: colors.background,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: colors.border,
     paddingHorizontal: 12,
     paddingVertical: 8,
     fontSize: 12,
-    color: "#F8FAFC",
+    color: colors.text,
   },
   addTagBtn: {
-    backgroundColor: "rgba(56, 189, 248, 0.2)",
+    backgroundColor: colors.lightBlue,
     borderWidth: 1,
-    borderColor: "rgba(56, 189, 248, 0.4)",
+    borderColor: colors.borderStrong,
     borderRadius: 10,
     paddingHorizontal: 14,
     alignItems: "center",
@@ -696,16 +700,16 @@ const styles = StyleSheet.create({
   addTagBtnText: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#38BDF8",
+    color: colors.primary,
   },
   notesInput: {
-    backgroundColor: "rgba(255, 255, 255, 0.05)",
+    backgroundColor: colors.background,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: colors.border,
     padding: 12,
     fontSize: 13,
-    color: "#F8FAFC",
+    color: colors.text,
     minHeight: 70,
   },
   saveBtn: {
@@ -716,12 +720,12 @@ const styles = StyleSheet.create({
     marginTop: 16,
     paddingVertical: 14,
     borderRadius: 14,
-    backgroundColor: "#38BDF8",
+    backgroundColor: colors.primary,
   },
   saveBtnText: {
     fontSize: 14,
     fontWeight: "800",
-    color: "#000000",
+    color: colors.onPrimary,
   },
 });
 

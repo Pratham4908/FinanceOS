@@ -1,3 +1,4 @@
+import { logger } from "./logger";
 import {supabase} from "./supabase";
 import {useFinanceStore} from "./store";
 import {
@@ -19,7 +20,7 @@ export function subscribeToFinanceChanges(
 
   setRealtimeStatus("connecting");
 
-  console.log("REALTIME START");
+  logger.info("REALTIME START");
 
   const channel=supabase
     .channel("finance-os-private")
@@ -152,10 +153,7 @@ export function subscribeToFinanceChanges(
                 )
             });
 
-            console.log(
-              "REALTIME BUDGET DELETE",
-              row.id
-            );
+            logger.info("REALTIME BUDGET DELETE");
 
             return;
           }
@@ -196,25 +194,12 @@ export function subscribeToFinanceChanges(
 
           }
 
-          console.log(
-            "REALTIME BUDGET UPSERT",
-            budget.id,
-            budget.category,
-            budget.monthlyLimit
-          );
+          logger.info("REALTIME BUDGET UPSERT");
         }
       )
     .subscribe((status,error)=>{
 
-      console.log(
-        "REALTIME STATUS",
-        status,
-        error ? {
-          message:error.message,
-          name:error.name,
-          details:error
-        } : null
-      );
+      logger.info("REALTIME STATUS");
 
       if(status==="SUBSCRIBED"){
         setRealtimeStatus("connected");
@@ -232,10 +217,7 @@ export function subscribeToFinanceChanges(
            * Supabase may reconnect and emit SUBSCRIBED shortly after.
            * Keep the channel in a connecting state while recovery occurs.
            */
-          console.warn(
-            "REALTIME CHANNEL ERROR — RETRYING",
-            error?.message || error
-          );
+          logger.warn("REALTIME CHANNEL ERROR — RETRYING");
 
           setRealtimeStatus("connecting");
         }
@@ -243,20 +225,14 @@ export function subscribeToFinanceChanges(
     });
 
   return()=>{
-    console.log("REALTIME CLEANUP");
+    logger.info("REALTIME CLEANUP");
 
     void supabase!.removeChannel(channel)
       .then(result=>{
-        console.log(
-          "REALTIME REMOVE RESULT",
-          result
-        );
+        logger.info("REALTIME REMOVE RESULT");
       })
       .catch(error=>{
-        console.error(
-          "REALTIME REMOVE FAILED",
-          error
-        );
+        logger.error("REALTIME REMOVE FAILED");
       });
   };
 }

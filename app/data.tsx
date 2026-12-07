@@ -1,5 +1,6 @@
-import React from "react";
+import React, { useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Platform,
   Pressable,
@@ -12,14 +13,19 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors } from "@/constants/theme";
+import { ThemeColors, useTheme } from "@/constants/theme";
 import { useFinanceStore } from "@/lib/store";
 import { pickTextFile, shareTextFile } from "@/lib/fileTransfer";
 import { csvToTransactions, validateBackup } from "@/lib/io";
+import { pullAll } from "@/lib/cloud";
+import { isSupabaseConfigured } from "@/lib/supabase";
 
 export default function Data() {
+  const { colors, isLight } = useTheme();
+  const s = useMemo(() => createStyles(colors), [colors, isLight]);
   const insets = useSafeAreaInsets();
-  const { exportJSON, exportCSV, importTransactions, importBackup } = useFinanceStore();
+  const { exportJSON, exportCSV, importTransactions, importBackup, syncFromCloud } = useFinanceStore();
+  const [restoringCloud, setRestoringCloud] = useState(false);
 
   const exportJSONFile = async () => {
     const ok = await shareTextFile("finance-os-backup.json", exportJSON(), "application/json");
@@ -34,19 +40,70 @@ export default function Data() {
   const importFile = async () => {
     const text = await pickTextFile();
     if (!text) return;
+    let data: unknown;
     try {
-      const data = JSON.parse(text);
-      if (!validateBackup(data)) throw new Error("Invalid Finance OS backup");
+      data = JSON.parse(text);
+    } catch {
+      data = undefined;
+    }
+    if (data !== undefined) {
+      if (!validateBackup(data)) {
+        Alert.alert("Import Error", "The JSON file is not a valid Finance OS backup.");
+        return;
+      }
       const ok = importBackup(data);
       Alert.alert(
         ok ? "Import Complete" : "Import Failed",
         ok ? "Your backup was restored locally." : "The backup could not be applied."
       );
-    } catch {
-      const rows = csvToTransactions(text);
-      const n = importTransactions(rows);
-      Alert.alert("CSV Import", `${n} new transactions imported.`);
+      return;
     }
+    const rows = csvToTransactions(text);
+    const n = importTransactions(rows);
+    Alert.alert(
+      "CSV Import",
+      rows.length > 0
+        ? `${n} new transactions imported. Check account IDs and duplicates if none were added.`
+        : "No valid transaction rows found. Check the supported CSV columns and values."
+    );
+  };
+
+  const restoreCloud = () => {
+    if (!isSupabaseConfigured()) {
+      Alert.alert("Cloud restore unavailable", "Cloud sync is not configured in this build. Your local records are unchanged.");
+      return;
+    }
+    Alert.alert(
+      "Merge from cloud?",
+      "FinanceOS will reconcile cloud records with records on this device. Matching records may be updated with cloud values; unmatched local records are kept. Unsynced local-only transactions may be sent to the signed-in cloud account. No records are deleted.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Merge records",
+          onPress: () => {
+            setRestoringCloud(true);
+            void pullAll()
+              .then(async (cloud) => {
+                if (!cloud) {
+                  Alert.alert("Cloud restore unavailable", "Sign in to the configured cloud account first. No local records were changed.");
+                  return;
+                }
+                const saved = await syncFromCloud(cloud);
+                if (!saved) {
+                  Alert.alert("Cloud records not saved", "The cloud data was retrieved, but FinanceOS couldn't confirm that the local merge was saved. Your existing data was not deleted; retry when storage is available.");
+                  return;
+                }
+                Alert.alert(
+                  "Cloud records merged",
+                  `Added missing records from the signed-in account. Cloud data included ${cloud.accounts?.length || 0} accounts and ${cloud.transactions?.length || 0} transactions. Local-only records were kept.`
+                );
+              })
+              .catch(() => Alert.alert("Cloud restore failed", "Could not retrieve cloud records. Your local records were not changed."))
+              .finally(() => setRestoringCloud(false));
+          },
+        },
+      ]
+    );
   };
 
   return (
@@ -80,14 +137,39 @@ export default function Data() {
         </View>
       </View>
 
-      <Text style={s.title}>Data & Portability</Text>
-      <Text style={s.sub}>Import, export and keep your financial records sovereign.</Text>
+      <Text style={s.title}>Data & Backups</Text>
+      <Text style={s.sub}>Export, restore, or import your financial records in one place.</Text>
+
+      {isSupabaseConfigured() ? (
+        <Pressable
+          style={({ pressed }) => [s.card, pressed && s.cardPressed, restoringCloud && { opacity: 0.72 }]}
+          onPress={restoreCloud}
+          disabled={restoringCloud}
+          accessibilityRole="button"
+          accessibilityLabel="Restore missing records from cloud"
+          accessibilityState={{ busy: restoringCloud, disabled: restoringCloud }}
+        >
+          <View style={s.icon}>
+            {restoringCloud ? <ActivityIndicator size="small" color={colors.primary} /> : <Ionicons name="cloud-download-outline" size={22} color={colors.primary} />}
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.name}>{restoringCloud ? "Restoring cloud records…" : "Merge cloud records"}</Text>
+            <Text style={s.meta}>Reconcile with your signed-in account; no records are deleted</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.secondary} />
+        </Pressable>
+      ) : (
+        <View style={s.note}>
+          <Ionicons name="cloud-offline-outline" size={18} color={colors.secondary} />
+          <Text style={s.noteText}>Cloud restore is unavailable until Supabase is configured. Your local data tools are ready below.</Text>
+        </View>
+      )}
 
       {[
         [
           "download-outline",
           "Export JSON Backup",
-          "Full encrypted structured Finance OS backup",
+          "Full structured FinanceOS backup",
           exportJSONFile,
         ],
         [
@@ -107,6 +189,9 @@ export default function Data() {
           style={({ pressed }) => [s.card, pressed && s.cardPressed]}
           key={a}
           onPress={fn}
+          accessibilityRole="button"
+          accessibilityLabel={`${a}: ${b}`}
+          accessibilityHint={`Opens ${a} on this device`}
         >
           <View style={s.icon}>
             <Ionicons name={i} size={22} color={colors.primary} />
@@ -129,7 +214,7 @@ export default function Data() {
   );
 }
 
-const s = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.background,

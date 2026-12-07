@@ -133,10 +133,10 @@ export function AppUpdateModal({
               onPress={handleUpdateNow}
             >
               {downloading ? (
-                <ActivityIndicator size="small" color="#000" />
+                <ActivityIndicator size="small" color={colors.onPrimary} />
               ) : (
                 <>
-                  <Ionicons name="cloud-download-outline" size={18} color="#000" />
+                  <Ionicons name="cloud-download-outline" size={18} color={colors.onPrimary} />
                   <Text style={s.primaryBtnText}>Update Directly Now</Text>
                 </>
               )}
@@ -320,7 +320,7 @@ function createStyles(colors: ThemeColors) {
     primaryBtnText: {
       fontSize: 14,
       fontWeight: "900",
-      color: "#000",
+      color: colors.onPrimary,
     },
     dismissBtn: {
       alignItems: "center",

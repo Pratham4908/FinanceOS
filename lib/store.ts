@@ -1,8 +1,9 @@
+import { logger } from "./logger";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {create} from "zustand";
 import {Account,Asset,Goal,Liability,Transaction,FixedDeposit,MonthlySavingsSweep} from "./types";
 import {applyTransactionToAccounts} from "./finance";
-import {spendingByCategory} from "./budget";
+import {calculateSavingsSweepBreakdown} from "./budget";
 import {
   saveAccount,
   saveTransaction,
@@ -25,8 +26,16 @@ import {
   pullAll,
   rememberCloudAccountId,
   resolveCloudAccountId,
-  purgeCloudUserData
+  setCloudUserScope
 } from "./cloud";
+import {
+  getPrivateStorageKey,
+  setPrivateStorageUserId,
+} from "./privateStorage";
+import {
+  readSecureLedger,
+  writeSecureLedger,
+} from "./secureLedgerStorage";
 import {createId} from "./id";
 import {Snapshot} from "./networth";
 import {InvestmentTxn} from "./investmentLedger";
@@ -35,13 +44,19 @@ import {buildAlerts,AlertItem} from "./alerts";
 import {createDailySnapshot,executeDueRecurring} from "./automation";
 import {csvToTransactions,validateBackup} from "./io";
 import {reconcileAccounts,reconcileTransactions} from "./reconcile";
-import {normalizeTransaction} from "./normalize";
+import {
+  normalizeBudget,
+  normalizeHolding,
+  normalizeRecurring,
+  normalizeTransaction,
+} from "./normalize";
 import {applyTheme, ThemeMode, THEME_STORAGE_KEY, getInitialTheme} from "@/constants/theme";
 
-export type Budget={id:string;category:string;monthlyLimit:number;rollover:boolean};
+export type Budget={id:string;category:string;monthlyLimit:number;rollover:boolean;unusedAction?:"carry_over"|"transfer_to_savings"};
 export type RecurringRule={id:string;name:string;accountId:string;amount:number;type:"income"|"expense";category:string;merchant?:string;frequency:"weekly"|"monthly"|"yearly";nextRun:string;active:boolean};
 
 export type Holding={id:string;symbol:string;name:string;quantity:number;averageCost:number;currentPrice:number;assetClass:"equity"|"mutual_fund"|"etf"|"bond"|"gold"|"crypto"|"other";currency:string};
+export type FullFinancialSyncResult={success:boolean;timestamp?:string;accountsSynced?:number;message:string};
 
 const demoAccounts:Account[]=[
 {id:"a1",name:"Primary Savings",institution:"Your Bank",type:"bank",balance:148500,connected:false},
@@ -67,17 +82,19 @@ const defaultInitialBudgets: Budget[] = isTestEnv ? [
 {id:"b1",category:"Food",monthlyLimit:8000,rollover:false},{id:"b2",category:"Shopping",monthlyLimit:10000,rollover:false}] : [];
 
 export type State = {
- accounts:Account[];transactions:Transaction[];assets:Asset[];liabilities:Liability[];goals:Goal[];
+ accounts:Account[];archivedAccounts:Account[];transactions:Transaction[];assets:Asset[];liabilities:Liability[];goals:Goal[];
  budgets:Budget[];snapshots:Snapshot[];holdings:Holding[];recurring:RecurringRule[];investmentTransactions:InvestmentTxn[];documents:FinanceDocument[];alerts:AlertItem[];hydrated:boolean;
  fixedDeposits:FixedDeposit[];savingsSweeps:MonthlySavingsSweep[];
+ savingsSweepSourceAccountId:string|null;savingsSweepDestinationAccountId:string|null;savingsSweepEnabledFromMonth:string|null;
  themeMode:ThemeMode;
  hideBalances:boolean;
+ hiddenAccountBalanceIds:string[];
  toggleHideBalances:()=>void;
  setHideBalances:(hide:boolean)=>void;
+ setAccountBalanceHidden:(accountId:string,hidden:boolean)=>void;
  hasCompletedOnboarding:boolean;
  completeOnboarding:()=>Promise<void>;
  resetOnboarding:()=>Promise<void>;
- resetToCleanProductionLedger:()=>Promise<void>;
  loadDemoSandboxData:()=>Promise<void>;
  setThemeMode:(mode:ThemeMode)=>Promise<void>;
  isPremium:boolean;
@@ -87,21 +104,23 @@ export type State = {
  restorePurchases:()=>Promise<boolean>;
  lastAutoSyncTime:string|null;
  isAutoSyncing:boolean;
- triggerFullFinancialSync:()=>Promise<any>;
- hydrate:(userId?:string)=>Promise<void>;syncFromCloud:(cloud:any)=>void;
+ triggerFullFinancialSync:()=>Promise<FullFinancialSyncResult>;
+ hydrate:(userId?:string)=>Promise<void>;syncFromCloud:(cloud:any)=>Promise<boolean>;
  addTransaction:(t:Transaction)=>Promise<void>;
   updateTransaction:(id:string,p:Partial<Transaction>)=>void;
   deleteTransaction:(id:string)=>void;
   refreshTransactions:()=>Promise<void>;
   refreshAccounts:()=>Promise<void>;
- addAccount:(a:Account)=>void;updateAccount:(id:string,p:Partial<Account>)=>void;deleteAccount:(id:string)=>void;
+ addAccount:(a:Account)=>void;updateAccount:(id:string,p:Partial<Account>)=>void;deleteAccount:(id:string)=>boolean;archiveAccount:(id:string)=>boolean;restoreAccount:(id:string)=>boolean;
  addAsset:(a:Asset)=>void;updateAsset:(id:string,p:Partial<Asset>)=>void;deleteAsset:(id:string)=>void;
  addLiability:(a:Liability)=>void;updateLiability:(id:string,p:Partial<Liability>)=>void;deleteLiability:(id:string)=>void;
  addGoal:(a:Goal)=>void;updateGoal:(id:string,p:Partial<Goal>)=>void;deleteGoal:(id:string)=>void;refreshGoals:()=>Promise<void>;
  addBudget:(b:Budget)=>void;updateBudget:(id:string,p:Partial<Budget>)=>void;deleteBudget:(id:string)=>void;
  addHolding:(h:Holding)=>void;updateHolding:(id:string,p:Partial<Holding>)=>void;deleteHolding:(id:string)=>void;
  addFixedDeposit:(fd:FixedDeposit)=>void;updateFixedDeposit:(id:string,p:Partial<FixedDeposit>)=>void;deleteFixedDeposit:(id:string)=>void;
- sweepBudgetToSavings:(monthDate?:Date,targetAccountId?:string)=>Promise<{success:boolean;totalSwept:number;count:number;message:string}>;
+ setSavingsSweepAccounts:(sourceAccountId:string|null,destinationAccountId:string|null)=>Promise<void>;
+ setSavingsSweepEnabled:(enabled:boolean)=>Promise<boolean>;
+ sweepBudgetToSavings:(monthDate?:Date,targetAccountId?:string,sourceAccountId?:string)=>Promise<{success:boolean;totalSwept:number;count:number;message:string}>;
  addSnapshot:(s:Snapshot)=>void;
 exportJSON:()=>string;exportCSV:()=>string;
 addDocument:(d:FinanceDocument)=>void;updateDocument:(id:string,p:Partial<FinanceDocument>)=>void;deleteDocument:(id:string)=>void;addRecurring:(r:RecurringRule)=>void;updateRecurring:(id:string,p:Partial<RecurringRule>)=>void;deleteRecurring:(id:string)=>void;addInvestmentTransaction:(t:InvestmentTxn)=>void;updateInvestmentTransaction:(id:string,p:Partial<InvestmentTxn>)=>void;deleteInvestmentTransaction:(id:string)=>void;markAlertRead:(id:string)=>void;refreshAlerts:()=>Promise<void>;runAutomations:()=>Promise<void>;importTransactions:(rows:Partial<Transaction>[])=>number;importBackup:(data:any)=>boolean;
@@ -115,18 +134,37 @@ addDocument:(d:FinanceDocument)=>void;updateDocument:(id:string,p:Partial<Financ
 export type FinanceState = State;
 
 let activeUserId:string|null=null;
-export const setActiveUserId=(uid:string|null)=>{activeUserId=uid;};
+export const setActiveUserId=(uid:string|null)=>{
+ activeUserId=uid;
+ setPrivateStorageUserId(uid);
+ setCloudUserScope(uid);
+};
 export const getActiveUserId=()=>activeUserId;
 const getStorageKey=(uid?:string|null)=>{
  const id=uid!==undefined?uid:activeUserId;
  return id?`finance-os-data:${id}`:"finance-os-data";
 };
+const getHiddenAccountBalancesKey=()=>`financeos_hidden_account_balances:${activeUserId||"local"}`;
 
-const persist=async(s:State)=>AsyncStorage.setItem(getStorageKey(),JSON.stringify({
-accounts:s.accounts,transactions:s.transactions,assets:s.assets,liabilities:s.liabilities,goals:s.goals,
-budgets:s.budgets,snapshots:s.snapshots,holdings:s.holdings,recurring:s.recurring,investmentTransactions:s.investmentTransactions,documents:s.documents,alerts:s.alerts,fixedDeposits:s.fixedDeposits||[],savingsSweeps:s.savingsSweeps||[],
-themeMode:s.themeMode,hideBalances:s.hideBalances,isPremium:s.isPremium,subscriptionTier:s.subscriptionTier,subscriptionExpiry:s.subscriptionExpiry,lastAutoSyncTime:s.lastAutoSyncTime,hasCompletedOnboarding:s.hasCompletedOnboarding}));
+const persist=async(s:State)=>writeSecureLedger(getStorageKey(),{
+accounts:s.accounts,archivedAccounts:s.archivedAccounts||[],transactions:s.transactions,assets:s.assets,liabilities:s.liabilities,goals:s.goals,
+budgets:s.budgets,snapshots:s.snapshots,holdings:s.holdings,recurring:s.recurring,investmentTransactions:s.investmentTransactions,documents:s.documents,alerts:s.alerts,fixedDeposits:s.fixedDeposits||[],savingsSweeps:s.savingsSweeps||[],savingsSweepSourceAccountId:s.savingsSweepSourceAccountId||null,savingsSweepDestinationAccountId:s.savingsSweepDestinationAccountId||null,savingsSweepEnabledFromMonth:s.savingsSweepEnabledFromMonth||null,
+themeMode:s.themeMode,hideBalances:s.hideBalances,isPremium:s.isPremium,subscriptionTier:s.subscriptionTier,subscriptionExpiry:s.subscriptionExpiry,lastAutoSyncTime:s.lastAutoSyncTime,hasCompletedOnboarding:s.hasCompletedOnboarding});
 const patch=<T extends {id:string}>(xs:T[],id:string,p:Partial<T>)=>xs.map(x=>x.id===id?{...x,...p}:x);
+
+const withoutArchivedCloudAccounts=(cloudAccounts:Account[],archivedAccounts:Account[])=>{
+ const archivedIds=new Set(archivedAccounts.map(account=>String(account.id)));
+ const archivedIdentity=new Set(archivedAccounts.map(account=>[
+  String(account.name||"").trim().toLowerCase(),
+  String(account.institution||"").trim().toLowerCase(),
+  account.type
+ ].join("|")));
+ return cloudAccounts.filter(account=>!archivedIds.has(String(account.id))&&!archivedIdentity.has([
+  String(account.name||"").trim().toLowerCase(),
+  String(account.institution||"").trim().toLowerCase(),
+  account.type
+ ].join("|")));
+};
 
 const saveChangedAccounts=(
   before:Account[],
@@ -141,29 +179,32 @@ const saveChangedAccounts=(
 
     if(old && old.balance!==account.balance){
       void saveAccount(account).catch(error=>{
-        console.warn(
-          "Cloud account balance save failed",
-          error
-        );
+        logger.warn("Cloud account balance save failed");
       });
     }
   }
 };
 
 export const useFinanceStore=create<State>((set,get)=>({
-accounts:defaultInitialAccounts,transactions:defaultInitialTransactions,assets:defaultInitialAssets,liabilities:defaultInitialLiabilities,
+accounts:defaultInitialAccounts,archivedAccounts:[],transactions:defaultInitialTransactions,assets:defaultInitialAssets,liabilities:defaultInitialLiabilities,
 goals:defaultInitialGoals,budgets:defaultInitialBudgets,
-snapshots:[],holdings:[],recurring:[],investmentTransactions:[],documents:[],alerts:[],fixedDeposits:[],savingsSweeps:[],hydrated:false,
-themeMode:getInitialTheme(),hideBalances:false,hasCompletedOnboarding:false,isPremium:true,subscriptionTier:"pro",subscriptionExpiry:"2027-12-31T23:59:59.000Z",lastAutoSyncTime:null,isAutoSyncing:false,
+snapshots:[],holdings:[],recurring:[],investmentTransactions:[],documents:[],alerts:[],fixedDeposits:[],savingsSweeps:[],savingsSweepSourceAccountId:null,savingsSweepDestinationAccountId:null,savingsSweepEnabledFromMonth:null,hydrated:false,
+ themeMode:getInitialTheme(),hideBalances:false,hiddenAccountBalanceIds:[],hasCompletedOnboarding:false,isPremium:false,subscriptionTier:"free",subscriptionExpiry:null,lastAutoSyncTime:null,isAutoSyncing:false,
 
 hydrate:async(userId?:string)=>{
- if(userId!==undefined){activeUserId=userId;}
+ if(userId!==undefined){setActiveUserId(userId);}
  const storageKey=getStorageKey(activeUserId);
- const r=await AsyncStorage.getItem(storageKey);
+ let d: any = null;
+ try {
+  const loaded = await readSecureLedger(storageKey);
+  d = loaded.data;
+ } catch {
+  logger.error("Encrypted ledger could not be read; preserving saved records");
+  throw new Error("The saved FinanceOS ledger could not be safely opened.");
+ }
  const savedThemeKey=await AsyncStorage.getItem(THEME_STORAGE_KEY);
 
- if(r){
-  const d=JSON.parse(r);
+ if(d){
 
   const isLegacyDemoAccount = (a: any) =>
    !a || a.id === "a1" || a.id === "a2" || a.id === "a3" ||
@@ -186,7 +227,11 @@ hydrate:async(userId?:string)=>{
   const isLegacyDemoHolding = (h: any) =>
    !h || (typeof h.id === "string" && (h.id.startsWith("pan_eq_") || h.id.startsWith("pan_mf_")));
 
-  const accounts = (d.accounts || []).filter((a: any) => isTestEnv || !isLegacyDemoAccount(a));
+  const archivedAccounts = (d.archivedAccounts || []).filter((a: any) => isTestEnv || !isLegacyDemoAccount(a));
+  const archivedAccountIds = new Set(archivedAccounts.map((account: Account) => account.id));
+  const accounts = (d.accounts || []).filter((a: any) =>
+   (isTestEnv || !isLegacyDemoAccount(a)) && !archivedAccountIds.has(a.id)
+  );
 
   const seenTransactionIds=new Set<string>();
   const transactions=(d.transactions||[]).filter((t:any)=>{
@@ -207,11 +252,19 @@ hydrate:async(userId?:string)=>{
   applyTheme(themeMode);
   const savedHide = await AsyncStorage.getItem("financeos_hide_balances");
   const hideBalances = savedHide !== null ? savedHide === "true" : (d.hideBalances ?? false);
+  let hiddenAccountBalanceIds:string[]=[];
+  try{
+   const rawHidden=await AsyncStorage.getItem(getHiddenAccountBalancesKey());
+   const parsedHidden=rawHidden?JSON.parse(rawHidden):[];
+   if(Array.isArray(parsedHidden))hiddenAccountBalanceIds=parsedHidden.filter((id:any)=>typeof id==="string");
+  }catch{}
 
   set({
    hideBalances,
+   hiddenAccountBalanceIds,
    ...d,
    accounts,
+   archivedAccounts,
    transactions,
    assets,
    liabilities,
@@ -219,9 +272,10 @@ hydrate:async(userId?:string)=>{
    goals,
    budgets,
    themeMode,
-   isPremium: d.isPremium !== undefined ? d.isPremium : true,
-   subscriptionTier: d.subscriptionTier || "pro",
-   subscriptionExpiry: d.subscriptionExpiry || "2027-12-31T23:59:59.000Z",
+   // Paid features remain locked until a trusted purchase verifier is integrated.
+   isPremium: false,
+   subscriptionTier: "free",
+   subscriptionExpiry: null,
    lastAutoSyncTime: d.lastAutoSyncTime || null,
    isAutoSyncing: false,
    snapshots:d.snapshots||[],
@@ -231,15 +285,19 @@ hydrate:async(userId?:string)=>{
    alerts:d.alerts||[],
    fixedDeposits:(d.fixedDeposits||[]).filter((fd:any)=>isTestEnv||(typeof fd?.id==="string"&&!fd.id.startsWith("mock_"))),
    savingsSweeps:d.savingsSweeps||[],
+   savingsSweepSourceAccountId:d.savingsSweepSourceAccountId||null,
+   savingsSweepDestinationAccountId:d.savingsSweepDestinationAccountId||null,
+   savingsSweepEnabledFromMonth:d.savingsSweepEnabledFromMonth||null,
    hasCompletedOnboarding: d.hasCompletedOnboarding !== undefined ? !!d.hasCompletedOnboarding : false,
    hydrated:true
   });
 
-  await AsyncStorage.setItem(
+  await writeSecureLedger(
    storageKey,
-   JSON.stringify({
+   {
     ...d,
     accounts,
+     archivedAccounts,
     transactions,
     assets,
     liabilities,
@@ -248,15 +306,28 @@ hydrate:async(userId?:string)=>{
     budgets,
     fixedDeposits: (d.fixedDeposits || []).filter((fd: any) => isTestEnv || (typeof fd?.id === "string" && !fd.id.startsWith("mock_"))),
     savingsSweeps: d.savingsSweeps || [],
+    savingsSweepSourceAccountId: d.savingsSweepSourceAccountId || null,
+    savingsSweepDestinationAccountId: d.savingsSweepDestinationAccountId || null,
+    savingsSweepEnabledFromMonth: d.savingsSweepEnabledFromMonth || null,
+    isPremium: false,
+    subscriptionTier: "free",
+    subscriptionExpiry: null,
     themeMode
-   })
+   }
   );
 
  }else{
   const themeMode: ThemeMode = (savedThemeKey as ThemeMode) || getInitialTheme();
   applyTheme(themeMode);
+  let hiddenAccountBalanceIds:string[]=[];
+  try{
+   const rawHidden=await AsyncStorage.getItem(getHiddenAccountBalancesKey());
+   const parsedHidden=rawHidden?JSON.parse(rawHidden):[];
+   if(Array.isArray(parsedHidden))hiddenAccountBalanceIds=parsedHidden.filter((id:any)=>typeof id==="string");
+  }catch{}
   set({
    accounts:isTestEnv ? defaultInitialAccounts : [],
+   archivedAccounts:[],
    transactions:isTestEnv ? defaultInitialTransactions : [],
    assets:isTestEnv ? defaultInitialAssets : [],
    liabilities:isTestEnv ? defaultInitialLiabilities : [],
@@ -264,64 +335,39 @@ hydrate:async(userId?:string)=>{
    budgets:isTestEnv ? defaultInitialBudgets : [],
    fixedDeposits:[],
    savingsSweeps:[],
+   savingsSweepSourceAccountId:null,
+   savingsSweepDestinationAccountId:null,
+   savingsSweepEnabledFromMonth:null,
    snapshots:[],holdings:[],recurring:[],investmentTransactions:[],
-   documents:[],alerts:[],hydrated:true,themeMode,hideBalances:false
+   documents:[],alerts:[],hydrated:true,themeMode,hideBalances:false,hiddenAccountBalanceIds
   });
  }
 },
 
-syncFromCloud:cloud=>{
+syncFromCloud:async cloud=>{
 
  const syncStartedAt=Date.now();
 
- console.log(
-   "FINANCE SYNCFROMCLOUD ENTERED"
- );
+ logger.info("FINANCE SYNCFROMCLOUD ENTERED");
 
  if(!cloud){
 
-   console.log(
-     "FINANCE SYNCFROMCLOUD NO CLOUD DATA"
-   );
+   logger.info("FINANCE SYNCFROMCLOUD NO CLOUD DATA");
 
-   return;
+   return false;
  }
 
  const c=get();
 
- console.log(
-   "FINANCE SYNCFROMCLOUD LOCAL COUNTS",
-   {
-     accounts:Array.isArray(c.accounts)?c.accounts.length:0,
-     transactions:Array.isArray(c.transactions)?c.transactions.length:0,
-     assets:Array.isArray(c.assets)?c.assets.length:0,
-     liabilities:Array.isArray(c.liabilities)?c.liabilities.length:0,
-     goals:Array.isArray(c.goals)?c.goals.length:0,
-     budgets:Array.isArray(c.budgets)?c.budgets.length:0,
-     holdings:Array.isArray(c.holdings)?c.holdings.length:0,
-     recurring:Array.isArray(c.recurring)?c.recurring.length:0
-   }
- );
+ logger.info("FINANCE SYNCFROMCLOUD LOCAL COUNTS");
 
- console.log(
-   "FINANCE SYNCFROMCLOUD CLOUD COUNTS",
-   {
-     accounts:Array.isArray(cloud.accounts)?cloud.accounts.length:0,
-     transactions:Array.isArray(cloud.transactions)?cloud.transactions.length:0,
-     assets:Array.isArray(cloud.assets)?cloud.assets.length:0,
-     liabilities:Array.isArray(cloud.liabilities)?cloud.liabilities.length:0,
-     goals:Array.isArray(cloud.goals)?cloud.goals.length:0,
-     budgets:Array.isArray(cloud.budgets)?cloud.budgets.length:0,
-     holdings:Array.isArray(cloud.holdings)?cloud.holdings.length:0,
-     recurring:Array.isArray(cloud.recurring)?cloud.recurring.length:0
-   }
- );
+ logger.info("FINANCE SYNCFROMCLOUD CLOUD COUNTS");
 
  /*
   * Resolve local account IDs (for example "a1") to their
   * Supabase UUIDs before any local-only transaction is uploaded.
   */
- for(const localAccount of c.accounts||[]){
+  for(const localAccount of [...(c.accounts||[]),...(c.archivedAccounts||[])]){
 
    if(!localAccount?.id)continue;
 
@@ -355,96 +401,31 @@ syncFromCloud:cloud=>{
    }
  }
 
- console.log(
-   "FINANCE SYNCFROMCLOUD BEFORE TRANSACTION RECONCILIATION"
- );
+ logger.info("FINANCE SYNCFROMCLOUD BEFORE TRANSACTION RECONCILIATION");
 
  const cloudTransactions=
    (cloud.transactions||[])
      .map(normalizeTransaction);
 
- console.log(
-   "FINANCE SYNCFROMCLOUD AFTER TRANSACTION NORMALIZATION",
-   {
-     count:cloudTransactions.length,
-     elapsedMs:Date.now()-syncStartedAt
-   }
- );
+ logger.info("FINANCE SYNCFROMCLOUD AFTER TRANSACTION NORMALIZATION");
 
  const tx=reconcileTransactions(
    c.transactions,
    cloudTransactions
  );
 
- console.log(
-   "FINANCE SYNCFROMCLOUD AFTER TRANSACTION RECONCILIATION",
-   {
-     transactions:tx.transactions.length,
-     duplicates:tx.duplicates.length,
-     localOnly:tx.localOnly.length,
-     cloudOnly:tx.cloudOnly.length,
-     elapsedMs:Date.now()-syncStartedAt
-   }
- );
+ logger.info("FINANCE SYNCFROMCLOUD AFTER TRANSACTION RECONCILIATION");
 
- console.log(
-   "RECONCILIATION DETAILS",
-   {
-     localCount:c.transactions.length,
-     cloudCount:cloudTransactions.length,
-
-     matching:tx.duplicates.slice(0,5).map(t=>({
-       id:t.id,
-       amount:t.amount,
-       type:t.type,
-       merchant:t.merchant,
-       date:t.date,
-       accountId:t.accountId,
-       externalId:t.externalId
-     })),
-
-     localOnly:tx.localOnly.slice(0,5).map(t=>({
-       id:t.id,
-       amount:t.amount,
-       type:t.type,
-       merchant:t.merchant,
-       date:t.date,
-       accountId:t.accountId,
-       externalId:t.externalId
-     })),
-
-     cloudOnly:tx.cloudOnly.slice(0,5).map(t=>({
-       id:t.id,
-       amount:t.amount,
-       type:t.type,
-       merchant:t.merchant,
-       date:t.date,
-       accountId:t.accountId,
-       externalId:t.externalId
-     }))
-   }
- );
+ logger.info("RECONCILIATION DETAILS");
 
  const ac=reconcileAccounts(
    c.accounts,
-   cloud.accounts||[]
+    withoutArchivedCloudAccounts(cloud.accounts||[],c.archivedAccounts||[])
  );
 
- console.log(
-   "FINANCE SYNCFROMCLOUD AFTER ACCOUNT RECONCILIATION",
-   {
-     accounts:ac.length,
-     elapsedMs:Date.now()-syncStartedAt
-   }
- );
+ logger.info("FINANCE SYNCFROMCLOUD AFTER ACCOUNT RECONCILIATION");
 
- console.log(
-  "FINANCE SYNCFROMCLOUD BEFORE TRANSACTION DEDUP",
-  {
-    transactions:tx.transactions.length,
-    elapsedMs:Date.now()-syncStartedAt
-  }
- );
+ logger.info("FINANCE SYNCFROMCLOUD BEFORE TRANSACTION DEDUP");
 
  const seenTransactionIds=new Set<string>();
 
@@ -454,17 +435,9 @@ syncFromCloud:cloud=>{
   return true;
  });
 
- console.log(
-  "FINANCE SYNCFROMCLOUD AFTER TRANSACTION DEDUP",
-  {
-    transactions:uniqueTransactions.length,
-    elapsedMs:Date.now()-syncStartedAt
-  }
- );
+ logger.info("FINANCE SYNCFROMCLOUD AFTER TRANSACTION DEDUP");
 
- console.log(
-  "FINANCE SYNCFROMCLOUD BEFORE ASSET BUILD"
- );
+ logger.info("FINANCE SYNCFROMCLOUD BEFORE ASSET BUILD");
 
  const cloudAssets=(cloud.assets||[]).map((asset:any)=>({
   id:String(asset.id),
@@ -493,12 +466,19 @@ syncFromCloud:cloud=>{
   return [...map.values()];
  };
 
- console.log(
-  "FINANCE SYNCFROMCLOUD BEFORE FINAL STATE BUILD",
-  {
-    elapsedMs:Date.now()-syncStartedAt
+ logger.info("FINANCE SYNCFROMCLOUD BEFORE FINAL STATE BUILD");
+
+ const localBudgetMap=new Map((c.budgets||[]).map(b=>[String(b.id),b]));
+ const cloudBudgets=(cloud.budgets||[]).map((raw:any)=>{
+  const norm=normalizeBudget(raw);
+  const existing=localBudgetMap.get(String(norm.id));
+  if(existing?.unusedAction){
+   return {...norm,unusedAction:existing.unusedAction};
   }
- );
+  return norm;
+ });
+ const cloudHoldings=(cloud.holdings||[]).map(normalizeHolding);
+ const cloudRecurring=(cloud.recurring||[]).map(normalizeRecurring);
 
  const n={
   ...c,
@@ -523,48 +503,30 @@ syncFromCloud:cloud=>{
       current:Number(item.current||0),
       deadline:item.deadline||undefined
     }))
-  )
+  ),
+  budgets:mergeById(c.budgets,cloudBudgets),
+  holdings:mergeById(c.holdings,cloudHoldings),
+  recurring:mergeById(c.recurring,cloudRecurring)
  };
 
- console.log(
-  "FINANCE SYNCFROMCLOUD AFTER FINAL STATE BUILD",
-  {
-    accounts:n.accounts.length,
-    transactions:n.transactions.length,
-    assets:n.assets.length,
-    liabilities:n.liabilities.length,
-    goals:n.goals.length,
-    elapsedMs:Date.now()-syncStartedAt
-  }
- );
+ logger.info("FINANCE SYNCFROMCLOUD AFTER FINAL STATE BUILD");
 
- console.log(
-  "FINANCE SYNCFROMCLOUD BEFORE STORE SET"
- );
+ logger.info("FINANCE SYNCFROMCLOUD BEFORE STORE SET");
 
  set(n);
 
- console.log(
-  "FINANCE SYNCFROMCLOUD AFTER STORE SET",
-  {
-    accounts:get().accounts.length,
-    transactions:get().transactions.length,
-    elapsedMs:Date.now()-syncStartedAt
-  }
- );
+ logger.info("FINANCE SYNCFROMCLOUD AFTER STORE SET");
 
- console.log(
-  "FINANCE SYNCFROMCLOUD BEFORE PERSIST INVOCATION"
- );
+ logger.info("FINANCE SYNCFROMCLOUD BEFORE PERSIST INVOCATION");
 
- void persist(n);
+ try {
+   await persist(n);
+ } catch {
+   logger.error("FINANCE CLOUD RECORDS COULD NOT BE SAVED LOCALLY");
+   return false;
+ }
 
- console.log(
-  "FINANCE SYNCFROMCLOUD AFTER PERSIST INVOCATION",
-  {
-    elapsedMs:Date.now()-syncStartedAt
-  }
- );
+ logger.info("FINANCE SYNCFROMCLOUD AFTER PERSIST INVOCATION");
 
  /*
   * Retry local-only transactions that have never reached
@@ -578,79 +540,33 @@ syncFromCloud:cloud=>{
   */
  for(const localOnlyTransaction of tx.localOnly){
 
-   console.log(
-     "FINANCE LOCAL ONLY TRANSACTION BEFORE UPLOAD",
-     {
-       id:localOnlyTransaction?.id,
-       externalId:localOnlyTransaction?.externalId,
-       accountId:localOnlyTransaction?.accountId,
-       destinationAccountId:
-         localOnlyTransaction?.destinationAccountId,
-       amount:localOnlyTransaction?.amount,
-       type:localOnlyTransaction?.type,
-       date:localOnlyTransaction?.date
-     }
-   );
+   logger.info("FINANCE LOCAL ONLY TRANSACTION BEFORE UPLOAD");
 
    void saveTransaction(
      localOnlyTransaction
    ).then(()=>{
 
-     console.log(
-       "LOCAL ONLY TRANSACTION UPLOADED",
-       {
-         id:localOnlyTransaction.id,
-         externalId:localOnlyTransaction.externalId
-       }
-     );
+     logger.info("LOCAL ONLY TRANSACTION UPLOADED");
 
    }).catch(error=>{
 
-     console.warn(
-       "LOCAL ONLY TRANSACTION UPLOAD FAILED",
-       {
-         id:localOnlyTransaction.id,
-         externalId:localOnlyTransaction.externalId,
-         error
-       }
-     );
+     logger.warn("LOCAL ONLY TRANSACTION UPLOAD FAILED");
 
    });
  }
+
+ return true;
 },
 
 addTransaction:async t=>{
 
- console.log(
-  "FINANCE ADD TRANSACTION ENTERED",
-  {
-   id:t?.id,
-   accountId:t?.accountId,
-   destinationAccountId:t?.destinationAccountId,
-   amount:t?.amount,
-   type:t?.type,
-   category:t?.category,
-   merchant:t?.merchant,
-   date:t?.date,
-   source:t?.source,
-   externalId:t?.externalId
-  }
- );
+ logger.info("FINANCE ADD TRANSACTION ENTERED");
 
 
  const c=get();
 
  if(!t?.accountId){
-  console.error(
-   "ADD TRANSACTION REJECTED: MISSING ACCOUNT",
-   {
-    id:t?.id,
-    amount:t?.amount,
-    type:t?.type,
-    category:t?.category,
-    date:t?.date
-   }
-  );
+  logger.error("ADD TRANSACTION REJECTED: MISSING ACCOUNT");
   return;
  }
 
@@ -675,31 +591,27 @@ addTransaction:async t=>{
    );
 
   if(recurringAlreadyExists){
-   console.log(
-    "RECURRING TRANSACTION DUPLICATE SKIPPED",
-    {
-     externalId:t.externalId
-    }
-   );
+   logger.info("RECURRING TRANSACTION DUPLICATE SKIPPED");
    return;
   }
  }
 
- const duplicate=c.transactions.some(
-  x=>
-   x.accountId===t.accountId &&
-   x.amount===t.amount &&
-   x.type===t.type &&
-   x.category===t.category &&
-   Math.abs(+new Date(x.date)-+new Date(t.date))<120000 &&
-   (x.merchant||"").toLowerCase()===(t.merchant||"").toLowerCase()
- );
+ const duplicate=t.externalId
+  ? c.transactions.some(x=>x.externalId===t.externalId)
+  : c.transactions.some(
+    x=>
+     !x.externalId &&
+     x.accountId===t.accountId &&
+     x.amount===t.amount &&
+     x.type===t.type &&
+     x.category===t.category &&
+     Math.abs(+new Date(x.date)-+new Date(t.date))<120000 &&
+     (x.merchant||"").toLowerCase()===(t.merchant||"").toLowerCase()
+   );
 
  if(duplicate)return;
 
- console.log(
-  "FINANCE ADD TRANSACTION BEFORE LOCAL STATE"
- );
+ logger.info("FINANCE ADD TRANSACTION BEFORE LOCAL STATE");
 
  const accountsNext=applyTransactionToAccounts(
    c.accounts,
@@ -718,21 +630,14 @@ addTransaction:async t=>{
 
  try{
 
-    console.log(
-      "FINANCE ADD TRANSACTION BEFORE SAVE TRANSACTION"
-    );
+    logger.info("FINANCE ADD TRANSACTION BEFORE SAVE TRANSACTION");
 
     await saveTransaction(t);
 
-    console.log(
-      "FINANCE ADD TRANSACTION AFTER SAVE TRANSACTION"
-    );
+    logger.info("FINANCE ADD TRANSACTION AFTER SAVE TRANSACTION");
 
   }catch(error){
-    console.error(
-      "SAVE TRANSACTION FAILED (ENQUEUING FOR SYNC)",
-      error
-    );
+    logger.error("SAVE TRANSACTION FAILED (ENQUEUING FOR SYNC)");
     try {
       const { enqueueSync } = await import("./syncQueue");
       await enqueueSync("transaction", t.id, "upsert", t);
@@ -889,41 +794,27 @@ deleteTransaction:id=>{
   saveChangedAccounts(c.accounts,accountsNext);
 
   void deleteCloudTransaction(id).catch(
-    error=>console.warn(
-      "Cloud transaction delete failed",
-      error
-    )
+    error=>logger.warn("Cloud transaction delete failed")
   );
 },
 
 refreshTransactions:async()=>{
   try{
 
-    console.log(
-      "FINANCE REFRESH TRANSACTIONS ENTERED"
-    );
+    logger.info("FINANCE REFRESH TRANSACTIONS ENTERED");
 
-    console.log(
-      "FINANCE REFRESH BEFORE SUPABASE IMPORT"
-    );
+    logger.info("FINANCE REFRESH BEFORE SUPABASE IMPORT");
 
     const {supabase}=await import("./supabase");
 
-    console.log(
-      "FINANCE REFRESH AFTER SUPABASE IMPORT",
-      !!supabase
-    );
+    logger.info("FINANCE REFRESH AFTER SUPABASE IMPORT");
 
     if(!supabase){
-      console.log(
-        "TRANSACTION REFRESH SKIPPED: SUPABASE NOT CONFIGURED"
-      );
+      logger.info("TRANSACTION REFRESH SKIPPED: SUPABASE NOT CONFIGURED");
       return;
     }
 
-    console.log(
-      "FINANCE REFRESH BEFORE GET SESSION"
-    );
+    logger.info("FINANCE REFRESH BEFORE GET SESSION");
 
     const sessionStartedAt = Date.now();
 
@@ -934,9 +825,7 @@ refreshTransactions:async()=>{
       const sessionPromise =
         supabase.auth.getSession();
 
-      console.log(
-        "FINANCE REFRESH GET SESSION PROMISE CREATED"
-      );
+      logger.info("FINANCE REFRESH GET SESSION PROMISE CREATED");
 
       const sessionTimeout = new Promise<never>((_, reject) => {
 
@@ -958,24 +847,11 @@ refreshTransactions:async()=>{
           sessionTimeout
         ]);
 
-      console.log(
-        "FINANCE REFRESH AFTER GET SESSION",
-        {
-          hasSession: !!sessionResult.data?.session,
-          hasError: !!sessionResult.error,
-          elapsedMs: Date.now() - sessionStartedAt
-        }
-      );
+      logger.info("FINANCE REFRESH AFTER GET SESSION");
 
     } catch(error) {
 
-      console.error(
-        "FINANCE REFRESH GET SESSION FAILED",
-        {
-          elapsedMs: Date.now() - sessionStartedAt,
-          error
-        }
-      );
+      logger.error("FINANCE REFRESH GET SESSION FAILED");
 
       throw error;
     }
@@ -987,19 +863,14 @@ refreshTransactions:async()=>{
 
     if(error){
 
-      console.warn(
-        "FINANCE REFRESH GET SESSION RETURNED ERROR",
-        error
-      );
+      logger.warn("FINANCE REFRESH GET SESSION RETURNED ERROR");
 
       return;
     }
 
     if(!data?.session){
 
-      console.log(
-        "TRANSACTION REFRESH SKIPPED: NO AUTH SESSION"
-      );
+      logger.info("TRANSACTION REFRESH SKIPPED: NO AUTH SESSION");
 
       return;
     }
@@ -1007,14 +878,14 @@ refreshTransactions:async()=>{
     const cloud=await pullAll(data.session.user.id);
 
     if(!cloud){
-      console.warn("TRANSACTION REFRESH NO CLOUD DATA");
+      logger.warn("TRANSACTION REFRESH NO CLOUD DATA");
       return;
     }
 
     get().syncFromCloud(cloud);
 
   }catch(error){
-    console.error("TRANSACTION REFRESH FAILED",error);
+    logger.error("TRANSACTION REFRESH FAILED");
   }
 },
 
@@ -1033,7 +904,7 @@ refreshAccounts:async()=>{
 
     const cloudAccounts=
       Array.isArray(cloud.accounts)
-        ? cloud.accounts
+        ? withoutArchivedCloudAccounts(cloud.accounts,current.archivedAccounts||[])
         : [];
 
     const mergedAccounts=
@@ -1051,10 +922,7 @@ refreshAccounts:async()=>{
     void persist(n);
 
   }catch(error){
-    console.warn(
-      "Account refresh failed",
-      error
-    );
+    logger.warn("Account refresh failed");
   }
 },
 
@@ -1094,17 +962,10 @@ addAccount:a=>{
       set(reconciled);
       void persist(reconciled);
 
-      console.log(
-        "ACCOUNT CLOUD ID RECONCILED",
-        a.id,
-        cloudAccount.cloudId
-      );
+      logger.info("ACCOUNT CLOUD ID RECONCILED");
     })
     .catch(error=>{
-      console.warn(
-        "Cloud account save failed",
-        error
-      );
+      logger.warn("Cloud account save failed");
     });
 },
 
@@ -1153,17 +1014,10 @@ updateAccount:(id,p)=>{
       set(reconciled);
       void persist(reconciled);
 
-      console.log(
-        "ACCOUNT CLOUD ID RECONCILED",
-        updated.id,
-        cloudAccount.cloudId
-      );
+      logger.info("ACCOUNT CLOUD ID RECONCILED");
     })
     .catch(error=>{
-      console.warn(
-        "Cloud account update failed",
-        error
-      );
+      logger.warn("Cloud account update failed");
     });
 },
 
@@ -1171,7 +1025,16 @@ deleteAccount:id=>{
   const c=get();
   const account=c.accounts.find(x=>x.id===id);
 
-  if(!account)return;
+  if(!account)return false;
+
+  const hasLedgerReferences=c.transactions.some(
+    transaction=>transaction.accountId===id||transaction.destinationAccountId===id
+  );
+  const hasRecurringReferences=c.recurring.some(rule=>rule.accountId===id);
+  const hasSweepReferences=(c.savingsSweeps||[]).some(sweep=>sweep.destinationAccountId===id) ||
+    c.savingsSweepSourceAccountId===id || c.savingsSweepDestinationAccountId===id;
+
+  if(hasLedgerReferences||hasRecurringReferences||hasSweepReferences)return false;
 
   const n={
     ...c,
@@ -1186,11 +1049,44 @@ deleteAccount:id=>{
       return deleteCloudAccount(cloudId);
     })
     .catch(error=>{
-      console.warn(
-        "Cloud account delete failed",
-        error
-      );
+      logger.warn("Cloud account delete failed");
     });
+  return true;
+},
+archiveAccount:id=>{
+  const c=get();
+  const account=c.accounts.find(item=>item.id===id);
+  if(!account)return false;
+
+  const hasRecurringReferences=c.recurring.some(rule=>rule.accountId===id);
+  const hasSweepReferences=(c.savingsSweeps||[]).some(sweep=>sweep.destinationAccountId===id) ||
+    c.savingsSweepSourceAccountId===id || c.savingsSweepDestinationAccountId===id;
+  if(hasRecurringReferences||hasSweepReferences)return false;
+
+  const hiddenAccountBalanceIds=c.hiddenAccountBalanceIds.filter(accountId=>accountId!==id);
+  const n={
+    ...c,
+    accounts:c.accounts.filter(item=>item.id!==id),
+    archivedAccounts:[...(c.archivedAccounts||[]).filter(item=>item.id!==id),account],
+    hiddenAccountBalanceIds,
+  };
+  set(n);
+  void AsyncStorage.setItem(getHiddenAccountBalancesKey(),JSON.stringify(hiddenAccountBalanceIds)).catch(()=>{});
+  void persist(n);
+  return true;
+},
+restoreAccount:id=>{
+  const c=get();
+  const account=(c.archivedAccounts||[]).find(item=>item.id===id);
+  if(!account||c.accounts.some(item=>item.id===id))return false;
+  const n={
+    ...c,
+    accounts:[...c.accounts,account],
+    archivedAccounts:c.archivedAccounts.filter(item=>item.id!==id),
+  };
+  set(n);
+  void persist(n);
+  return true;
 },
 addAsset:a=>{
   const c=get();
@@ -1221,17 +1117,10 @@ addAsset:a=>{
       set(reconciled);
       void persist(reconciled);
 
-      console.log(
-        "ASSET CLOUD ID RECONCILED",
-        a.id,
-        cloudAsset.cloudId
-      );
+      logger.info("ASSET CLOUD ID RECONCILED");
     })
     .catch(error=>{
-      console.warn(
-        "Cloud asset save failed",
-        error
-      );
+      logger.warn("Cloud asset save failed");
     });
 },
 
@@ -1279,17 +1168,10 @@ updateAsset:(id,p)=>{
       set(reconciled);
       void persist(reconciled);
 
-      console.log(
-        "ASSET CLOUD ID RECONCILED",
-        updated.id,
-        cloudAsset.cloudId
-      );
+      logger.info("ASSET CLOUD ID RECONCILED");
     })
     .catch(error=>{
-      console.warn(
-        "Cloud asset update failed",
-        error
-      );
+      logger.warn("Cloud asset update failed");
     });
 },
 
@@ -1312,10 +1194,7 @@ deleteAsset:id=>{
   void persist(n);
 
   void deleteCloudAsset(id).catch(error=>{
-    console.warn(
-      "Cloud asset delete failed",
-      error
-    );
+    logger.warn("Cloud asset delete failed");
   });
 },
 addLiability:a=>{
@@ -1347,17 +1226,10 @@ addLiability:a=>{
       set(reconciled);
       void persist(reconciled);
 
-      console.log(
-        "LIABILITY CLOUD ID RECONCILED",
-        a.id,
-        cloudLiability.cloudId
-      );
+      logger.info("LIABILITY CLOUD ID RECONCILED");
     })
     .catch(error=>{
-      console.warn(
-        "Cloud liability save failed",
-        error
-      );
+      logger.warn("Cloud liability save failed");
     });
 },
 
@@ -1399,17 +1271,10 @@ updateLiability:(id,p)=>{
       set(reconciled);
       void persist(reconciled);
 
-      console.log(
-        "LIABILITY CLOUD ID RECONCILED",
-        updated.id,
-        cloudLiability.cloudId
-      );
+      logger.info("LIABILITY CLOUD ID RECONCILED");
     })
     .catch(error=>{
-      console.warn(
-        "Cloud liability update failed",
-        error
-      );
+      logger.warn("Cloud liability update failed");
     });
 },
 
@@ -1428,10 +1293,7 @@ deleteLiability:id=>{
   void persist(n);
 
   void deleteCloudLiability(id).catch(error=>{
-    console.warn(
-      "Cloud liability delete failed",
-      error
-    );
+    logger.warn("Cloud liability delete failed");
   });
 },
 addGoal:a=>{
@@ -1462,14 +1324,10 @@ addGoal:a=>{
       set(reconciled);
       void persist(reconciled);
 
-      console.log(
-        "GOAL CLOUD ID RECONCILED",
-        a.id,
-        cloudGoal.cloudId
-      );
+      logger.info("GOAL CLOUD ID RECONCILED");
     })
     .catch(error=>{
-      console.warn("Cloud goal save failed",error);
+      logger.warn("Cloud goal save failed");
     });
 },
 
@@ -1511,14 +1369,10 @@ updateGoal:(id,p)=>{
       set(reconciled);
       void persist(reconciled);
 
-      console.log(
-        "GOAL CLOUD ID RECONCILED",
-        updated.id,
-        cloudGoal.cloudId
-      );
+      logger.info("GOAL CLOUD ID RECONCILED");
     })
     .catch(error=>{
-      console.warn("Cloud goal update failed",error);
+      logger.warn("Cloud goal update failed");
     });
 },
 
@@ -1537,7 +1391,7 @@ deleteGoal:id=>{
   void persist(n);
 
   void deleteCloudGoal(id).catch(error=>{
-    console.warn("Cloud goal delete failed",error);
+    logger.warn("Cloud goal delete failed");
   });
 },
 addBudget:b=>{
@@ -1576,17 +1430,10 @@ addBudget:b=>{
       set(reconciled);
       void persist(reconciled);
 
-      console.log(
-        "BUDGET CLOUD ID RECONCILED",
-        b.id,
-        cloudBudget.cloudId
-      );
+      logger.info("BUDGET CLOUD ID RECONCILED");
     })
     .catch(error=>{
-      console.warn(
-        "Cloud budget save failed",
-        error
-      );
+      logger.warn("Cloud budget save failed");
     });
 },
 
@@ -1635,17 +1482,10 @@ updateBudget:(id,p)=>{
       set(reconciled);
       void persist(reconciled);
 
-      console.log(
-        "BUDGET CLOUD ID RECONCILED",
-        updated.id,
-        cloudBudget.cloudId
-      );
+      logger.info("BUDGET CLOUD ID RECONCILED");
     })
     .catch(error=>{
-      console.warn(
-        "Cloud budget update failed",
-        error
-      );
+      logger.warn("Cloud budget update failed");
     });
 },
 
@@ -1666,10 +1506,7 @@ deleteBudget:id=>{
   void persist(n);
 
   void deleteCloudBudget(id).catch(error=>{
-    console.warn(
-      "Cloud budget delete failed",
-      error
-    );
+    logger.warn("Cloud budget delete failed");
   });
 },
 addHolding:h=>{
@@ -1701,17 +1538,10 @@ addHolding:h=>{
       set(reconciled);
       void persist(reconciled);
 
-      console.log(
-        "HOLDING CLOUD ID RECONCILED",
-        h.id,
-        cloudHolding.cloudId
-      );
+      logger.info("HOLDING CLOUD ID RECONCILED");
     })
     .catch(error=>{
-      console.warn(
-        "Cloud holding save failed",
-        error
-      );
+      logger.warn("Cloud holding save failed");
     });
 },
 
@@ -1753,17 +1583,10 @@ updateHolding:(id,p)=>{
       set(reconciled);
       void persist(reconciled);
 
-      console.log(
-        "HOLDING CLOUD ID RECONCILED",
-        updated.id,
-        cloudHolding.cloudId
-      );
+      logger.info("HOLDING CLOUD ID RECONCILED");
     })
     .catch(error=>{
-      console.warn(
-        "Cloud holding update failed",
-        error
-      );
+      logger.warn("Cloud holding update failed");
     });
 },
 
@@ -1781,10 +1604,7 @@ deleteHolding:id=>{
   void persist(n);
 
   void deleteCloudHolding(id).catch(error=>{
-    console.warn(
-      "Cloud holding delete failed",
-      error
-    );
+    logger.warn("Cloud holding delete failed");
   });
 },
 addSnapshot:s=>{const c=get(),n={...c,snapshots:[...c.snapshots,s]};set(n);void persist(n);},
@@ -1806,9 +1626,43 @@ deleteFixedDeposit:id=>{
   set(n);
   void persist(n);
 },
-sweepBudgetToSavings:async(monthDate=new Date(),targetAccountId?:string)=>{
+setSavingsSweepAccounts:async(sourceAccountId,destinationAccountId)=>{
+  const c=get();
+  const hasValidPair = Boolean(sourceAccountId && destinationAccountId && sourceAccountId !== destinationAccountId);
+  const n={
+    ...c,
+    savingsSweepSourceAccountId:hasValidPair?sourceAccountId:null,
+    savingsSweepDestinationAccountId:hasValidPair?destinationAccountId:null,
+    // Saving or changing accounts must not silently turn automation on.
+    savingsSweepEnabledFromMonth:hasValidPair?c.savingsSweepEnabledFromMonth:null,
+  };
+  set(n);
+  await persist(n);
+},
+setSavingsSweepEnabled:async(enabled)=>{
+  const c=get();
+  let enabledFromMonth:string|null=null;
+  if(enabled){
+    const source=c.accounts.find(account=>account.id===c.savingsSweepSourceAccountId);
+    const destination=c.accounts.find(account=>account.id===c.savingsSweepDestinationAccountId);
+    const allowedAccountTypes=new Set(["bank","cash","wallet"]);
+    if(!source||!destination||source.id===destination.id||!allowedAccountTypes.has(source.type)||!allowedAccountTypes.has(destination.type)){
+      return false;
+    }
+    const now=new Date();
+    enabledFromMonth=c.savingsSweepEnabledFromMonth||`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}`;
+  }
+  const n={...c,savingsSweepEnabledFromMonth:enabledFromMonth};
+  set(n);
+  await persist(n);
+  return true;
+},
+sweepBudgetToSavings:async(monthDate=new Date(),targetAccountId?:string,sourceAccountId?:string)=>{
   const c=get();
   const d=monthDate instanceof Date?monthDate:new Date(monthDate);
+  if(!Number.isFinite(d.getTime())){
+    return {success:false,totalSwept:0,count:0,message:"The selected budget month is invalid."};
+  }
   const monthKey=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`;
 
   const alreadySwept=(c.savingsSweeps||[]).some(s=>s.month===monthKey);
@@ -1821,59 +1675,43 @@ sweepBudgetToSavings:async(monthDate=new Date(),targetAccountId?:string)=>{
     };
   }
 
-  const spending=spendingByCategory(c.transactions,d);
-  const breakdown:{category:string;unspentAmount:number}[]=[];
-  let totalSwept=0;
-
-  for(const b of (c.budgets||[])){
-    const spent=spending[b.category]||0;
-    const unspent=Math.max(0,b.monthlyLimit-spent);
-    if(unspent>0){
-      breakdown.push({category:b.category,unspentAmount:unspent});
-      totalSwept+=unspent;
-    }
+  const sourceId=sourceAccountId||c.savingsSweepSourceAccountId||undefined;
+  const destinationId=targetAccountId||c.savingsSweepDestinationAccountId||undefined;
+  if(!sourceId||!destinationId){
+    return {success:false,totalSwept:0,count:0,message:"Choose a funding account and a Savings account in Savings settings before transferring."};
+  }
+  if(sourceId===destinationId){
+    return {success:false,totalSwept:0,count:0,message:"Choose different funding and Savings accounts."};
   }
 
+  const source=c.accounts.find(a=>a.id===sourceId);
+  const destination=c.accounts.find(a=>a.id===destinationId);
+  const allowedAccountTypes=new Set(["bank","cash","wallet"]);
+  if(!source||!destination||!allowedAccountTypes.has(source.type)||!allowedAccountTypes.has(destination.type)){
+    return {success:false,totalSwept:0,count:0,message:"The selected accounts are unavailable or cannot receive an internal transfer."};
+  }
+  const breakdown=calculateSavingsSweepBreakdown(c.budgets||[],c.transactions,d,Math.max(0,source.balance));
+  const totalSwept=breakdown.reduce((sum,line)=>sum+line.unspentAmount,0);
   if(totalSwept<=0||breakdown.length===0){
     return {
       success:false,
       totalSwept:0,
       count:0,
-      message:`No unspent budget remaining for ${monthKey} to sweep.`
+      message:source.balance<=0
+        ? `No available balance in ${source.name} to transfer.`
+        : `No savings-directed budget surplus available for ${monthKey}. Carry-forward budgets are excluded.`
     };
-  }
-
-  let destAccount=c.accounts.find(a=>targetAccountId&&a.id===targetAccountId);
-  let updatedAccounts=[...c.accounts];
-
-  if(!destAccount){
-    destAccount=updatedAccounts.find(a=>a.name.toLowerCase().includes("savings vault")||a.name.toLowerCase()==="savings");
-  }
-  if(!destAccount){
-    destAccount=updatedAccounts.find(a=>a.type==="bank"||a.type==="cash");
-  }
-
-  if(!destAccount){
-    const newVaultAccount:Account={
-      id:createId(),
-      name:"Savings Vault",
-      institution:"FinanceOS Automated Reserve",
-      type:"bank",
-      balance:0,
-      connected:false
-    };
-    updatedAccounts.push(newVaultAccount);
-    destAccount=newVaultAccount;
   }
 
   const sweepTx:Transaction={
     id:createId(),
-    accountId:destAccount.id,
+    accountId:source.id,
+    destinationAccountId:destination.id,
     amount:totalSwept,
-    type:"income",
+    type:"transfer",
     category:"Savings Sweep",
     merchant:"Month-End Budget Rollover",
-    note:`Automated month-end sweep of unspent budgets for ${monthKey} (${breakdown.length} categories rolled over)`,
+    note:`Month-end budget transfer for ${monthKey} (${breakdown.length} savings-directed categories)`,
     date:new Date().toISOString(),
     source:"manual"
   };
@@ -1884,10 +1722,10 @@ sweepBudgetToSavings:async(monthDate=new Date(),targetAccountId?:string)=>{
     sweptAt:new Date().toISOString(),
     totalSwept,
     breakdown,
-    destinationAccountId:destAccount.id
+    destinationAccountId:destination.id
   };
 
-  const nextAccounts=applyTransactionToAccounts(updatedAccounts,sweepTx);
+  const nextAccounts=applyTransactionToAccounts(c.accounts,sweepTx);
   const nextTransactions=[sweepTx,...c.transactions];
   const nextSweeps=[sweepRecord,...(c.savingsSweeps||[])];
 
@@ -1901,17 +1739,17 @@ sweepBudgetToSavings:async(monthDate=new Date(),targetAccountId?:string)=>{
   set(n);
   await persist(n);
 
-  void saveAccount(nextAccounts.find(a=>a.id===destAccount!.id)||destAccount).catch(()=>{});
-  void saveTransaction(sweepTx).catch(()=>{});
+  saveChangedAccounts(c.accounts,nextAccounts);
+  void saveTransaction(sweepTx).catch(()=>logger.warn("Savings transfer cloud save failed"));
 
   return {
     success:true,
     totalSwept,
     count:breakdown.length,
-    message:`Successfully swept ₹${totalSwept.toLocaleString("en-IN")} from ${breakdown.length} budget categories into ${destAccount.name}.`
+    message:`Transferred ₹${totalSwept.toLocaleString("en-IN")} from ${source.name} to ${destination.name}.${totalSwept < calculateSavingsSweepBreakdown(c.budgets||[],c.transactions,d).reduce((sum,line)=>sum+line.unspentAmount,0) ? " The transfer was limited to the source account balance." : ""}`
   };
 },
-exportJSON:()=>JSON.stringify({schemaVersion:2,exportedAt:new Date().toISOString(),accounts:get().accounts,transactions:get().transactions,assets:get().assets,liabilities:get().liabilities,goals:get().goals,budgets:get().budgets,holdings:get().holdings,recurring:get().recurring,snapshots:get().snapshots,investmentTransactions:get().investmentTransactions,documents:get().documents,alerts:get().alerts}),
+exportJSON:()=>JSON.stringify({schemaVersion:2,exportedAt:new Date().toISOString(),accounts:get().accounts,archivedAccounts:get().archivedAccounts,transactions:get().transactions,assets:get().assets,liabilities:get().liabilities,goals:get().goals,budgets:get().budgets,holdings:get().holdings,recurring:get().recurring,snapshots:get().snapshots,investmentTransactions:get().investmentTransactions,documents:get().documents,alerts:get().alerts,fixedDeposits:get().fixedDeposits,savingsSweeps:get().savingsSweeps,savingsSweepSourceAccountId:get().savingsSweepSourceAccountId,savingsSweepDestinationAccountId:get().savingsSweepDestinationAccountId,savingsSweepEnabledFromMonth:get().savingsSweepEnabledFromMonth}),
 exportCSV:()=>{const t=get().transactions;const esc=(v:any)=>`"${String(v??"").replace(/"/g,'""')}"`;return ["id,date,type,amount,category,merchant,accountId,paymentMethod,note,externalId",...t.map(x=>[x.id,x.date,x.type,x.amount,x.category,x.merchant,x.accountId,x.paymentMethod,x.note,x.externalId].map(esc).join(","))].join("\n");},
 addDocument:d=>{
   const c=get();
@@ -1996,17 +1834,10 @@ addRecurring:r=>{
       set(reconciled);
       void persist(reconciled);
 
-      console.log(
-        "RECURRING CLOUD ID RECONCILED",
-        r.id,
-        cloudRecurring.cloudId
-      );
+      logger.info("RECURRING CLOUD ID RECONCILED");
     })
     .catch(error=>{
-      console.warn(
-        "Cloud recurring save failed",
-        error
-      );
+      logger.warn("Cloud recurring save failed");
     });
 },
 
@@ -2055,17 +1886,10 @@ updateRecurring:(id,p)=>{
       set(reconciled);
       void persist(reconciled);
 
-      console.log(
-        "RECURRING CLOUD ID RECONCILED",
-        updated.id,
-        cloudRecurring.cloudId
-      );
+      logger.info("RECURRING CLOUD ID RECONCILED");
     })
     .catch(error=>{
-      console.warn(
-        "Cloud recurring update failed",
-        error
-      );
+      logger.warn("Cloud recurring update failed");
     });
 },
 
@@ -2083,10 +1907,7 @@ deleteRecurring:id=>{
   void persist(n);
 
   void deleteCloudRecurring(id).catch(error=>{
-    console.warn(
-      "Cloud recurring delete failed",
-      error
-    );
+    logger.warn("Cloud recurring delete failed");
   });
 },
 addInvestmentTransaction:t=>{
@@ -2125,17 +1946,10 @@ addInvestmentTransaction:t=>{
       set(reconciled);
       void persist(reconciled);
 
-      console.log(
-        "INVESTMENT TRANSACTION CLOUD ID RECONCILED",
-        t.id,
-        cloudTxn.cloudId
-      );
+      logger.info("INVESTMENT TRANSACTION CLOUD ID RECONCILED");
     })
     .catch(error=>{
-      console.warn(
-        "Cloud investment transaction save failed",
-        error
-      );
+      logger.warn("Cloud investment transaction save failed");
     });
 },
 
@@ -2188,17 +2002,10 @@ updateInvestmentTransaction:(id,p)=>{
       set(reconciled);
       void persist(reconciled);
 
-      console.log(
-        "INVESTMENT TRANSACTION CLOUD ID RECONCILED",
-        updated.id,
-        cloudTxn.cloudId
-      );
+      logger.info("INVESTMENT TRANSACTION CLOUD ID RECONCILED");
     })
     .catch(error=>{
-      console.warn(
-        "Cloud investment transaction update failed",
-        error
-      );
+      logger.warn("Cloud investment transaction update failed");
     });
 },
 
@@ -2217,10 +2024,7 @@ deleteInvestmentTransaction:id=>{
   void persist(n);
 
   void deleteCloudInvestmentTransaction(id).catch(error=>{
-    console.warn(
-      "Cloud investment transaction delete failed",
-      error
-    );
+    logger.warn("Cloud investment transaction delete failed");
   });
 },
 markAlertRead:id=>{const c=get(),n={...c,alerts:c.alerts.map(a=>a.id===id?{...a,read:true}:a)};set(n);void persist(n);},
@@ -2233,10 +2037,7 @@ refreshGoals:async()=>{
   get().syncFromCloud(cloud);
 
  }catch(error){
-  console.error(
-   "GOAL REFRESH FAILED",
-   error
-  );
+  logger.error("GOAL REFRESH FAILED");
  }
 },
 
@@ -2245,19 +2046,14 @@ refreshAlerts:async()=>{
   const cloud=await pullAll();
 
   if(!cloud){
-   console.warn(
-    "ALERT REFRESH NO CLOUD DATA"
-   );
+   logger.warn("ALERT REFRESH NO CLOUD DATA");
    return;
   }
 
   get().syncFromCloud(cloud);
 
  }catch(error){
-  console.error(
-   "ALERT REFRESH FAILED",
-   error
-  );
+  logger.error("ALERT REFRESH FAILED");
  }
 },
 runAutomations:async()=>{
@@ -2330,42 +2126,80 @@ runAutomations:async()=>{
  set(n);
  await persist(n);
 
- const sweepDate = new Date();
- const isLastDay = new Date(sweepDate.getFullYear(), sweepDate.getMonth() + 1, 0).getDate() === sweepDate.getDate();
- if (isLastDay) {
-   const currentMonthKey = `${sweepDate.getFullYear()}-${String(sweepDate.getMonth() + 1).padStart(2, "0")}`;
-   const currentSweeps = get().savingsSweeps || [];
-   if (!currentSweeps.some(s => s.month === currentMonthKey) && (get().budgets || []).length > 0) {
-     try {
-       await get().sweepBudgetToSavings(sweepDate);
-     } catch (sweepErr) {
-       console.warn("Month-end automated savings sweep error", sweepErr);
+ const sweepCheckDate = new Date();
+ const daysInCurrentMonth = new Date(sweepCheckDate.getFullYear(), sweepCheckDate.getMonth() + 1, 0).getDate();
+ const monthEndAutomationDue = sweepCheckDate.getDate() === daysInCurrentMonth;
+ const stateAfterAutomation = get();
+ const enabledFrom = stateAfterAutomation.savingsSweepEnabledFromMonth;
+ if (enabledFrom && (stateAfterAutomation.savingsSweepSourceAccountId && stateAfterAutomation.savingsSweepDestinationAccountId)) {
+   // Android background jobs are inexact. Catch up the most recently completed month
+   // the next time the OS grants runtime, while never sweeping before setup was enabled.
+   const latestDueMonth = monthEndAutomationDue
+     ? new Date(sweepCheckDate.getFullYear(), sweepCheckDate.getMonth() + 1, 0)
+     : new Date(sweepCheckDate.getFullYear(), sweepCheckDate.getMonth(), 0);
+   const [enabledYear, enabledMonth] = enabledFrom.split("-").map(Number);
+   const monthCursor = new Date(enabledYear, enabledMonth - 1, 1);
+   const latestMonthCursor = new Date(latestDueMonth.getFullYear(), latestDueMonth.getMonth(), 1);
+   let catchUpCount = 0;
+   while (
+     monthCursor <= latestMonthCursor &&
+     catchUpCount < 36 &&
+     get().savingsSweepEnabledFromMonth &&
+     get().savingsSweepSourceAccountId &&
+     get().savingsSweepDestinationAccountId
+   ) {
+     const monthEnd = new Date(monthCursor.getFullYear(), monthCursor.getMonth() + 1, 0);
+     const monthKey = `${monthCursor.getFullYear()}-${String(monthCursor.getMonth() + 1).padStart(2, "0")}`;
+     if (!(get().savingsSweeps || []).some(s => s.month === monthKey)) {
+       try {
+         await get().sweepBudgetToSavings(monthEnd);
+       } catch {
+         logger.warn("Month-end automated savings transfer failed");
+       }
      }
+     monthCursor.setMonth(monthCursor.getMonth() + 1);
+     catchUpCount += 1;
    }
  }
 },
 importTransactions:rows=>{
  const c=get();let count=0,accountsNext=c.accounts,txNext=c.transactions;
+ const transactionTypes=new Set(["income","expense","transfer","investment_buy","investment_sell","refund","fee","liability_payment"]);
  for(const row of rows){
-  const amount=Number(row.amount||0);
-  if(!amount||!row.date||!row.type||!row.category)continue;
-  const t:any={...row,id:row.id||`imp_${Date.now()}_${count}`,accountId:row.accountId||accountsNext[0]?.id,amount,source:"sync"};
-  if(!t.accountId)continue;
-  const duplicate=txNext.some(x=>x.accountId===t.accountId&&x.amount===amount&&x.type===t.type&&Math.abs(+new Date(x.date)-+new Date(t.date))<120000&&(x.merchant||"").toLowerCase()===(t.merchant||"").toLowerCase());
+  const amount=Number(row.amount);
+  if(!Number.isFinite(amount)||amount<=0||typeof row.date!=="string"||!Number.isFinite(new Date(row.date).getTime())||!transactionTypes.has(String(row.type))||typeof row.category!=="string"||!row.category.trim())continue;
+  const accountId=row.accountId|| (accountsNext.length===1?accountsNext[0].id:undefined);
+  if(!accountId||!accountsNext.some(account=>account.id===accountId))continue;
+  const t:Transaction={...row,id:row.id||createId(),accountId,amount,type:row.type as Transaction["type"],category:row.category.trim(),date:row.date,source:"sync"};
+  const duplicate=t.externalId
+   ? txNext.some(x=>x.externalId===t.externalId)
+   : txNext.some(x=>!x.externalId&&x.accountId===t.accountId&&x.amount===amount&&x.type===t.type&&Math.abs(+new Date(x.date)-+new Date(t.date))<120000&&(x.merchant||"").toLowerCase()===(t.merchant||"").toLowerCase());
   if(duplicate)continue;
   accountsNext=applyTransactionToAccounts(accountsNext,t);txNext=[t,...txNext];count++;
  }
- const n:any={...c,accounts:accountsNext,transactions:txNext};set(n);void persist(n);return count;
+ if(count>0){const n:any={...c,accounts:accountsNext,transactions:txNext};set(n);void persist(n);}
+ return count;
 },
 importBackup:data=>{
  if(!validateBackup(data))return false;
- const c=get();const n:any={...c,accounts:data.accounts||c.accounts,transactions:data.transactions||c.transactions,assets:data.assets||c.assets,liabilities:data.liabilities||c.liabilities,goals:data.goals||c.goals,budgets:data.budgets||c.budgets,holdings:data.holdings||c.holdings,recurring:data.recurring||c.recurring,snapshots:data.snapshots||c.snapshots,investmentTransactions:data.investmentTransactions||c.investmentTransactions,documents:data.documents||c.documents,alerts:data.alerts||c.alerts};
+ const c=get();const n:any={...c,accounts:data.accounts||c.accounts,archivedAccounts:data.archivedAccounts||c.archivedAccounts,transactions:data.transactions||c.transactions,assets:data.assets||c.assets,liabilities:data.liabilities||c.liabilities,goals:data.goals||c.goals,budgets:data.budgets||c.budgets,holdings:data.holdings||c.holdings,recurring:data.recurring||c.recurring,snapshots:data.snapshots||c.snapshots,investmentTransactions:data.investmentTransactions||c.investmentTransactions,documents:data.documents||c.documents,alerts:data.alerts||c.alerts,fixedDeposits:data.fixedDeposits||c.fixedDeposits,savingsSweeps:data.savingsSweeps||c.savingsSweeps,savingsSweepSourceAccountId:data.savingsSweepSourceAccountId??c.savingsSweepSourceAccountId,savingsSweepDestinationAccountId:data.savingsSweepDestinationAccountId??c.savingsSweepDestinationAccountId,savingsSweepEnabledFromMonth:data.savingsSweepEnabledFromMonth??c.savingsSweepEnabledFromMonth};
  set(n);void persist(n);return true;
 },
 
 addIncome:async(id,n,c,m)=>await get().addTransaction({id:createId(),accountId:id,amount:n,type:"income",category:c,merchant:m,date:new Date().toISOString(),source:"manual"}),
 addExpense:async(id,n,c,m,p)=>await get().addTransaction({id:createId(),accountId:id,amount:n,type:"expense",category:c,merchant:m,paymentMethod:p,date:new Date().toISOString(),source:"manual"}),
-addTransfer:async(from,to,n,note)=>await get().addTransaction({id:createId(),accountId:from,destinationAccountId:to,amount:n,type:"transfer",category:"Transfer",note,date:new Date().toISOString(),source:"manual"}),
+addTransfer:async(from,to,n,note)=>{
+ const state=get();
+ const source=state.accounts.find(account=>account.id===from);
+ const destination=state.accounts.find(account=>account.id===to);
+ if(!Number.isFinite(n)||n<=0)throw new Error("Enter a transfer amount greater than zero.");
+ if(!source||!destination)throw new Error("Choose two accounts that still exist.");
+ if(from===to)throw new Error("Source and destination accounts must be different.");
+ if(source.balance<n)throw new Error(`Insufficient balance in ${source.name}.`);
+ const externalId=`manual-transfer:${createId()}`;
+ await get().addTransaction({id:createId(),accountId:from,destinationAccountId:to,amount:n,type:"transfer",category:"Transfer",note,date:new Date().toISOString(),source:"manual",externalId});
+ if(!get().transactions.some(transaction=>transaction.externalId===externalId))throw new Error("The transfer could not be recorded.");
+},
 payLiability:(liabilityId,accountId,amount)=>{
  const c=get(),l=c.liabilities.find(x=>x.id===liabilityId);
  if(!l||amount<=0||amount>l.outstandingAmount)return;
@@ -2391,6 +2225,7 @@ toggleHideBalances: () => {
   set({ hideBalances: next });
   try {
     void AsyncStorage.setItem("financeos_hide_balances", next ? "true" : "false");
+    void AsyncStorage.setItem("finance-os-security", JSON.stringify({privacyMode:next}));
   } catch {}
   void persist(get());
 },
@@ -2399,8 +2234,18 @@ setHideBalances: (hide: boolean) => {
   set({ hideBalances: hide });
   try {
     void AsyncStorage.setItem("financeos_hide_balances", hide ? "true" : "false");
+    void AsyncStorage.setItem("finance-os-security", JSON.stringify({privacyMode:hide}));
   } catch {}
   void persist(get());
+},
+setAccountBalanceHidden:(accountId,hidden)=>{
+  if(!accountId)return;
+  const current=get().hiddenAccountBalanceIds||[];
+  const next=hidden
+    ? [...new Set([...current,accountId])]
+    : current.filter(id=>id!==accountId);
+  set({hiddenAccountBalanceIds:next});
+  void AsyncStorage.setItem(getHiddenAccountBalancesKey(),JSON.stringify(next)).catch(()=>{});
 },
 completeOnboarding:async()=>{
  set({hasCompletedOnboarding:true});
@@ -2410,98 +2255,54 @@ resetOnboarding:async()=>{
  set({hasCompletedOnboarding:false});
  await persist(get());
 },
-upgradeSubscription:async(tier,durationMonths=12)=>{
- const expiry=new Date();
- expiry.setMonth(expiry.getMonth()+durationMonths);
- set({isPremium:true,subscriptionTier:tier,subscriptionExpiry:expiry.toISOString()});
- await persist(get());
+upgradeSubscription:async()=>{
+ throw new Error("Purchases are unavailable until verified billing is configured.");
 },
-restorePurchases:async()=>{
- set({isPremium:true,subscriptionTier:"elite",subscriptionExpiry:"2030-12-31T23:59:59.000Z"});
- await persist(get());
- return true;
-},
+restorePurchases:async()=>false,
 triggerFullFinancialSync:async()=>{
  set({isAutoSyncing:true});
  try{
-  const now = new Date().toISOString();
-  set({lastAutoSyncTime:now,isAutoSyncing:false});
+  const {syncNow}=await import("./sync");
+  const result=await syncNow();
+
+  if(!result.ok){
+   return {
+    success:false,
+    message:result.message
+   };
+  }
+
+  const timestamp=new Date().toISOString();
+  set({lastAutoSyncTime:timestamp});
   await persist(get());
-  return { success: true, timestamp: now, accountsSynced: get().accounts.length, newTransactionsCount: 0, totalSyncedAmount: 0, smsSynced: true, message: "Sync complete." };
- }catch(error){
+
+  return {
+   success:true,
+   timestamp,
+   accountsSynced:get().accounts.length,
+   message:result.message
+  };
+ }catch{
+  return {
+   success:false,
+   message:"Cloud sync failed. Your local records remain available."
+  };
+ }finally{
   set({isAutoSyncing:false});
-  throw error;
  }
 },
 clearUserData:()=>{
- activeUserId=null;
+ setActiveUserId(null);
  set({
-  accounts:[],transactions:[],assets:[],liabilities:[],goals:[],
+   accounts:[],archivedAccounts:[],transactions:[],assets:[],liabilities:[],goals:[],
   budgets:[],snapshots:[],holdings:[],recurring:[],investmentTransactions:[],
-  documents:[],alerts:[],fixedDeposits:[],savingsSweeps:[],hydrated:true
+  documents:[],alerts:[],fixedDeposits:[],savingsSweeps:[],savingsSweepSourceAccountId:null,savingsSweepDestinationAccountId:null,savingsSweepEnabledFromMonth:null,hydrated:true
  });
-},
-resetToCleanProductionLedger:async()=>{
- const currentTheme=get().themeMode;
- const currentPremium=get().isPremium;
- const currentTier=get().subscriptionTier;
- const currentExpiry=get().subscriptionExpiry;
-
- const cleanState={
-  accounts:[],transactions:[],assets:[],liabilities:[],goals:[],
-  budgets:[],snapshots:[],holdings:[],recurring:[],investmentTransactions:[],
-  documents:[],alerts:[],fixedDeposits:[],savingsSweeps:[],
-  themeMode:currentTheme,
-  isPremium:currentPremium,
-  subscriptionTier:currentTier,
-  subscriptionExpiry:currentExpiry,
-  hasCompletedOnboarding:true,
-  lastAutoSyncTime:null,
-  isAutoSyncing:false,
-  hydrated:true
- };
- set(cleanState);
-
- const storageKey=getStorageKey(activeUserId);
- const cleanJson=JSON.stringify(cleanState);
- await AsyncStorage.setItem(storageKey,cleanJson);
- await AsyncStorage.setItem("finance-os-data",cleanJson);
-
- try{
-  await AsyncStorage.removeItem("finance-os-sync-queue-v1");
-  await AsyncStorage.removeItem("finance-os-idempotency-v1");
-  await AsyncStorage.removeItem("finance-os-pan:active");
-  if(activeUserId){
-   await AsyncStorage.removeItem(`finance-os-pan:${activeUserId}`);
-   await AsyncStorage.removeItem(`finance-os-connections-v1:${activeUserId}`);
-   await AsyncStorage.removeItem(`finance-os-cloud-entity-ids:${activeUserId}`);
-  }
-  if(typeof window!=="undefined"&&typeof localStorage!=="undefined"){
-   try{
-    localStorage.setItem(storageKey,cleanJson);
-    localStorage.setItem("finance-os-data",cleanJson);
-    localStorage.removeItem("finance-os-pan:active");
-    if(activeUserId){
-     localStorage.removeItem(`finance-os-pan:${activeUserId}`);
-     localStorage.removeItem(`finance-os-connections-v1:${activeUserId}`);
-     localStorage.removeItem(`finance-os-cloud-entity-ids:${activeUserId}`);
-    }
-   }catch{}
-  }
- }catch(e){
-  console.warn("Auxiliary storage cleanup warning during reset",e);
- }
-
- try{
-  await purgeCloudUserData(activeUserId||undefined);
- }catch(err){
-  console.warn("Cloud ledger purge warning",err);
- }
 },
 loadDemoSandboxData:async()=>{
  const currentTheme=get().themeMode;
  const demoState={
-  accounts:demoAccounts,transactions:demoTransactions,assets:demoAssets,liabilities:demoLiabilities,
+   accounts:demoAccounts,archivedAccounts:[],transactions:demoTransactions,assets:demoAssets,liabilities:demoLiabilities,
   goals:[{id:"g1",name:"Emergency Fund",target:200000,current:85000}],
   budgets:[{id:"b1",category:"Food",monthlyLimit:8000,rollover:false},{id:"b2",category:"Shopping",monthlyLimit:10000,rollover:false}],
   fixedDeposits:[
@@ -2522,7 +2323,7 @@ loadDemoSandboxData:async()=>{
       notes:"Emergency reserve term deposit"
     }
   ],
-  savingsSweeps:[],
+  savingsSweeps:[],savingsSweepSourceAccountId:null,savingsSweepDestinationAccountId:null,savingsSweepEnabledFromMonth:null,
   themeMode:currentTheme
  };
  set(demoState);

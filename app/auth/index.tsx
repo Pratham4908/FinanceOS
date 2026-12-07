@@ -1,22 +1,26 @@
+import { useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
-import { colors } from "@/constants/theme";
+import { ThemeColors, useTheme } from "@/constants/theme";
 import { BrandLogo } from "@/components/BrandLogo";
+import { supabase } from "@/lib/supabase";
 
 export default function Auth() {
+  const { colors, isLight } = useTheme();
+  const s = useMemo(() => createStyles(colors), [colors, isLight]);
   return (
     <View style={s.screen}>
       {/* Top Ambient Glow Pill */}
       <View style={s.glowPill}>
         <View style={s.pulseDot} />
-        <Text style={s.glowPillText}>Next-Gen Multi-Account Engine</Text>
+        <Text style={s.glowPillText}>A clearer view of your money</Text>
       </View>
 
       <View style={s.heroSection}>
         <BrandLogo size="xl" showText={true} />
         <Text style={s.title}>Know Your Wealth.</Text>
         <Text style={s.subtitle}>
-          The ultra-private financial command center for everything you own, owe, invest, and grow.
+          Track what you own, owe, invest, and save—all in one place.
         </Text>
       </View>
 
@@ -24,28 +28,44 @@ export default function Auth() {
       <View style={s.actionSection}>
         <Pressable
           style={({ pressed }) => [s.primary, pressed && s.primaryPressed]}
-          onPress={() => router.replace("/(tabs)/home")}
+          onPress={() =>
+            supabase
+              ? router.push("/auth/login")
+              : router.replace("/(tabs)/home")
+          }
+          accessibilityRole="button"
+          accessibilityLabel={
+            supabase
+              ? "Sign in to FinanceOS"
+              : "Enter the FinanceOS dashboard"
+          }
         >
-          <Text style={s.primaryText}>Enter FinancesOS Dashboard</Text>
+          <Text style={s.primaryText}>
+            {supabase ? "Sign In to FinanceOS" : "Enter FinanceOS Dashboard"}
+          </Text>
         </Pressable>
 
-        <Pressable
-          style={({ pressed }) => [s.secondary, pressed && s.secondaryPressed]}
-          onPress={() => router.push("/auth/login")}
-        >
-          <Text style={s.secondaryText}>Sign In / Sync Cloud</Text>
-        </Pressable>
+        {supabase ? (
+          <Pressable
+            style={({ pressed }) => [s.secondary, pressed && s.secondaryPressed]}
+            onPress={() => router.push("/auth/signup")}
+            accessibilityRole="button"
+            accessibilityLabel="Create a FinanceOS account"
+          >
+            <Text style={s.secondaryText}>Create Account</Text>
+          </Pressable>
+        ) : null}
       </View>
 
       {/* Security Footer Badge */}
       <View style={s.footerBadge}>
-        <Text style={s.footerText}>Hardware-Encrypted • Multi-Tenant Isolated</Text>
+        <Text style={s.footerText}>Your finances, organized in one place</Text>
       </View>
     </View>
   );
 }
 
-const s = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.background,

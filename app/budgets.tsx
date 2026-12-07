@@ -1,6 +1,7 @@
 import {useMemo,useState} from "react";
 import {
   Alert,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -51,29 +52,49 @@ export default function Budgets(){
   const [category,setCategory]=useState("Food");
   const [limit,setLimit]=useState("");
   const [rollover,setRollover]=useState(false);
+  const [unusedAction,setUnusedAction]=useState<"carry_over"|"transfer_to_savings">("transfer_to_savings");
   const [busy,setBusy]=useState(false);
 
+  const statuses = useMemo(
+    () => budgets.map((b) => ({ budget: b, status: budgetStatus(b, transactions) })),
+    [budgets, transactions]
+  );
+
   const totalLimit=useMemo(
-    ()=>budgets.reduce(
-      (sum,b)=>sum+b.monthlyLimit,
+    ()=>statuses.reduce(
+      (sum,item)=>sum+(item.status.effectiveLimit ?? item.budget.monthlyLimit),
       0
     ),
-    [budgets]
+    [statuses]
+  );
+
+  const totalCarryOverAdded=useMemo(
+    ()=>statuses.reduce(
+      (sum,item)=>sum+(item.status.carryOverAmount || 0),
+      0
+    ),
+    [statuses]
   );
 
   const totalSpent=useMemo(
-    ()=>budgets.reduce(
-      (sum,b)=>sum+budgetStatus(
-        b,
-        transactions
-      ).spent,
+    ()=>statuses.reduce(
+      (sum,item)=>sum+item.status.spent,
       0
     ),
-    [budgets,transactions]
+    [statuses]
   );
 
   const totalRemaining=
     totalLimit-totalSpent;
+
+  const totalSavingsSlated=useMemo(
+    ()=>statuses.reduce((sum,{budget,status})=>{
+      const carriesForward=budget.unusedAction==="carry_over"||(budget.rollover&&budget.unusedAction!=="transfer_to_savings");
+      if(carriesForward)return sum;
+      return sum+Math.max(0,budget.monthlyLimit-status.spent);
+    },0),
+    [statuses]
+  );
 
   const openCreate=()=>{
 
@@ -87,6 +108,7 @@ export default function Budgets(){
     );
     setLimit("");
     setRollover(false);
+    setUnusedAction("transfer_to_savings");
     setShow(true);
   };
 
@@ -100,6 +122,9 @@ export default function Budgets(){
     setRollover(
       budget.rollover
     );
+    setUnusedAction(
+      budget.unusedAction || (budget.rollover ? "carry_over" : "transfer_to_savings")
+    );
     setShow(true);
   };
 
@@ -108,6 +133,7 @@ export default function Budgets(){
     setEditing(null);
     setLimit("");
     setRollover(false);
+    setUnusedAction("transfer_to_savings");
   };
 
   const save=()=>{
@@ -136,6 +162,8 @@ export default function Budgets(){
       return;
     }
 
+    const isCarry = unusedAction === "carry_over";
+
     if(editing){
 
       updateBudget(
@@ -143,7 +171,8 @@ export default function Budgets(){
         {
           category,
           monthlyLimit:n,
-          rollover
+          rollover:isCarry,
+          unusedAction
         }
       );
 
@@ -153,7 +182,8 @@ export default function Budgets(){
         id:Crypto.randomUUID(),
         category,
         monthlyLimit:n,
-        rollover
+        rollover:isCarry,
+        unusedAction
       });
 
     }
@@ -254,16 +284,20 @@ export default function Budgets(){
           
 
 
-          <Pressable
-            style={s.add}
-            onPress={openCreate}
-          >
-            <Ionicons
-              name="add"
-              size={24}
-              color="#fff"
-            />
-          </Pressable>
+          {budgets.length > 0 && (
+            <Pressable
+              style={s.add}
+              onPress={openCreate}
+              accessibilityRole="button"
+              accessibilityLabel="Create a budget"
+            >
+              <Ionicons
+                name="add"
+                size={24}
+                color="#fff"
+              />
+            </Pressable>
+          )}
 
         </View>
 
@@ -271,12 +305,17 @@ export default function Budgets(){
 
           <View style={s.summaryCard}>
             <Text style={s.summaryLabel}>
-              MONTHLY LIMIT
+              {totalCarryOverAdded > 0 ? "TOTAL LIMIT" : "LIMIT"}
             </Text>
 
-            <Text style={s.summaryValue}>
+            <Text style={s.summaryValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>
               {formatINR(totalLimit)}
             </Text>
+            {totalCarryOverAdded > 0 && (
+              <Text style={s.carryNote} numberOfLines={1}>
+                +{formatINR(totalCarryOverAdded)} rolled over
+              </Text>
+            )}
           </View>
 
           <View style={s.summaryCard}>
@@ -294,6 +333,9 @@ export default function Budgets(){
                       : colors.text
                 }
               ]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.72}
             >
               {formatINR(totalSpent)}
             </Text>
@@ -301,7 +343,7 @@ export default function Budgets(){
 
           <View style={s.summaryCard}>
             <Text style={s.summaryLabel}>
-              REMAINING
+              LEFT
             </Text>
 
             <Text
@@ -314,6 +356,9 @@ export default function Budgets(){
                       : colors.green
                 }
               ]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.72}
             >
               {formatINR(
                 Math.abs(totalRemaining)
@@ -330,27 +375,25 @@ export default function Budgets(){
 
         </View>
 
-        {/* Month-End Savings Sweep Banner */}
+        {/* Savings Vault shortcut */}
         <Pressable
           style={s.savingsBanner}
           onPress={() => router.push("/savings" as any)}
           accessibilityRole="button"
           accessibilityLabel="Open Savings Vault"
+          accessibilityHint="Review your savings and make a transfer."
         >
           <View style={s.savingsBannerIcon}>
             <Ionicons name="shield-checkmark" size={22} color={colors.green} />
           </View>
           <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              <Text style={s.savingsBannerTitle}>Automated Savings Sweep</Text>
-              <View style={s.savingsLiveBadge}>
-                <Text style={s.savingsLiveBadgeText}>MONTH-END</Text>
-              </View>
-            </View>
-            <Text style={s.savingsBannerSub}>
-              {totalRemaining > 0
-                ? `${formatINR(totalRemaining)} surplus will transfer to Savings Vault on month-end`
-                : "Automatic month-end rollover into sovereign Savings Vault"}
+            <Text style={s.savingsBannerTitle} numberOfLines={1}>
+              Savings Vault{totalSavingsSlated > 0 ? ` · ${formatINR(totalSavingsSlated)} ready` : ""}
+            </Text>
+            <Text style={s.savingsBannerSub} numberOfLines={2}>
+              {totalSavingsSlated > 0
+                ? `${formatINR(totalSavingsSlated)} from Option B budgets is slated for Savings at month-end.`
+                : "Review your savings and month-end budget transfers."}
             </Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.secondary} />
@@ -368,6 +411,9 @@ export default function Budgets(){
             <Pressable
               key={b.id}
               style={s.card}
+              accessibilityRole="button"
+              accessibilityLabel={`${b.category} budget, ${formatINR(b.monthlyLimit)} monthly limit. Tap to edit.`}
+              accessibilityHint="Long press to delete this budget."
               onPress={()=>
                 openEdit(b)
               }
@@ -408,8 +454,8 @@ export default function Budgets(){
 
                   <Text style={s.limitText}>
                     {formatINR(
-                      b.monthlyLimit
-                    )} monthly
+                      x.effectiveLimit ?? b.monthlyLimit
+                    )} monthly{x.carryOverAmount ? ` (base ${formatINR(b.monthlyLimit)})` : ""}
                   </Text>
 
                 </View>
@@ -633,19 +679,29 @@ export default function Budgets(){
 
                 </View>
 
-                {b.rollover&&(
-                  <View style={s.footerItem}>
+                <View style={s.footerItem}>
+                  <Ionicons
+                    name={b.unusedAction === "carry_over" || (b.rollover && b.unusedAction !== "transfer_to_savings") ? "repeat-outline" : "shield-checkmark-outline"}
+                    size={14}
+                    color={b.unusedAction === "carry_over" || (b.rollover && b.unusedAction !== "transfer_to_savings") ? colors.primary : colors.green}
+                  />
+                  <Text
+                    style={[
+                      s.footerText,
+                      { color: b.unusedAction === "carry_over" || (b.rollover && b.unusedAction !== "transfer_to_savings") ? colors.primary : colors.green }
+                    ]}
+                  >
+                    {b.unusedAction === "carry_over" || (b.rollover && b.unusedAction !== "transfer_to_savings")
+                      ? "Carry to Next Month"
+                      : "Transfers to Savings"}
+                  </Text>
+                </View>
 
-                    <Ionicons
-                      name="repeat-outline"
-                      size={15}
-                      color={colors.secondary}
-                    />
-
-                    <Text style={s.footerText}>
-                      Rollover
+                {Boolean(x.carryOverAmount && x.carryOverAmount > 0) && (
+                  <View style={[s.footerItem, { backgroundColor: "rgba(56, 189, 248, 0.12)", paddingHorizontal: 6, borderRadius: 6 }]}>
+                    <Text style={{ fontSize: 11, fontWeight: "700", color: colors.primary }}>
+                      +{formatINR(x.carryOverAmount || 0)} rolled over
                     </Text>
-
                   </View>
                 )}
 
@@ -706,6 +762,8 @@ export default function Budgets(){
             <Pressable
               style={s.emptyButton}
               onPress={openCreate}
+              accessibilityRole="button"
+              accessibilityLabel="Create budget"
             >
               <Text style={s.emptyButtonText}>
                 Create budget
@@ -718,22 +776,17 @@ export default function Budgets(){
 
       </ScrollView>
 
-      <Pressable
-        style={s.fab}
-        onPress={openCreate}
+      <Modal
+        visible={show}
+        transparent
+        animationType="slide"
+        onRequestClose={closeForm}
       >
-        <Ionicons
-          name="add"
-          size={30}
-          color="#fff"
-        />
-      </Pressable>
-
-      {show&&(
 
         <View style={s.overlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={closeForm} accessibilityLabel="Close budget form overlay" />
 
-          <View style={s.sheet}>
+          <View style={[s.sheet, { maxHeight: "88%", paddingBottom: Math.max(insets.bottom, 20) + 16 }]}>
 
             <View style={s.sheetHead}>
 
@@ -753,6 +806,8 @@ export default function Budgets(){
 
               <Pressable
                 onPress={closeForm}
+                accessibilityRole="button"
+                accessibilityLabel="Close budget form"
               >
                 <Ionicons
                   name="close"
@@ -762,6 +817,8 @@ export default function Budgets(){
               </Pressable>
 
             </View>
+
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
 
             <Text style={s.label}>
               CATEGORY
@@ -831,39 +888,93 @@ export default function Budgets(){
               style={s.input}
             />
 
-            <View style={s.switchRow}>
+            <Text style={[s.label, { marginTop: 14 }]}>
+              WHAT TO DO WITH UNUSED BUDGET AT MONTH-END?
+            </Text>
 
-              <View style={{flex:1}}>
-
-                <Text style={s.switchTitle}>
-                  Rollover
-                </Text>
-
-                <Text style={s.switchSub}>
-                  Carry unused budget into the next month.
-                </Text>
-
-              </View>
-
-              <Switch
-                value={rollover}
-                onValueChange={setRollover}
-                trackColor={{
-                  false:colors.border,
-                  true:colors.lightBlue
+            <View style={s.unusedOptionsWrap}>
+              <Pressable
+                style={[
+                  s.unusedOptionCard,
+                  unusedAction === "carry_over" && s.unusedOptionCardActive,
+                ]}
+                onPress={() => {
+                  setUnusedAction("carry_over");
+                  setRollover(true);
                 }}
-                thumbColor={
-                  rollover
-                    ? colors.primary
-                    : "#fff"
-                }
-              />
+                accessibilityRole="radio"
+                accessibilityState={{ checked: unusedAction === "carry_over" }}
+                accessibilityLabel="Carry over unused budget to next month"
+              >
+                <View style={s.unusedOptionTop}>
+                  <Ionicons
+                    name={unusedAction === "carry_over" ? "repeat" : "repeat-outline"}
+                    size={20}
+                    color={unusedAction === "carry_over" ? colors.primary : colors.secondary}
+                  />
+                  <Text
+                    style={[
+                      s.unusedOptionTitle,
+                      unusedAction === "carry_over" && { color: colors.primary, fontWeight: "800" },
+                    ]}
+                  >
+                    Option A: Carry Over to Next Month
+                  </Text>
+                  <Ionicons
+                    name={unusedAction === "carry_over" ? "checkmark-circle" : "ellipse-outline"}
+                    size={20}
+                    color={unusedAction === "carry_over" ? colors.primary : colors.muted}
+                  />
+                </View>
+                <Text style={s.unusedOptionDesc}>
+                  Any unspent budget limit is rolled over to increase this category's limit next month.
+                </Text>
+              </Pressable>
 
+              <Pressable
+                style={[
+                  s.unusedOptionCard,
+                  unusedAction === "transfer_to_savings" && s.unusedOptionCardActiveGreen,
+                ]}
+                onPress={() => {
+                  setUnusedAction("transfer_to_savings");
+                  setRollover(false);
+                }}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: unusedAction === "transfer_to_savings" }}
+                accessibilityLabel="Use eligible unused budget for a month-end Savings transfer"
+              >
+                <View style={s.unusedOptionTop}>
+                  <Ionicons
+                    name={unusedAction === "transfer_to_savings" ? "shield-checkmark" : "shield-checkmark-outline"}
+                    size={20}
+                    color={unusedAction === "transfer_to_savings" ? colors.green : colors.secondary}
+                  />
+                  <Text
+                    style={[
+                      s.unusedOptionTitle,
+                      unusedAction === "transfer_to_savings" && { color: colors.green, fontWeight: "800" },
+                    ]}
+                  >
+                    Option B: Transfer to Savings Vault
+                  </Text>
+                  <Ionicons
+                    name={unusedAction === "transfer_to_savings" ? "checkmark-circle" : "ellipse-outline"}
+                    size={20}
+                    color={unusedAction === "transfer_to_savings" ? colors.green : colors.muted}
+                  />
+                </View>
+                <Text style={s.unusedOptionDesc}>
+                  FinanceOS attempts an internal Savings transfer after month-end. Android may delay it; carry-forward amounts stay in the budget, and this does not move money at your bank.
+                </Text>
+              </Pressable>
             </View>
 
             <Pressable
               style={s.save}
               onPress={save}
+              accessibilityRole="button"
+              accessibilityLabel={editing ? "Save budget changes" : "Create budget"}
             >
               <Text style={s.saveText}>
                 {editing
@@ -872,11 +983,13 @@ export default function Budgets(){
               </Text>
             </Pressable>
 
+            </ScrollView>
+
           </View>
 
         </View>
 
-      )}
+      </Modal>
 
     </View>
   );
@@ -891,6 +1004,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
 
   content:{
     padding:20,
+    paddingBottom:120,
     maxWidth:800,
     width:"100%",
     alignSelf:"center",
@@ -959,10 +1073,10 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
   summaryLabel:{
-    fontSize:9,
+    fontSize:8,
     fontWeight:"800",
     color:colors.secondary,
-    letterSpacing:.4
+    letterSpacing:0
   },
 
   summaryValue:{
@@ -976,6 +1090,13 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontSize:9,
     fontWeight:"800",
     color:colors.red,
+    marginTop:3
+  },
+
+  carryNote:{
+    fontSize:9,
+    fontWeight:"700",
+    color:colors.primary,
     marginTop:3
   },
 
@@ -1210,31 +1331,14 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontWeight:"900"
   },
 
-  fab:{
-    position:"absolute",
-    right:20,
-    bottom:25,
-    width:58,
-    height:58,
-    borderRadius:29,
-    backgroundColor:colors.primary,
-    alignItems:"center",
-    justifyContent:"center",
-    elevation:6
-  },
-
   overlay:{
-    position:"absolute",
-    left:0,
-    right:0,
-    top:0,
-    bottom:0,
-    backgroundColor:"rgba(23,32,51,.28)",
+    flex:1,
+    backgroundColor:"rgba(23,32,51,.36)",
     justifyContent:"flex-end"
   },
 
   sheet:{
-    backgroundColor:"#fff",
+    backgroundColor:colors.card,
     borderTopLeftRadius:26,
     borderTopRightRadius:26,
     padding:20,
@@ -1366,22 +1470,48 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontWeight: "800",
     color: colors.text,
   },
-  savingsLiveBadge: {
-    backgroundColor: "rgba(16, 185, 129, 0.15)",
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  savingsLiveBadgeText: {
-    fontSize: 9,
-    fontWeight: "800",
-    color: colors.green,
-    letterSpacing: 0.3,
-  },
   savingsBannerSub: {
     fontSize: 11,
     color: colors.secondary,
     marginTop: 2,
-  }
+  },
+  unusedOptionsWrap: {
+    gap: 10,
+    marginTop: 8,
+    marginBottom: 6,
+  },
+  unusedOptionCard: {
+    backgroundColor: colors.card,
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+  },
+  unusedOptionCardActive: {
+    borderColor: colors.primary,
+    backgroundColor: colors.lightBlue,
+  },
+  unusedOptionCardActiveGreen: {
+    borderColor: colors.green,
+    backgroundColor: "rgba(16, 185, 129, 0.08)",
+  },
+  unusedOptionTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 4,
+  },
+  unusedOptionTitle: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: "700",
+    color: colors.text,
+  },
+  unusedOptionDesc: {
+    fontSize: 11,
+    color: colors.secondary,
+    lineHeight: 16,
+    paddingLeft: 28,
+  },
 
 });

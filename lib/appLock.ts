@@ -1,23 +1,22 @@
-export const AUTO_LOCK_DELAY_OPTIONS = [1, 5, 15, 30] as const;
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
-export function normalizeAutoLockDelay(value: unknown): number {
-  return AUTO_LOCK_DELAY_OPTIONS.includes(value as (typeof AUTO_LOCK_DELAY_OPTIONS)[number])
-    ? (value as number)
-    : 5;
-}
+const APP_LOCK_KEY = "financeos_app_lock_enabled";
+const listeners = new Set<(enabled: boolean) => void>();
 
-export function shouldAutoLockAfterBackground(
-  biometricEnabled: boolean,
-  autoLockMinutes: unknown,
-  backgroundedAt: number | null,
-  resumedAt: number
-): boolean {
-  if (!biometricEnabled || backgroundedAt === null || !Number.isFinite(resumedAt)) {
+export async function getAppLockEnabled(): Promise<boolean> {
+  try {
+    return (await AsyncStorage.getItem(APP_LOCK_KEY)) === "true";
+  } catch {
     return false;
   }
+}
 
-  const elapsed = resumedAt - backgroundedAt;
-  if (elapsed < 0) return false;
+export async function setAppLockEnabled(enabled: boolean): Promise<void> {
+  await AsyncStorage.setItem(APP_LOCK_KEY, enabled ? "true" : "false");
+  listeners.forEach((listener) => listener(enabled));
+}
 
-  return elapsed >= normalizeAutoLockDelay(autoLockMinutes) * 60_000;
+export function subscribeToAppLock(listener: (enabled: boolean) => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
 }

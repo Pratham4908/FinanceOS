@@ -1,15 +1,14 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  AppState,
   ActivityIndicator,
   Alert,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Switch,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -19,18 +18,25 @@ import { colors, ThemeMode, useTheme, ThemeColors } from "@/constants/theme";
 import { getSecurityPrefs, setSecurityPrefs } from "@/lib/session";
 import { signOut } from "@/lib/auth";
 import { useFinanceStore } from "@/lib/store";
+import { isSupabaseConfigured } from "@/lib/supabase";
+import {
+  getSmsAutoImportPreferences,
+  subscribeToSmsAutoImportPreferences,
+  SmsAutoImportPreferences,
+  updateSmsAutoImportPreferences,
+} from "@/lib/smsAutoSync";
+import { getMessageCaptureAccess } from "@/lib/messageCapturePermissions";
+import { markMessageCaptureSetupSeen } from "@/lib/firstRunSetup";
 import { BrandLogo } from "@/components/BrandLogo";
-import { AppUpdateModal } from "@/components/AppUpdateModal";
+import { MessageCaptureSetupModal } from "@/components/MessageCaptureSetupModal";
 import { AppIconSelectorModal } from "@/components/AppIconSelectorModal";
 import { AmbientTimeThemeModal } from "@/components/AmbientTimeThemeModal";
 import { useAppIcon } from "@/constants/appIcons";
 import { useAmbientMood } from "@/constants/ambientTheme";
-import {
-  checkForAppUpdate,
-  CURRENT_APP_VERSION,
-  CURRENT_APP_BUILD,
-  AppUpdateManifest,
-} from "@/lib/appUpdater";
+import { CURRENT_APP_VERSION } from "@/lib/appUpdater";
+import * as LocalAuthentication from "expo-local-authentication";
+import { getAppLockEnabled, setAppLockEnabled } from "@/lib/appLock";
+import { getHiddenPagePaths, PAGE_VISIBILITY_ITEMS, setPageVisible } from "@/lib/pageVisibility";
 
 export default function Settings() {
   const { colors, isLight } = useTheme();
@@ -39,148 +45,136 @@ export default function Settings() {
   const {
     themeMode,
     setThemeMode,
-    isPremium,
-    subscriptionTier,
+    accounts,
     lastAutoSyncTime,
     isAutoSyncing,
     triggerFullFinancialSync,
-    resetToCleanProductionLedger,
-    loadDemoSandboxData,
+    resetOnboarding,
+    hideBalances,
+    setHideBalances,
   } = useFinanceStore();
 
-  const [updateChecking, setUpdateChecking] = useState(false);
-  const [updateManifest, setUpdateManifest] = useState<AppUpdateManifest | null>(null);
-  const [showUpdateModal, setShowUpdateModal] = useState(false);
   const [showIconModal, setShowIconModal] = useState(false);
   const [showAmbientModal, setShowAmbientModal] = useState(false);
+  const [showMessageSetup, setShowMessageSetup] = useState(false);
   const { activeIconConfig } = useAppIcon();
   const { activeConfig: activeAmbientConfig, moodSetting } = useAmbientMood();
+  const [smsAutoPrefs, setSmsAutoPrefs] = useState<SmsAutoImportPreferences | null>(null);
+  const [smsPreferenceUpdating, setSmsPreferenceUpdating] = useState(false);
+  const [smsReceiveAccess, setSmsReceiveAccess] = useState(false);
+  const [notificationAccess, setNotificationAccess] = useState(false);
+  const [appLockEnabled, setAppLockEnabledState] = useState(false);
+  const [deviceAuthAvailable, setDeviceAuthAvailable] = useState(false);
+  const [hiddenPagePaths, setHiddenPagePaths] = useState<string[]>([]);
+  const [manageVisiblePages, setManageVisiblePages] = useState(false);
 
-  const handleCheckUpdates = async () => {
-    setUpdateChecking(true);
+  const refreshImportPermissions = useCallback(async () => {
+    if (Platform.OS !== "android") return;
     try {
-      const res = await checkForAppUpdate(true);
-      if (res.updateAvailable && res.manifest) {
-        setUpdateManifest(res.manifest);
-        setShowUpdateModal(true);
-      } else {
-        Alert.alert(
-          "You're Up to Date",
-          `FinancesOS v${CURRENT_APP_VERSION} (Build ${CURRENT_APP_BUILD}) is the latest version available.`
-        );
-      }
-    } catch (err: any) {
-      Alert.alert("Update Check Error", err?.message || "Failed to check for updates");
-    } finally {
-      setUpdateChecking(false);
+      const access = await getMessageCaptureAccess();
+      setSmsReceiveAccess(access.sms);
+      setNotificationAccess(access.notifications);
+    } catch {
+      setSmsReceiveAccess(false);
+      setNotificationAccess(false);
     }
-  };
-
-  const [prefs, setPrefs] = useState({
-    biometricEnabled: false,
-    privacyMode: false,
-    autoLockMinutes: 5,
-  });
-
-  // FinTech API Gateways Modal State
-  const [showApiModal, setShowApiModal] = useState(false);
-  const [apiProvider, setApiProvider] = useState<string>("setu");
-  const [apiClientId, setApiClientId] = useState("");
-  const [apiSecret, setApiSecret] = useState("");
-  const [apiEnv, setApiEnv] = useState<"production" | "sandbox">("production");
+  }, []);
 
   useEffect(() => {
-    void getSecurityPrefs().then(setPrefs);
-      }, []);
+    let active = true;
+    void getSmsAutoImportPreferences().then((preferences) => {
+      if (active) setSmsAutoPrefs(preferences);
+    });
+    const unsubscribeSmsPreferences = subscribeToSmsAutoImportPreferences((preferences) => {
+      if (active) setSmsAutoPrefs(preferences);
+    });
+    void refreshImportPermissions();
+    void Promise.all([
+      getAppLockEnabled(),
+      getHiddenPagePaths(),
+      Platform.OS === "web"
+        ? Promise.resolve(LocalAuthentication.SecurityLevel.NONE)
+        : LocalAuthentication.getEnrolledLevelAsync().catch(() => LocalAuthentication.SecurityLevel.NONE),
+    ]).then(([enabled, hidden, securityLevel]) => {
+      if (!active) return;
+      setAppLockEnabledState(enabled);
+      setHiddenPagePaths(hidden);
+      setDeviceAuthAvailable(securityLevel >= LocalAuthentication.SecurityLevel.SECRET);
+    });
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") void refreshImportPermissions();
+    });
+    return () => {
+      active = false;
+      unsubscribeSmsPreferences();
+      subscription.remove();
+    };
+  }, [refreshImportPermissions]);
+
+  const setAutomaticImport = async (enabled: boolean) => {
+    if (smsPreferenceUpdating) return;
+    setSmsPreferenceUpdating(true);
+    try {
+      setSmsAutoPrefs(await updateSmsAutoImportPreferences({ enabled }));
+    } catch {
+      Alert.alert("Preference not saved", "Automatic message import could not be updated. Please try again.");
+    } finally {
+      setSmsPreferenceUpdating(false);
+    }
+  };
+
+  const setDefaultImportAccount = async (defaultAccountId: string | null) => {
+    if (smsPreferenceUpdating) return;
+    setSmsPreferenceUpdating(true);
+    try {
+      setSmsAutoPrefs(await updateSmsAutoImportPreferences({ defaultAccountId }));
+    } catch {
+      Alert.alert("Preference not saved", "The default import account could not be updated. Please try again.");
+    } finally {
+      setSmsPreferenceUpdating(false);
+    }
+  };
+
+  useEffect(() => {
+    void getSecurityPrefs().then((saved) => {
+      if (saved.privacyMode && !useFinanceStore.getState().hideBalances) setHideBalances(true);
+    });
+  }, [setHideBalances]);
 
   const patch = async (updates: any) => {
-    const updated = await setSecurityPrefs(updates);
-    setPrefs(updated);
+    try {
+      await setSecurityPrefs(updates);
+      if (typeof updates.privacyMode === "boolean") setHideBalances(updates.privacyMode);
+    } catch {
+      Alert.alert("Privacy setting not saved", "Please try changing this setting again.");
+    }
   };
 
-  const handleSaveApiKeys = async () => {
-        setShowApiModal(false);
-    Alert.alert(
-      "FinTech API Gateways Saved",
-      `API Gateway configured to ${apiProvider.toUpperCase()} (${apiEnv.toUpperCase()}). Live verification and Account Aggregation calls will now use these credentials.`
-    );
-  };
-
-  const handleResetToClean = () => {
-    const doReset = async () => {
-      try {
-                await resetToCleanProductionLedger();
-        if (Platform.OS === "web") {
-          window.alert(
-            "Ledger Reset Complete: All test/demo data has been permanently cleared. Your ledger is 100% clean."
-          );
-        } else {
-          Alert.alert(
-            "Ledger Reset Complete",
-            "All test data has been cleared. The app is in 100% clean production mode with 0 fake accounts or transactions."
-          );
-        }
-      } catch (err: any) {
-        console.error("Clean ledger reset error", err);
-        Alert.alert("Reset Error", err?.message || "Failed to purge ledger.");
-      }
-    };
-
-    if (Platform.OS === "web" && typeof window !== "undefined") {
-      const confirmed = window.confirm(
-        "Reset to Pure Clean Ledger?\n\nThis will permanently purge all test/demo accounts, transactions, and sample assets from your device and cloud storage.\n\nYour ledger will be 100% clean and ready for real data. Continue?"
-      );
-      if (confirmed) {
-        void doReset();
-      }
+  const handleAppLockToggle = async (enabled: boolean) => {
+    if (!deviceAuthAvailable || Platform.OS === "web") {
+      Alert.alert("Phone screen lock required", "Set up a fingerprint, face unlock, or phone PIN first, then turn on FinanceOS app lock.");
       return;
     }
-
-    Alert.alert(
-      "Reset to Pure Clean Ledger",
-      "This will permanently purge all test/demo accounts, transactions, and sample assets from your device.\n\nYour ledger will be 100% clean and ready for your real bank and banking data.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Purge & Reset",
-          style: "destructive",
-          onPress: () => void doReset(),
-        },
-      ]
-    );
+    try {
+      const result = await LocalAuthentication.authenticateAsync({
+        promptMessage: enabled ? "Turn on FinanceOS app lock" : "Turn off FinanceOS app lock",
+        disableDeviceFallback: false,
+        requireConfirmation: false,
+      });
+      if (!result.success) return;
+      await setAppLockEnabled(enabled);
+      setAppLockEnabledState(enabled);
+    } catch {
+      Alert.alert("App lock not changed", "The phone could not verify your screen lock. Please try again.");
+    }
   };
 
-  const handleLoadDemo = () => {
-    const doLoad = async () => {
-      await loadDemoSandboxData();
-      if (Platform.OS === "web" && typeof window !== "undefined") {
-        window.alert("Preview Loaded: Sample sandbox data loaded for UI testing.");
-      } else {
-        Alert.alert("Preview Loaded", "Sample sandbox data loaded for UI testing.");
-      }
-    };
-
-    if (Platform.OS === "web" && typeof window !== "undefined") {
-      const confirmed = window.confirm(
-        "Load Preview Sandbox Data?\n\nThis will load sample demo accounts to preview features. You can wipe them anytime with 'Reset to Pure Clean Ledger'."
-      );
-      if (confirmed) {
-        void doLoad();
-      }
-      return;
+  const handlePageVisibilityToggle = async (path: string, visible: boolean) => {
+    try {
+      setHiddenPagePaths(await setPageVisible(path, visible));
+    } catch {
+      Alert.alert("Preference not saved", "The page visibility setting could not be saved.");
     }
-
-    Alert.alert(
-      "Load Preview Sandbox Data",
-      "This will load sample demo accounts to preview features. You can wipe them anytime with 'Reset to Pure Clean Ledger'.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Load Preview",
-          onPress: () => void doLoad(),
-        },
-      ]
-    );
   };
 
   const handleSignOut = async () => {
@@ -201,12 +195,21 @@ export default function Settings() {
     try {
       const result = await triggerFullFinancialSync();
       Alert.alert(
-        "Financial Sync Complete",
-        result.message || `Successfully synced ${result.accountsSynced} bank account(s).`,
+        result.success ? "Cloud Sync Complete" : "Sync Not Complete",
+        result.message,
         [{ text: "OK" }]
       );
     } catch (err: any) {
       Alert.alert("Sync Error", err?.message || "Failed to complete financial auto-sync.");
+    }
+  };
+
+  const handleReplayAppTour = async () => {
+    try {
+      await resetOnboarding();
+      router.replace("/(tabs)/home");
+    } catch {
+      Alert.alert("Could not open the tour", "Please try again in a moment.");
     }
   };
 
@@ -251,45 +254,26 @@ export default function Settings() {
 
         <View style={{ flex: 1, marginLeft: 12 }}>
           <Text style={s.title}>Settings</Text>
-          <Text style={s.sub}>Preferences, theme, sync & API gateways</Text>
+          <Text style={s.sub}>Appearance, message import, privacy & cloud status</Text>
         </View>
       </View>
 
-      {/* Membership & Pro Monetization Card */}
+      <Text style={s.sectionHeader}>GETTING STARTED</Text>
       <Pressable
-        style={s.membershipCard}
-        onPress={() => router.push("/premium")}
+        style={({ pressed }) => [s.tourButton, pressed && s.rowPressed]}
+        onPress={() => void handleReplayAppTour()}
         accessibilityRole="button"
-        accessibilityLabel="Manage Subscription"
+        accessibilityLabel="Replay the FinanceOS app tour"
+        accessibilityHint="Returns to Home and opens the button-by-button tour."
       >
-        <View style={s.membershipGlow} />
-        <View style={s.membershipHeader}>
-          <View style={s.membershipBadge}>
-            <Ionicons name="sparkles" size={13} color="#FBBF24" />
-            <Text style={s.membershipBadgeText}>
-              {subscriptionTier === "elite"
-                ? "ELITE WEALTH SUBSCRIBER"
-                : isPremium
-                ? "PRO ACTIVE"
-                : "UPGRADE TO PRO"}
-            </Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.gold} />
+        <View style={s.tourIcon}>
+          <Ionicons name="compass-outline" size={20} color={colors.primary} />
         </View>
-
-        <Text style={s.membershipTitle}>FinanceOS {isPremium ? "Pro Edition" : "Standard"}</Text>
-        <Text style={s.membershipSub}>
-          {isPremium
-            ? "RBI Account Aggregator • Live SMS Tracker • Unlimited Bank Links"
-            : "Upgrade for live bank auto-sync, Live SMS tracking & predictive AI."}
-        </Text>
-
-        <View style={s.membershipActionRow}>
-          <Text style={s.membershipActionText}>
-            {isPremium ? "Manage Subscription & Entitlements" : "View Pro Plans & Pricing"}
-          </Text>
-          <Ionicons name="arrow-forward" size={12} color={colors.gold} />
+        <View style={{ flex: 1 }}>
+          <Text style={s.cardTitle}>Replay the app tour</Text>
+          <Text style={s.cardSub}>Walk through the main buttons, account choices, privacy controls, and finance pages</Text>
         </View>
+        <Ionicons name="arrow-forward-circle" size={22} color={colors.primary} />
       </Pressable>
 
       {/* Theme & Appearance Section */}
@@ -306,7 +290,7 @@ export default function Settings() {
           return (
             <Pressable
               key={item.mode}
-              style={[s.themeButton, isActive && s.themeButtonActive]}
+              style={({ pressed }) => [s.themeButton, isActive && s.themeButtonActive, pressed && s.rowPressed]}
               onPress={() => void setThemeMode(item.mode)}
               accessibilityRole="button"
               accessibilityLabel={`Select ${item.label} theme`}
@@ -339,7 +323,7 @@ export default function Settings() {
       {/* Ambient Lighting Studio Tile (Feature 13) */}
       <View style={{ gap: 8, marginBottom: 14 }}>
         <Pressable
-          style={s.themeButton}
+          style={({ pressed }) => [s.themeButton, pressed && s.rowPressed]}
           onPress={() => setShowAmbientModal(true)}
           accessibilityRole="button"
           accessibilityLabel="Open Ambient Lighting Studio"
@@ -358,7 +342,7 @@ export default function Settings() {
 
         {/* Bespoke App Icon Switcher Tile (Feature 14) */}
         <Pressable
-          style={s.themeButton}
+          style={({ pressed }) => [s.themeButton, pressed && s.rowPressed]}
           onPress={() => setShowIconModal(true)}
           accessibilityRole="button"
           accessibilityLabel="Open Custom App Icon Switcher"
@@ -376,110 +360,160 @@ export default function Settings() {
         </Pressable>
       </View>
 
-      {/* Automated Banking & Live Sync Section */}
-      <Text style={[s.sectionHeader, { marginTop: 20 }]}>AUTOMATED BANKING & DATA SYNC</Text>
+      <Text style={s.sectionHeader}>AUTOMATIC MESSAGE IMPORT</Text>
+      <View style={s.card}>
+        <View style={{ flex: 1, marginRight: 12 }}>
+          <Text style={s.cardTitle}>Import clear transactions automatically</Text>
+          <Text style={s.cardSub}>
+            This starts off. When enabled, only clearly completed payments with a safe account match are added. Other messages stay in review.
+          </Text>
+        </View>
+        <Switch
+          value={smsAutoPrefs?.enabled ?? false}
+          disabled={!smsAutoPrefs || smsPreferenceUpdating || Platform.OS !== "android"}
+          onValueChange={(enabled) => void setAutomaticImport(enabled)}
+          accessibilityLabel="Automatically import clear finance messages"
+          accessibilityState={{ checked: smsAutoPrefs?.enabled ?? false, disabled: !smsAutoPrefs || smsPreferenceUpdating || Platform.OS !== "android" }}
+          trackColor={{ false: colors.border, true: colors.primary }}
+        />
+      </View>
+
+      <Text style={[s.cardSub, { marginHorizontal: 4, marginBottom: 10 }]}>
+        A matching bank or account ending is used first. Choose a fallback only if you want messages without a clear account match sent to that account.
+      </Text>
+      {accounts.length > 0 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 8 }}>
+          <Pressable
+            onPress={() => void setDefaultImportAccount(null)}
+            disabled={smsPreferenceUpdating}
+            accessibilityRole="button"
+            accessibilityLabel="Keep messages with no account match in review"
+            accessibilityState={{ selected: !smsAutoPrefs?.defaultAccountId, disabled: smsPreferenceUpdating }}
+            style={{
+              paddingHorizontal: 12,
+              paddingVertical: 9,
+              borderRadius: 12,
+              borderWidth: 1,
+              borderColor: !smsAutoPrefs?.defaultAccountId ? colors.primary : colors.border,
+              backgroundColor: !smsAutoPrefs?.defaultAccountId ? colors.lightBlue : colors.card,
+            }}
+          >
+            <Text style={{ color: !smsAutoPrefs?.defaultAccountId ? colors.primary : colors.text, fontSize: 12, fontWeight: "700" }}>
+              No fallback · Review unmatched
+            </Text>
+          </Pressable>
+          {accounts.map((account) => {
+            const selected = smsAutoPrefs?.defaultAccountId === account.id;
+            return (
+              <Pressable
+                key={account.id}
+                onPress={() => void setDefaultImportAccount(account.id)}
+                disabled={smsPreferenceUpdating}
+                accessibilityRole="button"
+                accessibilityLabel={`Set ${account.name} at ${account.institution || "Personal"} as the fallback import account`}
+                accessibilityState={{ selected }}
+                style={{
+                  paddingHorizontal: 12,
+                  paddingVertical: 9,
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: selected ? colors.primary : colors.border,
+                  backgroundColor: selected ? colors.lightBlue : colors.card,
+                }}
+              >
+                <Text style={{ color: selected ? colors.primary : colors.text, fontSize: 12, fontWeight: "700" }}>
+                  {account.name} · {account.institution || "Personal"}{selected ? " · Default" : ""}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      ) : (
+        <Text style={[s.cardSub, { marginHorizontal: 4, marginBottom: 10 }]}>Add an account before automatic imports can update a balance.</Text>
+      )}
+
+      {Platform.OS === "android" ? (
+        <View style={{ marginBottom: 18 }}>
+          <Pressable
+            style={({ pressed }) => [s.rowBtn, pressed && s.rowPressed]}
+            onPress={() => setShowMessageSetup(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Manage automatic message capture permissions"
+          >
+            <View style={s.rowIconBox}><Ionicons name={smsReceiveAccess && notificationAccess ? "checkmark-circle-outline" : "chatbubbles-outline"} size={18} color={smsReceiveAccess && notificationAccess ? colors.green : colors.primary} /></View>
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={s.cardTitle}>Manage automatic message capture</Text>
+              <Text style={s.cardSub}>
+                SMS: {smsReceiveAccess ? "allowed" : "off"} · Banking notifications: {notificationAccess ? "allowed" : "off"}. Tap to enable both; Android may open its Settings screen.
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.secondary} />
+          </Pressable>
+        </View>
+      ) : (
+        <Text style={[s.cardSub, { marginBottom: 18 }]}>Automatic message capture is available in the Android app.</Text>
+      )}
+
+      {/* Cloud Sync Section */}
+      <Text style={[s.sectionHeader, { marginTop: 20 }]}>CLOUD BACKUP</Text>
       <View style={s.syncCard}>
         <View style={s.syncHeaderRow}>
           <View style={s.syncIconBox}>
             <Ionicons name="sync" size={20} color={colors.primary} />
           </View>
           <View style={{ flex: 1, marginLeft: 12 }}>
-            <Text style={s.cardTitle}>Live Financial Auto-Sync</Text>
+            <Text style={s.cardTitle}>Cloud Record Sync</Text>
             <Text style={s.cardSub}>
-              Last synced: <Text style={{ color: colors.text }}>{formatLastSync(lastAutoSyncTime)}</Text>
+              Last successful sync: <Text style={{ color: colors.text }}>{formatLastSync(lastAutoSyncTime)}</Text>
             </Text>
           </View>
-          <View style={s.statusPill}>
-            <View style={s.statusDot} />
-            <Text style={s.statusPillText}>CONNECTED</Text>
+          <View style={[s.statusPill, !isSupabaseConfigured() && s.statusPillUnavailable]}>
+            <View style={[s.statusDot, !isSupabaseConfigured() && s.statusDotUnavailable]} />
+            <Text style={[s.statusPillText, !isSupabaseConfigured() && s.statusPillTextUnavailable]}>
+              {isSupabaseConfigured() ? "CONFIGURED" : "NOT CONFIGURED"}
+            </Text>
           </View>
         </View>
 
-        <Pressable
-          style={[s.syncBtn, isAutoSyncing && s.syncBtnDisabled]}
-          onPress={handleManualSync}
-          disabled={isAutoSyncing}
-          accessibilityRole="button"
-          accessibilityLabel="Sync financial data"
-        >
-          {isAutoSyncing ? (
-            <ActivityIndicator size="small" color="#0B0F19" />
-          ) : (
-            <Ionicons name="refresh" size={16} color="#0B0F19" />
-          )}
-          <Text style={s.syncBtnText}>
-            {isAutoSyncing ? "Syncing Live Ledgers..." : "Sync Real Bank Accounts Now"}
-          </Text>
-        </Pressable>
+        {isSupabaseConfigured() ? (
+          <Pressable
+            style={({ pressed }) => [s.syncBtn, isAutoSyncing && s.syncBtnDisabled, pressed && !isAutoSyncing && s.buttonPressed]}
+            onPress={handleManualSync}
+            disabled={isAutoSyncing}
+            accessibilityRole="button"
+            accessibilityLabel="Sync cloud records"
+          >
+            {isAutoSyncing ? (
+              <ActivityIndicator size="small" color={colors.onPrimary} />
+            ) : (
+              <Ionicons name="refresh" size={16} color={colors.onPrimary} />
+            )}
+            <Text style={s.syncBtnText}>{isAutoSyncing ? "Syncing records…" : "Sync cloud records"}</Text>
+          </Pressable>
+        ) : (
+          <Text style={s.cardSub}>Cloud sync is not configured in this build. Your records remain stored on this device.</Text>
+        )}
       </View>
-
-      {/* FinTech Integrations Navigation */}
-      <Text style={[s.sectionHeader, { marginTop: 20 }]}>FINTECH INTEGRATIONS</Text>
-
-      <Pressable
-        style={s.rowBtn}
-        onPress={() => router.push("/sms-tracker" as any)}
-        accessibilityRole="button"
-        accessibilityLabel="Live SMS Tracker"
-      >
-        <View style={s.rowIconBox}>
-          <Ionicons name="chatbubbles-outline" size={18} color={colors.violet} />
-        </View>
-        <View style={{ flex: 1, marginLeft: 12 }}>
-          <Text style={s.cardTitle}>Live SMS Tracking Hub</Text>
-          <Text style={s.cardSub}>NSDL verification & AIS/26AS tax records</Text>
-        </View>
-        <Ionicons name="chevron-forward" size={18} color={colors.secondary} />
-      </Pressable>
-
-      <Pressable
-        style={s.rowBtn}
-        onPress={() => router.push("/accounts")}
-        accessibilityRole="button"
-        accessibilityLabel="Bank Accounts and Cards"
-      >
-        <View style={s.rowIconBox}>
-          <Ionicons name="card-outline" size={18} color={colors.primary} />
-        </View>
-        <View style={{ flex: 1, marginLeft: 12 }}>
-          <Text style={s.cardTitle}>Bank Accounts & Cards</Text>
-          <Text style={s.cardSub}>Manage linked financial institutions</Text>
-        </View>
-        <Ionicons name="chevron-forward" size={18} color={colors.secondary} />
-      </Pressable>
-
-      {/* Production API Gateways & Credentials */}
-      <Text style={[s.sectionHeader, { marginTop: 20 }]}>API GATEWAYS & CREDENTIALS (PLAY STORE)</Text>
-
-      <Pressable
-        style={s.rowBtn}
-        onPress={() => setShowApiModal(true)}
-        accessibilityRole="button"
-        accessibilityLabel="FinTech API Gateways"
-      >
-        <View style={[s.rowIconBox, { backgroundColor: "rgba(56, 189, 248, 0.12)" }]}>
-          <Ionicons name="key-outline" size={18} color={colors.primary} />
-        </View>
-        <View style={{ flex: 1, marginLeft: 12 }}>
-          <Text style={s.cardTitle}>FinTech API Gateways</Text>
-          <Text style={s.cardSub}>
-            Setu / Sandbox.co.in / Cashfree API credentials
-          </Text>
-        </View>
-        <Ionicons name="chevron-forward" size={18} color={colors.secondary} />
-      </Pressable>
 
       {/* Security & Privacy Section */}
       <Text style={[s.sectionHeader, { marginTop: 20 }]}>SECURITY & PRIVACY</Text>
 
-      <View style={s.card}>
+      <View style={[s.card, { marginBottom: 10 }]}>
         <View style={{ flex: 1 }}>
-          <Text style={s.cardTitle}>Biometric Authentication</Text>
-          <Text style={s.cardSub}>Fingerprint / FaceID lock when opening</Text>
+          <Text style={s.cardTitle}>App lock</Text>
+          <Text style={s.cardSub}>
+            {deviceAuthAvailable
+              ? "Ask for your fingerprint, face, or phone screen lock when FinanceOS opens again."
+              : "Set up a fingerprint, face unlock, or phone PIN to use app lock."}
+          </Text>
+          <Text style={[s.cardSub, { marginTop: 7 }]}>This is optional and does not change your FinanceOS account password.</Text>
         </View>
         <Switch
-          value={prefs.biometricEnabled}
-          onValueChange={(v) => patch({ biometricEnabled: v })}
+          value={appLockEnabled}
+          onValueChange={(value) => void handleAppLockToggle(value)}
+          disabled={!deviceAuthAvailable || Platform.OS === "web"}
+          accessibilityLabel="Require phone unlock to open FinanceOS"
+          accessibilityState={{ checked: appLockEnabled, disabled: !deviceAuthAvailable || Platform.OS === "web" }}
           trackColor={{ false: colors.border, true: colors.primary }}
         />
       </View>
@@ -487,52 +521,62 @@ export default function Settings() {
       <View style={s.card}>
         <View style={{ flex: 1 }}>
           <Text style={s.cardTitle}>Privacy Mode</Text>
-          <Text style={s.cardSub}>Mask sensitive balances & account numbers</Text>
+          <Text style={s.cardSub}>Mask all balances. You can also hide each account balance on its own.</Text>
+          <Text style={[s.cardSub, { marginTop: 8 }]}>
+            Never enter bank passwords, UPI PINs, CVVs, or OTPs here. Use your phone’s screen lock to protect access to FinanceOS.
+          </Text>
         </View>
         <Switch
-          value={prefs.privacyMode}
+          value={hideBalances}
           onValueChange={(v) => patch({ privacyMode: v })}
           trackColor={{ false: colors.border, true: colors.primary }}
+          accessibilityLabel="Hide sensitive financial balances and account numbers"
         />
       </View>
 
+      <Text style={[s.sectionHeader, { marginTop: 20 }]}>HIDE PAGES YOU DON'T USE</Text>
       <Pressable
-        style={s.rowBtn}
-        onPress={() => router.push("/security")}
+        style={({ pressed }) => [s.visibilityManagerButton, pressed && s.buttonPressed]}
+        onPress={() => setManageVisiblePages((shown) => !shown)}
         accessibilityRole="button"
-        accessibilityLabel="Device Security Diagnostics"
+        accessibilityLabel={manageVisiblePages ? "Close page visibility options" : "Choose which pages appear in More"}
+        accessibilityState={{ expanded: manageVisiblePages }}
       >
-        <View style={s.rowIconBox}>
-          <Ionicons name="shield-checkmark-outline" size={18} color={colors.green} />
+        <View style={s.themeIconCircle}>
+          <Ionicons name="eye-off-outline" size={18} color={colors.primary} />
         </View>
-        <View style={{ flex: 1, marginLeft: 12 }}>
-          <Text style={s.cardTitle}>Device Security Diagnostics</Text>
-          <Text style={s.cardSub}>Hardware integrity, biometrics & keys</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={s.cardTitle}>Choose visible pages</Text>
+          <Text style={s.cardSub}>Hidden pages leave More and cannot be opened until you show them again.</Text>
         </View>
-        <Ionicons name="chevron-forward" size={18} color={colors.secondary} />
+        <Ionicons name={manageVisiblePages ? "chevron-up" : "chevron-down"} size={18} color={colors.secondary} />
       </Pressable>
-
-      {/* Production Clean Ledger & Data Management */}
-      <Text style={[s.sectionHeader, { marginTop: 20 }]}>PRODUCTION DATA MANAGEMENT</Text>
-
-      <Pressable
-        style={s.cleanLedgerBtn}
-        onPress={handleResetToClean}
-        accessibilityRole="button"
-        accessibilityLabel="Reset to Pure Clean Ledger"
-      >
-        <Ionicons name="trash-bin-outline" size={18} color={colors.rose} />
-        <View style={{ flex: 1, marginLeft: 12 }}>
-          <Text style={s.cleanLedgerTitle}>Reset to Pure Clean Ledger</Text>
-          <Text style={s.cleanLedgerSub}>
-            Wipe all sample records • Start with 0 accounts & 0 fake data
-          </Text>
+      {manageVisiblePages && (
+        <View style={s.visibilityList}>
+          {PAGE_VISIBILITY_ITEMS.map((item, index) => {
+            const visible = !hiddenPagePaths.includes(item.path);
+            return (
+              <View key={item.path} style={[s.visibilityRow, index < PAGE_VISIBILITY_ITEMS.length - 1 && s.visibilityRowBorder]}>
+                <View style={{ flex: 1, marginRight: 12 }}>
+                  <Text style={s.visibilityTitle}>{item.title}</Text>
+                  <Text style={s.visibilitySub}>{item.description}</Text>
+                </View>
+                <Switch
+                  value={visible}
+                  onValueChange={(value) => void handlePageVisibilityToggle(item.path, value)}
+                  accessibilityLabel={`${visible ? "Hide" : "Show"} ${item.title} page`}
+                  accessibilityState={{ checked: visible }}
+                  trackColor={{ false: colors.border, true: colors.primary }}
+                />
+              </View>
+            );
+          })}
         </View>
-      </Pressable>
+      )}
 
       {/* Sign Out Button */}
       <Pressable
-        style={s.logoutBtn}
+        style={({ pressed }) => [s.logoutBtn, pressed && s.buttonPressed]}
         onPress={handleSignOut}
         accessibilityRole="button"
         accessibilityLabel="Sign Out of Finance OS"
@@ -545,108 +589,21 @@ export default function Settings() {
       <View style={{ alignItems: "center", marginTop: 28, marginBottom: 36 }}>
         <BrandLogo size="md" showText={true} />
         <Text style={{ fontSize: 11, color: colors.secondary, marginTop: 10, fontWeight: "600", letterSpacing: 0.5 }}>
-          Finance OS Enterprise � v0.1.0 Universal
+          FinanceOS · v{CURRENT_APP_VERSION}
         </Text>
       </View>
 
-      {/* FinTech API Gateways Modal */}
-      <Modal visible={showApiModal} transparent animationType="slide">
-        <View style={s.modalOverlay}>
-          <View style={s.modalSheet}>
-            <View style={s.modalHeader}>
-              <View>
-                <Text style={s.modalTitle}>FinTech API Gateways</Text>
-                <Text style={s.modalSub}>Configure real credentials for NSDL & AA</Text>
-              </View>
-              <Pressable
-                style={s.modalCloseBtn}
-                onPress={() => setShowApiModal(false)}
-                accessibilityRole="button"
-                accessibilityLabel="Close"
-              >
-                <Ionicons name="close" size={20} color={colors.secondary} />
-              </Pressable>
-            </View>
-
-            <ScrollView style={{ maxHeight: 420 }}>
-              <Text style={s.inputLabel}>Gateway Provider</Text>
-              <View style={s.providerRow}>
-                {(
-                  [
-                    { id: "setu", label: "Setu DG / AA" },
-                    { id: "sandbox", label: "Sandbox.co.in" },
-                    { id: "cashfree", label: "Cashfree" },
-                    { id: "itd_direct", label: "ITD Direct" },
-                  ] as { id: string; label: string }[]
-                ).map((p) => (
-                  <Pressable
-                    key={p.id}
-                    style={[s.providerPill, apiProvider === p.id && s.providerPillActive]}
-                    onPress={() => setApiProvider(p.id)}
-                  >
-                    <Text
-                      style={[
-                        s.providerPillText,
-                        apiProvider === p.id && s.providerPillTextActive,
-                      ]}
-                    >
-                      {p.label}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-
-              <Text style={s.inputLabel}>Environment</Text>
-              <View style={s.providerRow}>
-                {(["production", "sandbox"] as const).map((env) => (
-                  <Pressable
-                    key={env}
-                    style={[s.providerPill, apiEnv === env && s.providerPillActive]}
-                    onPress={() => setApiEnv(env)}
-                  >
-                    <Text
-                      style={[
-                        s.providerPillText,
-                        apiEnv === env && s.providerPillTextActive,
-                      ]}
-                    >
-                      {env.toUpperCase()}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-
-              <Text style={s.inputLabel}>Client ID / API Key</Text>
-              <TextInput
-                style={s.modalInput}
-                value={apiClientId}
-                onChangeText={setApiClientId}
-                placeholder="Enter Client ID or API Key"
-                placeholderTextColor={colors.muted}
-                autoCapitalize="none"
-              />
-
-              <Text style={s.inputLabel}>Client Secret / Auth Token</Text>
-              <TextInput
-                style={s.modalInput}
-                value={apiSecret}
-                onChangeText={setApiSecret}
-                placeholder="Enter Client Secret or Token"
-                placeholderTextColor={colors.muted}
-                secureTextEntry
-                autoCapitalize="none"
-              />
-
-              <Pressable style={s.saveApiBtn} onPress={handleSaveApiKeys}>
-                <Ionicons name="checkmark-circle" size={18} color="#0B0F19" />
-                <Text style={s.saveApiBtnText}>Save Gateway Credentials</Text>
-              </Pressable>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
       <AmbientTimeThemeModal visible={showAmbientModal} onClose={() => setShowAmbientModal(false)} />
       <AppIconSelectorModal visible={showIconModal} onClose={() => setShowIconModal(false)} />
+      <MessageCaptureSetupModal
+        visible={showMessageSetup}
+        continueLabel="Done"
+        context="settings"
+        onComplete={async () => {
+          await markMessageCaptureSetupSeen();
+          setShowMessageSetup(false);
+        }}
+      />
     </ScrollView>
   );
 }
@@ -695,74 +652,30 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     color: colors.secondary,
     marginBottom: 10,
   },
-  membershipCard: {
-    backgroundColor: colors.card,
-    borderRadius: 20,
-    padding: 18,
-    marginBottom: 24,
-    borderWidth: 1,
-    borderColor: "rgba(245, 158, 11, 0.35)",
-    overflow: "hidden",
-    position: "relative",
-  },
-  membershipGlow: {
-    position: "absolute",
-    top: -20,
-    right: -20,
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    backgroundColor: "rgba(245, 158, 11, 0.08)",
-  },
-  membershipHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 10,
-  },
-  membershipBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: "rgba(245, 158, 11, 0.15)",
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "rgba(245, 158, 11, 0.3)",
-  },
-  membershipBadgeText: {
-    fontSize: 10,
-    fontWeight: "900",
-    letterSpacing: 0.6,
-    color: "#FBBF24",
-  },
-  membershipTitle: {
-    fontSize: 18,
-    fontWeight: "900",
-    color: colors.text,
-    marginBottom: 4,
-  },
-  membershipSub: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: colors.secondary,
-    lineHeight: 18,
-    marginBottom: 14,
-  },
-  membershipActionRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  membershipActionText: {
-    fontSize: 12,
-    fontWeight: "800",
-    color: colors.gold,
-  },
   themeSelectorContainer: {
     gap: 8,
     marginBottom: 10,
+  },
+  tourButton: {
+    minHeight: 76,
+    backgroundColor: colors.cardElevated,
+    borderRadius: 18,
+    paddingHorizontal: 15,
+    paddingVertical: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    borderWidth: 1,
+    borderColor: colors.borderHighlight,
+    marginBottom: 20,
+  },
+  tourIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.lightBlue,
   },
   themeButton: {
     backgroundColor: colors.card,
@@ -831,17 +744,27 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     borderWidth: 1,
     borderColor: "rgba(16, 185, 129, 0.25)",
   },
+  statusPillUnavailable: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+  },
   statusDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
     backgroundColor: colors.green,
   },
+  statusDotUnavailable: {
+    backgroundColor: colors.muted,
+  },
   statusPillText: {
     fontSize: 9,
     fontWeight: "900",
     letterSpacing: 0.5,
     color: colors.green,
+  },
+  statusPillTextUnavailable: {
+    color: colors.secondary,
   },
   syncBtn: {
     height: 44,
@@ -858,7 +781,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   syncBtnText: {
     fontSize: 13,
     fontWeight: "900",
-    color: "#0B0F19",
+    color: colors.onPrimary,
   },
   card: {
     backgroundColor: colors.card,
@@ -881,6 +804,53 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
+  visibilityManagerButton: {
+    backgroundColor: colors.card,
+    borderRadius: 18,
+    padding: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  visibilityList: {
+    backgroundColor: colors.card,
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  visibilityRow: {
+    minHeight: 62,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 9,
+  },
+  visibilityRowBorder: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  visibilityTitle: {
+    color: colors.text,
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  visibilitySub: {
+    color: colors.secondary,
+    fontSize: 10,
+    lineHeight: 14,
+    marginTop: 2,
+  },
+  rowPressed: {
+    backgroundColor: colors.cardElevated,
+    transform: [{ scale: 0.99 }],
+  },
+  buttonPressed: {
+    opacity: 0.86,
+    transform: [{ scale: 0.985 }],
+  },
   rowIconBox: {
     width: 36,
     height: 36,
@@ -900,44 +870,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     color: colors.secondary,
     marginTop: 2,
   },
-  cleanLedgerBtn: {
-    backgroundColor: "rgba(244, 63, 94, 0.08)",
-    borderRadius: 18,
-    padding: 16,
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: "rgba(244, 63, 94, 0.22)",
-  },
-  cleanLedgerTitle: {
-    fontSize: 14,
-    fontWeight: "800",
-    color: colors.rose,
-  },
-  cleanLedgerSub: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: colors.secondary,
-    marginTop: 2,
-  },
-  demoSandboxBtn: {
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    marginBottom: 10,
-  },
-  demoSandboxText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.secondary,
-  },
   logoutBtn: {
     height: 52,
     borderRadius: 16,
@@ -954,103 +886,5 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontSize: 14,
     fontWeight: "900",
     color: colors.rose,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.7)",
-    justifyContent: "flex-end",
-  },
-  modalSheet: {
-    backgroundColor: colors.cardElevated,
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
-    padding: 20,
-    borderTopWidth: 1,
-    borderColor: colors.border,
-  },
-  modalHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 16,
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: "900",
-    color: colors.text,
-  },
-  modalSub: {
-    fontSize: 12,
-    color: colors.secondary,
-    marginTop: 2,
-  },
-  modalCloseBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: colors.surface,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  inputLabel: {
-    fontSize: 11,
-    fontWeight: "800",
-    color: colors.secondary,
-    marginTop: 12,
-    marginBottom: 6,
-    letterSpacing: 0.5,
-  },
-  providerRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginBottom: 8,
-  },
-  providerPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 10,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  providerPillActive: {
-    backgroundColor: "rgba(56, 189, 248, 0.15)",
-    borderColor: colors.primary,
-  },
-  providerPillText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.secondary,
-  },
-  providerPillTextActive: {
-    color: colors.primary,
-    fontWeight: "900",
-  },
-  modalInput: {
-    height: 48,
-    borderRadius: 12,
-    backgroundColor: colors.background,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 14,
-    color: colors.text,
-    fontSize: 13,
-  },
-  saveApiBtn: {
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: colors.primary,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    marginTop: 20,
-    marginBottom: 10,
-  },
-  saveApiBtnText: {
-    fontSize: 13,
-    fontWeight: "900",
-    color: "#0B0F19",
   },
 });

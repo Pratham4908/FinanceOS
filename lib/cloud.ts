@@ -1,26 +1,22 @@
+import { logger } from "./logger";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {supabase} from "./supabase";
+import { getPrivateStorageKey } from "./privateStorage";
 
 async function userId(){
 
-  console.log(
-    "FINANCE CLOUD USERID ENTERED"
-  );
+  logger.info("FINANCE CLOUD USERID ENTERED");
 
   if(!supabase){
 
-    console.log(
-      "FINANCE CLOUD USERID NO SUPABASE"
-    );
+    logger.info("FINANCE CLOUD USERID NO SUPABASE");
 
     return null;
   }
 
   const startedAt = Date.now();
 
-  console.log(
-    "FINANCE CLOUD USERID BEFORE GET SESSION"
-  );
+  logger.info("FINANCE CLOUD USERID BEFORE GET SESSION");
 
   let sessionResult;
 
@@ -31,9 +27,7 @@ async function userId(){
     const sessionPromise =
       supabase.auth.getSession();
 
-    console.log(
-      "FINANCE CLOUD GET SESSION PROMISE CREATED"
-    );
+    logger.info("FINANCE CLOUD GET SESSION PROMISE CREATED");
 
     const sessionTimeout =
       new Promise<never>((_,reject)=>{
@@ -56,31 +50,16 @@ async function userId(){
         sessionTimeout
       ]);
 
-    console.log(
-      "FINANCE CLOUD USERID AFTER GET SESSION",
-      {
-        hasSession:!!sessionResult.data?.session,
-        hasError:!!sessionResult.error,
-        elapsedMs:Date.now()-sessionStartedAt
-      }
-    );
+    logger.info("FINANCE CLOUD USERID AFTER GET SESSION");
 
   }catch(error){
 
-    console.error(
-      "FINANCE CLOUD USERID GET SESSION FAILED",
-      {
-        elapsedMs:Date.now()-startedAt,
-        error
-      }
-    );
+    logger.error("FINANCE CLOUD USERID GET SESSION FAILED");
 
     throw error;
   }
 
-  console.log(
-    "FINANCE CLOUD USERID BEFORE GET USER"
-  );
+  logger.info("FINANCE CLOUD USERID BEFORE GET USER");
 
   let result;
 
@@ -91,9 +70,7 @@ async function userId(){
     const userPromise =
       supabase.auth.getUser();
 
-    console.log(
-      "FINANCE CLOUD GET USER PROMISE CREATED"
-    );
+    logger.info("FINANCE CLOUD GET USER PROMISE CREATED");
 
     const userTimeout =
       new Promise<never>((_,reject)=>{
@@ -116,34 +93,18 @@ async function userId(){
         userTimeout
       ]);
 
-    console.log(
-      "FINANCE CLOUD USERID AFTER GET USER",
-      {
-        hasUser:!!result.data?.user,
-        hasError:!!result.error,
-        elapsedMs:Date.now()-userStartedAt
-      }
-    );
+    logger.info("FINANCE CLOUD USERID AFTER GET USER");
 
   }catch(error){
 
-    console.error(
-      "FINANCE CLOUD USERID GET USER FAILED",
-      {
-        elapsedMs:Date.now()-startedAt,
-        error
-      }
-    );
+    logger.error("FINANCE CLOUD USERID GET USER FAILED");
 
     throw error;
   }
 
   if(result.error){
 
-    console.error(
-      "FINANCE CLOUD USERID GET USER RETURNED ERROR",
-      result.error
-    );
+    logger.error("FINANCE CLOUD USERID GET USER RETURNED ERROR");
 
     throw result.error;
   }
@@ -151,13 +112,7 @@ async function userId(){
   const uid =
     result.data?.user?.id??null;
 
-  console.log(
-    "FINANCE CLOUD USERID RETURNED",
-    {
-      hasUid:!!uid,
-      elapsedMs:Date.now()-startedAt
-    }
-  );
+  logger.info("FINANCE CLOUD USERID RETURNED");
 
   return uid;
 }
@@ -169,6 +124,16 @@ const CLOUD_ENTITY_IDS_STORAGE_KEY =
   "finance-os-cloud-entity-ids";
 
 let cloudEntityIdsHydrated=false;
+let cloudUserScope:string|null=null;
+
+export function setCloudUserScope(userId:string|null){
+  if(cloudUserScope===userId)return;
+
+  cloudUserScope=userId;
+  cloudAccountIds.clear();
+  cloudEntityIds.clear();
+  cloudEntityIdsHydrated=false;
+}
 
 function isUuid(value:any){
   return typeof value==="string" &&
@@ -204,10 +169,18 @@ export function rememberCloudAccountId(
 }
 
 export async function hydrateCloudEntityIds(){
+  const scope=cloudUserScope;
+  const storageKey=getPrivateStorageKey(
+    CLOUD_ENTITY_IDS_STORAGE_KEY,
+    scope
+  );
+
   try{
     const raw=await AsyncStorage.getItem(
-      CLOUD_ENTITY_IDS_STORAGE_KEY
+      storageKey
     );
+
+    if(cloudUserScope!==scope)return;
 
     if(!raw){
       cloudEntityIdsHydrated=true;
@@ -230,35 +203,31 @@ export async function hydrateCloudEntityIds(){
 
     cloudEntityIdsHydrated=true;
 
-    console.log(
-      "CLOUD ENTITY ID MAP HYDRATED",
-      cloudEntityIds.size
-    );
+    logger.info("CLOUD ENTITY ID MAP HYDRATED");
   }catch(error){
-    console.warn(
-      "CLOUD ENTITY ID MAP HYDRATION FAILED",
-      error
-    );
+    logger.warn("CLOUD ENTITY ID MAP HYDRATION FAILED");
 
     cloudEntityIdsHydrated=true;
   }
 }
 
 async function persistCloudEntityIds(){
+  const storageKey=getPrivateStorageKey(
+    CLOUD_ENTITY_IDS_STORAGE_KEY,
+    cloudUserScope
+  );
+
   try{
     const object=Object.fromEntries(
       cloudEntityIds.entries()
     );
 
     await AsyncStorage.setItem(
-      CLOUD_ENTITY_IDS_STORAGE_KEY,
+      storageKey,
       JSON.stringify(object)
     );
   }catch(error){
-    console.warn(
-      "CLOUD ENTITY ID MAP PERSIST FAILED",
-      error
-    );
+    logger.warn("CLOUD ENTITY ID MAP PERSIST FAILED");
   }
 }
 
@@ -386,17 +355,7 @@ export async function saveAccount(account:any){
     row.id=cloudId;
   }
 
-  console.log(
-    "SAVE ACCOUNT CLOUD REQUEST",
-    {
-      localId:String(account?.id||""),
-      name:row.name,
-      institution:row.institution,
-      type:row.type,
-      balance:row.balance,
-      cloudId:cloudId||null
-    }
-  );
+  logger.info("SAVE ACCOUNT CLOUD REQUEST");
 
   const response=await supabase!
     .from("accounts")
@@ -405,10 +364,7 @@ export async function saveAccount(account:any){
     .single();
 
   if(response.error){
-    console.warn(
-      "SAVE ACCOUNT CLOUD ERROR",
-      response.error
-    );
+    logger.warn("SAVE ACCOUNT CLOUD ERROR");
     throw response.error;
   }
 
@@ -417,13 +373,7 @@ export async function saveAccount(account:any){
 
   rememberCloudAccountId(localId,resolvedCloudId);
 
-  console.log(
-    "SAVE ACCOUNT CLOUD RESULT",
-    {
-      localId,
-      cloudId:resolvedCloudId
-    }
-  );
+  logger.info("SAVE ACCOUNT CLOUD RESULT");
 
   return {
     localId,
@@ -477,7 +427,7 @@ export async function resolveCloudAccountId(
       }
     }
   } catch (err) {
-    console.warn("Account self-resolution fallback notice:", err);
+    logger.warn("Account self-resolution fallback notice:");
   }
 
   // Graceful resolution: if local ID looks like a UUID, return it
@@ -507,20 +457,11 @@ export async function deleteAccount(id:string){
    * UUID column.
    */
   if(!isUuid(id)){
-    console.log(
-      "SKIP CLOUD ACCOUNT DELETE — LEGACY LOCAL ID",
-      id
-    );
+    logger.info("SKIP CLOUD ACCOUNT DELETE — LEGACY LOCAL ID");
     return;
   }
 
-  console.log(
-    "DELETE ACCOUNT CLOUD REQUEST",
-    {
-      id,
-      user_id:uid
-    }
-  );
+  logger.info("DELETE ACCOUNT CLOUD REQUEST");
 
   const {data,error}=await supabase!
     .from("accounts")
@@ -530,17 +471,11 @@ export async function deleteAccount(id:string){
     .select("id");
 
   if(error){
-    console.warn(
-      "DELETE ACCOUNT CLOUD ERROR",
-      error
-    );
+    logger.warn("DELETE ACCOUNT CLOUD ERROR");
     throw error;
   }
 
-  console.log(
-    "DELETE ACCOUNT CLOUD RESULT",
-    data
-  );
+  logger.info("DELETE ACCOUNT CLOUD RESULT");
 }
 
 export async function saveBudget(budget:any){
@@ -570,10 +505,7 @@ export async function saveBudget(budget:any){
     row.id=String(budget.id);
   }
 
-  console.log(
-    "SAVE BUDGET CLOUD ROW",
-    row
-  );
+  logger.info("SAVE BUDGET CLOUD ROW");
 
   const {data,error}=await supabase!
     .from("budgets")
@@ -592,13 +524,7 @@ export async function saveBudget(budget:any){
     cloudId
   );
 
-  console.log(
-    "SAVE BUDGET CLOUD RESULT",
-    {
-      localId,
-      cloudId
-    }
-  );
+  logger.info("SAVE BUDGET CLOUD RESULT");
 
   return {
     localId,
@@ -616,14 +542,7 @@ export async function deleteBudget(id:string){
     id
   );
 
-  console.log(
-    "DELETE BUDGET CLOUD REQUEST",
-    {
-      localId:id,
-      cloudId,
-      user_id:uid
-    }
-  );
+  logger.info("DELETE BUDGET CLOUD REQUEST");
 
   const {data,error}=await supabase!
     .from("budgets")
@@ -633,17 +552,11 @@ export async function deleteBudget(id:string){
     .select("id");
 
   if(error){
-    console.warn(
-      "DELETE BUDGET CLOUD ERROR",
-      error
-    );
+    logger.warn("DELETE BUDGET CLOUD ERROR");
     throw error;
   }
 
-  console.log(
-    "DELETE BUDGET CLOUD RESULT",
-    data
-  );
+  logger.info("DELETE BUDGET CLOUD RESULT");
 }
 
 export async function saveLiability(liability:any){
@@ -1029,75 +942,35 @@ export async function saveTransaction(t:any){
 
   const saveStartedAt=Date.now();
 
-  console.log(
-    "FINANCE SAVE TRANSACTION ENTERED",
-    {
-      id:t?.id,
-      accountId:t?.accountId,
-      destinationAccountId:t?.destinationAccountId,
-      amount:t?.amount,
-      type:t?.type,
-      category:t?.category,
-      date:t?.date,
-      externalId:t?.externalId
-    }
-  );
+  logger.info("FINANCE SAVE TRANSACTION ENTERED");
 
-  console.log(
-    "FINANCE SAVE TRANSACTION BEFORE USER ID"
-  );
+  logger.info("FINANCE SAVE TRANSACTION BEFORE USER ID");
 
   const uid=await userId();
 
-  console.log(
-    "FINANCE SAVE TRANSACTION AFTER USER ID",
-    {
-      hasUid:!!uid,
-      elapsedMs:Date.now()-saveStartedAt
-    }
-  );
+  logger.info("FINANCE SAVE TRANSACTION AFTER USER ID");
 
   if(!uid){
-    console.error("SAVE TRANSACTION NO USER");
+    logger.error("SAVE TRANSACTION NO USER");
     return;
   }
 
   if(!t?.accountId){
-    console.error(
-      "SAVE TRANSACTION REJECTED: MISSING ACCOUNT",
-      {
-        id:t?.id,
-        amount:t?.amount,
-        type:t?.type,
-        category:t?.category,
-        date:t?.date
-      }
-    );
+    logger.error("SAVE TRANSACTION REJECTED: MISSING ACCOUNT");
 
     throw new Error(
       `Transaction ${t?.id||"<unknown>"} has no accountId`
     );
   }
 
-  console.log(
-    "FINANCE SAVE TRANSACTION BEFORE ACCOUNT RESOLUTION",
-    {
-      accountId:String(t.accountId)
-    }
-  );
+  logger.info("FINANCE SAVE TRANSACTION BEFORE ACCOUNT RESOLUTION");
 
   const cloudAccountId=
     await resolveCloudAccountId(
       String(t.accountId)
     );
 
-  console.log(
-    "FINANCE SAVE TRANSACTION AFTER ACCOUNT RESOLUTION",
-    {
-      cloudAccountId,
-      elapsedMs:Date.now()-saveStartedAt
-    }
-  );
+  logger.info("FINANCE SAVE TRANSACTION AFTER ACCOUNT RESOLUTION");
 
   let destinationCloudId:string|null=null;
 
@@ -1127,47 +1000,32 @@ export async function saveTransaction(t:any){
     row.id=String(t.id);
   }
 
-  console.log(
-    "FINANCE SAVE TRANSACTION BEFORE SUPABASE UPSERT",
-    {
-      elapsedMs:Date.now()-saveStartedAt,
-      row
-    }
-  );
+  logger.info("FINANCE SAVE TRANSACTION BEFORE SUPABASE UPSERT");
 
   const response=await supabase!
     .from("transactions")
     .upsert(row);
 
-  console.log(
-    "FINANCE SAVE TRANSACTION AFTER SUPABASE UPSERT",
-    {
-      hasError:!!response.error,
-      elapsedMs:Date.now()-saveStartedAt
-    }
-  );
+  logger.info("FINANCE SAVE TRANSACTION AFTER SUPABASE UPSERT");
 
   if(response.error){
-    console.error(
-      "SAVE TRANSACTION SUPABASE ERROR",
-      response.error
-    );
+    logger.error("SAVE TRANSACTION SUPABASE ERROR");
 
     if (String(response.error.message || "").includes("transactions_account_id_fkey")) {
       try {
         const { useFinanceStore } = await import("./store");
         const acc = useFinanceStore.getState().accounts.find(a => a.id === t.accountId);
         if (acc) {
-          console.log("Self-healing missing parent account for transaction:", t.accountId);
+          logger.info("Self-healing missing parent account for transaction:");
           await saveAccount(acc);
           const retryRes = await supabase!.from("transactions").upsert(row);
           if (!retryRes.error) {
-            console.log("Successfully self-healed and saved transaction after account provisioning");
+            logger.info("Successfully self-healed and saved transaction after account provisioning");
             return;
           }
         }
       } catch (selfHealErr) {
-        console.warn("Self heal account error:", selfHealErr);
+        logger.warn("Self heal account error:");
       }
     }
 
@@ -1205,16 +1063,7 @@ export async function saveTransaction(t:any){
     );
   }
 
-  console.log(
-    "SAVE TRANSACTION SUCCESS",
-    {
-      localId,
-      cloudId,
-      externalId:t.externalId,
-      localAccountId:t.accountId,
-      cloudAccountId
-    }
-  );
+  logger.info("SAVE TRANSACTION SUCCESS");
 
   return {
     localId,
@@ -1232,14 +1081,7 @@ export async function deleteTransaction(id:string){
     id
   );
 
-  console.log(
-    "DELETE TRANSACTION CLOUD REQUEST",
-    {
-      localId:id,
-      cloudId,
-      user_id:uid
-    }
-  );
+  logger.info("DELETE TRANSACTION CLOUD REQUEST");
 
   const {data,error}=await supabase!
     .from("transactions")
@@ -1249,50 +1091,32 @@ export async function deleteTransaction(id:string){
     .select("id");
 
   if(error){
-    console.warn(
-      "DELETE TRANSACTION CLOUD ERROR",
-      error
-    );
+    logger.warn("DELETE TRANSACTION CLOUD ERROR");
     throw error;
   }
 
-  console.log(
-    "DELETE TRANSACTION CLOUD RESULT",
-    data
-  );
+  logger.info("DELETE TRANSACTION CLOUD RESULT");
 }
 
 export async function pullAll(uid?:string){
 
-  console.log(
-    "FINANCE PULLALL ENTERED"
-  );
+  logger.info("FINANCE PULLALL ENTERED");
 
   let resolvedUid: string | null =
     uid ?? null;
 
   if(!resolvedUid){
 
-    console.log(
-      "FINANCE PULLALL UID NOT PROVIDED — FALLING BACK TO AUTH"
-    );
+    logger.info("FINANCE PULLALL UID NOT PROVIDED — FALLING BACK TO AUTH");
 
     resolvedUid = await userId();
   }
 
-  console.log(
-    "FINANCE PULLALL AFTER USER ID",
-    {
-      hasUid:!!resolvedUid,
-      source:uid ? "SESSION" : "AUTH"
-    }
-  );
+  logger.info("FINANCE PULLALL AFTER USER ID");
 
   if(!resolvedUid){
 
-    console.log(
-      "FINANCE PULLALL NO USER ID"
-    );
+    logger.info("FINANCE PULLALL NO USER ID");
 
     return null;
   }
@@ -1314,17 +1138,11 @@ export async function pullAll(uid?:string){
 
     const startedAt=Date.now();
 
-    console.log(
-      "FINANCE PULLALL BEFORE TABLE QUERY",
-      table
-    );
+    logger.info("FINANCE PULLALL BEFORE TABLE QUERY");
 
     try{
 
-      console.log(
-        "FINANCE PULLALL TABLE QUERY BEFORE INVOCATION",
-        table
-      );
+      logger.info("FINANCE PULLALL TABLE QUERY BEFORE INVOCATION");
 
       let tablePromise;
 
@@ -1336,18 +1154,11 @@ export async function pullAll(uid?:string){
             .select("*")
             .eq("user_id",resolvedUid);
 
-        console.log(
-          "FINANCE PULLALL TABLE QUERY PROMISE CREATED",
-          table
-        );
+        logger.info("FINANCE PULLALL TABLE QUERY PROMISE CREATED");
 
       }catch(error){
 
-        console.error(
-          "FINANCE PULLALL TABLE QUERY INVOCATION THREW",
-          table,
-          error
-        );
+        logger.error("FINANCE PULLALL TABLE QUERY INVOCATION THREW");
 
         throw error;
       }
@@ -1380,14 +1191,7 @@ export async function pullAll(uid?:string){
 
       }catch(error){
 
-        console.error(
-          "FINANCE PULLALL TABLE QUERY FAILED",
-          table,
-          {
-            elapsedMs:Date.now()-startedAt,
-            error
-          }
-        );
+        logger.error("FINANCE PULLALL TABLE QUERY FAILED");
 
         throw error;
       }
@@ -1397,23 +1201,11 @@ export async function pullAll(uid?:string){
         error
       } = tableResult;
 
-      console.log(
-        "FINANCE PULLALL AFTER TABLE QUERY",
-        table,
-        {
-          elapsedMs:Date.now()-startedAt,
-          rows:Array.isArray(data) ? data.length : null,
-          hasError:!!error
-        }
-      );
+      logger.info("FINANCE PULLALL AFTER TABLE QUERY");
 
       if(error){
 
-        console.error(
-          "FINANCE PULLALL TABLE QUERY RETURNED ERROR",
-          table,
-          error
-        );
+        logger.error("FINANCE PULLALL TABLE QUERY RETURNED ERROR");
 
         throw error;
       }
@@ -1422,19 +1214,13 @@ export async function pullAll(uid?:string){
 
     }catch(error){
 
-      console.error(
-        "FINANCE PULLALL TABLE QUERY THREW",
-        table,
-        error
-      );
+      logger.error("FINANCE PULLALL TABLE QUERY THREW");
 
       throw error;
     }
   }
 
-  console.log(
-    "FINANCE PULLALL ALL TABLES COMPLETE"
-  );
+  logger.info("FINANCE PULLALL ALL TABLES COMPLETE");
 
   return {
     accounts:out.accounts,
@@ -1723,7 +1509,7 @@ export async function purgeCloudUserData(uid?: string) {
     try {
       await supabase.from(table).delete().eq("user_id", resolvedUid);
     } catch (e) {
-      console.warn(`[Cloud Purge] Non-fatal table deletion warning for ${table}:`, e);
+      logger.warn("Application event");
     }
   }
 }

@@ -1,4 +1,6 @@
+import { logger } from "./logger";
 import {useFinanceStore} from "./store";
+import { processCapturedFinanceMessages } from "./smsAutoSync";
 
 export const FINANCE_BACKGROUND_TASK =
   "finance-os-background";
@@ -30,9 +32,7 @@ let financeBackgroundRegistered = false;
  */
 export async function executeFinanceBackgroundTask(){
   try{
-    console.log(
-      "FINANCE BACKGROUND EXECUTION START"
-    );
+    logger.info("FINANCE BACKGROUND EXECUTION START");
 
     const store=useFinanceStore.getState();
 
@@ -41,9 +41,7 @@ export async function executeFinanceBackgroundTask(){
      */
     await store.hydrate();
 
-    console.log(
-      "FINANCE BACKGROUND HYDRATED"
-    );
+    logger.info("FINANCE BACKGROUND HYDRATED");
 
     /*
      * Run the canonical automation pipeline.
@@ -57,16 +55,15 @@ export async function executeFinanceBackgroundTask(){
      */
     await store.runAutomations();
 
-    console.log(
-      "FINANCE BACKGROUND AUTOMATIONS COMPLETE"
-    );
+    logger.info("FINANCE BACKGROUND AUTOMATIONS COMPLETE");
+
+    // Captured bank/SMS messages are imported after local ledger hydration.
+    // Ambiguous account matches remain queued for review.
+    await processCapturedFinanceMessages();
 
     return true;
   }catch(error){
-    console.error(
-      "FINANCE BACKGROUND TASK FAILED",
-      error
-    );
+    logger.error("FINANCE BACKGROUND TASK FAILED");
 
     return false;
   }
@@ -101,10 +98,7 @@ export function defineFinanceBackgroundTask(){
 
     return true;
   }catch(error){
-    console.error(
-      "FINANCE BACKGROUND TASK DEFINE FAILED",
-      error
-    );
+    logger.error("FINANCE BACKGROUND TASK DEFINE FAILED");
 
     return false;
   }
@@ -162,19 +156,13 @@ export async function registerFinanceBackgroundTask(){
 
       financeBackgroundRegistered=true;
 
-      console.log(
-        "FINANCE BACKGROUND TASK REGISTERED",
-        FINANCE_BACKGROUND_TASK
-      );
+      logger.info("FINANCE BACKGROUND TASK REGISTERED");
 
       return true;
 
     }catch(error){
 
-      console.warn(
-        "FINANCE BACKGROUND TASK REGISTRATION FAILED",
-        error
-      );
+      logger.warn("FINANCE BACKGROUND TASK REGISTRATION FAILED");
 
       return false;
 

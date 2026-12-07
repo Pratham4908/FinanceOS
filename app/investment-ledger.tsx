@@ -1,6 +1,7 @@
 import {useMemo,useState} from "react";
 import {
   Alert,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -13,7 +14,7 @@ import {
 import {Ionicons} from "@expo/vector-icons";
 import {router} from "expo-router";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
-import {colors} from "@/constants/theme";
+import {ThemeColors, useTheme} from "@/constants/theme";
 import {formatINR} from "@/lib/finance";
 import {xirr} from "@/lib/xirr";
 import {
@@ -30,6 +31,8 @@ const types:InvestmentTxn["type"][]=[
 ];
 
 export default function InvestmentLedger(){
+  const { colors, isLight } = useTheme();
+  const s = useMemo(() => createStyles(colors), [colors, isLight]);
   const insets = useSafeAreaInsets();
 
   const {
@@ -219,11 +222,13 @@ export default function InvestmentLedger(){
           <Pressable
             style={s.add}
             onPress={openCreate}
+            accessibilityRole="button"
+            accessibilityLabel="Add investment event"
           >
             <Ionicons
               name="add"
               size={24}
-              color="#fff"
+              color={colors.onPrimary}
             />
           </Pressable>
         </View>
@@ -388,7 +393,7 @@ export default function InvestmentLedger(){
 
       </ScrollView>
 
-      {show&&(
+      <Modal visible={show} transparent animationType="slide" onRequestClose={reset}>
         <View style={s.overlay}>
 
           <View style={s.sheet}>
@@ -523,13 +528,13 @@ export default function InvestmentLedger(){
 
           </View>
         </View>
-      )}
+      </Modal>
 
     </View>
   );
 }
 
-const s=StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
 
   screen:{
     flex:1,
@@ -727,12 +732,8 @@ const s=StyleSheet.create({
   },
 
   overlay:{
-    position:"absolute",
-    left:0,
-    right:0,
-    top:0,
-    bottom:0,
-    backgroundColor:"rgba(23,32,51,.28)",
+    flex:1,
+    backgroundColor:"rgba(23,32,51,.55)",
     justifyContent:"flex-end"
   },
 
@@ -810,7 +811,7 @@ const s=StyleSheet.create({
   },
 
   saveText:{
-    color:"#fff",
+    color:colors.onPrimary,
     fontWeight:"900"
   },
 

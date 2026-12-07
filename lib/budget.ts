@@ -1,11 +1,78 @@
 import {Transaction} from "./types";
 
+export type UnusedBudgetAction = "carry_over" | "transfer_to_savings";
+
 export type Budget={
   id:string;
   category:string;
   monthlyLimit:number;
   rollover:boolean;
+  unusedAction?:UnusedBudgetAction;
 };
+
+export type BudgetSurplusLine = { category: string; unspentAmount: number };
+
+const CATEGORY_ALIAS_MAP: Record<string, string> = {
+  food: "food",
+  "food & dining": "food",
+  groceries: "food",
+  bills: "bills",
+  "bills & utilities": "bills",
+  healthcare: "healthcare",
+  health: "healthcare",
+};
+
+export function normalizeBudgetCategoryKey(category: string): string {
+  const cleaned = (category || "").trim().toLocaleLowerCase();
+  return CATEGORY_ALIAS_MAP[cleaned] || cleaned;
+}
+
+export function spendingForBudgetCategory(
+  spending: Record<string, number>,
+  budgetCategory: string
+): number {
+  const targetKey = normalizeBudgetCategoryKey(budgetCategory);
+  if (!targetKey) return 0;
+  let total = 0;
+  for (const [key, amount] of Object.entries(spending)) {
+    if (normalizeBudgetCategoryKey(key) === targetKey) {
+      total += amount;
+    }
+  }
+  return total;
+}
+
+/** Returns only the amount assigned to savings; carry-forward budgets never enter this transfer. */
+export function calculateSavingsSweepBreakdown(
+  budgets: Budget[],
+  transactions: Transaction[],
+  monthDate: Date,
+  availableAmount = Number.POSITIVE_INFINITY
+): BudgetSurplusLine[] {
+  let remaining = Math.max(0, availableAmount);
+  if (!Number.isFinite(remaining) && remaining !== Number.POSITIVE_INFINITY) return [];
+  if (remaining <= 0) return [];
+
+  const spending = spendingByCategory(transactions, monthDate);
+  const breakdown: BudgetSurplusLine[] = [];
+
+  for (const budget of budgets) {
+    const carriesForward =
+      budget.unusedAction === "carry_over" ||
+      (budget.rollover && budget.unusedAction !== "transfer_to_savings");
+    if (carriesForward) continue;
+
+    const surplus = Math.max(0, budget.monthlyLimit - spendingForBudgetCategory(spending, budget.category));
+    const transferAmount = Math.min(surplus, remaining);
+    if (transferAmount > 0) {
+      breakdown.push({ category: budget.category, unspentAmount: transferAmount });
+      remaining -= transferAmount;
+    }
+    if (remaining <= 0) break;
+  }
+
+  return breakdown;
+}
 
 export type BudgetStatus={
   spent:number;
@@ -19,6 +86,8 @@ export type BudgetStatus={
   projectedSpend:number;
   projectedRemaining:number;
   forecast:"safe"|"watch"|"over";
+  carryOverAmount?:number;
+  effectiveLimit?:number;
 };
 
 function monthBounds(month=new Date()){
@@ -63,6 +132,28 @@ export function spendingByCategory(
     );
 }
 
+/** Adds spending only for categories that have a budget in the selected month. */
+export function spendingWithinBudgets(
+  budgets: Budget[],
+  transactions: Transaction[],
+  month = new Date()
+): number {
+  const includedCategories = new Set(
+    budgets
+      .map((budget) => normalizeBudgetCategoryKey(budget.category))
+      .filter(Boolean)
+  );
+  if (includedCategories.size === 0) return 0;
+
+  return Object.entries(spendingByCategory(transactions, month)).reduce(
+    (total, [category, amount]) =>
+      includedCategories.has(normalizeBudgetCategoryKey(category))
+        ? total + amount
+        : total,
+    0
+  );
+}
+
 export function budgetStatus(
   budget:Budget,
   transactions:Transaction[],
@@ -84,25 +175,40 @@ export function budgetStatus(
   const daysElapsed=Math.max(1,Math.min(today,daysInMonth));
   const daysRemaining=Math.max(0,daysInMonth-daysElapsed);
 
+  // Calculate previous month's surplus if rollover / carry_over is enabled
+  const isCarryOver = budget.unusedAction === "carry_over" || (budget.rollover && budget.unusedAction !== "transfer_to_savings");
+  let carryOverAmount = 0;
+  if (isCarryOver) {
+    const prevMonth = new Date(month.getFullYear(), month.getMonth() - 1, 1);
+    const prevSpending = spendingByCategory(transactions, prevMonth);
+    const prevSpent = spendingForBudgetCategory(prevSpending, budget.category);
+    carryOverAmount = Math.max(0, budget.monthlyLimit - prevSpent);
+  }
+
+  const effectiveLimit = budget.monthlyLimit + carryOverAmount;
+
   const spent=
-    spendingByCategory(
-      transactions,
-      month
-    )[budget.category]||0;
+    spendingForBudgetCategory(
+      spendingByCategory(
+        transactions,
+        month
+      ),
+      budget.category
+    );
 
   const remaining=
-    budget.monthlyLimit-spent;
+    effectiveLimit-spent;
 
   const percent=
-    budget.monthlyLimit>0
+    effectiveLimit>0
       ? Math.min(
           100,
-          spent/budget.monthlyLimit*100
+          spent/effectiveLimit*100
         )
       : 0;
 
   const expectedByToday=
-    budget.monthlyLimit*
+    effectiveLimit*
     (daysElapsed/daysInMonth);
 
   const pacePercent=
@@ -119,18 +225,18 @@ export function budgetStatus(
       : spent;
 
   const projectedRemaining=
-    budget.monthlyLimit-projectedSpend;
+    effectiveLimit-projectedSpend;
 
   let forecast:BudgetStatus["forecast"]="safe";
 
   if(
-    projectedSpend>budget.monthlyLimit ||
+    projectedSpend>effectiveLimit ||
     remaining<0
   ){
     forecast="over";
   }else if(
     pacePercent>=90 ||
-    projectedSpend>=budget.monthlyLimit*0.9
+    projectedSpend>=effectiveLimit*0.9
   ){
     forecast="watch";
   }
@@ -146,7 +252,9 @@ export function budgetStatus(
     pacePercent,
     projectedSpend,
     projectedRemaining,
-    forecast
+    forecast,
+    carryOverAmount,
+    effectiveLimit
   };
 }
 

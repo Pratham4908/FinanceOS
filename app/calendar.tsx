@@ -14,7 +14,7 @@ import {Ionicons} from "@expo/vector-icons";
 import {router} from "expo-router";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
 
-import {colors} from "@/constants/theme";
+import {colors as themeColors, ThemeColors, useTheme} from "@/constants/theme";
 import {formatINR} from "@/lib/finance";
 import {useFinanceStore} from "@/lib/store";
 
@@ -77,15 +77,17 @@ function eventIcon(kind:CalendarEvent["kind"]){
   return "notifications-outline";
 }
 
-function eventColor(kind:CalendarEvent["kind"]){
-  if(kind==="income")return colors.primary;
-  if(kind==="expense")return colors.red;
-  if(kind==="goal")return colors.deepBlue;
-  if(kind==="investment")return colors.primary;
-  return colors.secondary;
+function eventColor(kind:CalendarEvent["kind"], palette: ThemeColors){
+  if(kind==="income")return palette.primary;
+  if(kind==="expense")return palette.red;
+  if(kind==="goal")return palette.gold;
+  if(kind==="investment")return palette.green;
+  return palette.secondary;
 }
 
 export default function Calendar(){
+  const { colors, isLight } = useTheme();
+  const s = useMemo(() => createStyles(colors), [colors, isLight]);
   const insets = useSafeAreaInsets();
   const {
     recurring,
@@ -355,7 +357,7 @@ export default function Calendar(){
 
       <View style={s.header}>
 
-        <View>
+        <View style={{ flex: 1, marginRight: 10 }}>
           <Text style={s.kicker}>
             FINANCE CALENDAR
           </Text>
@@ -538,7 +540,8 @@ export default function Calendar(){
                             {
                               backgroundColor:
                                 eventColor(
-                                  event.kind
+                                  event.kind,
+                                  colors
                                 )
                             }
                           ]}
@@ -583,7 +586,8 @@ export default function Calendar(){
                   {
                     backgroundColor:
                       eventColor(
-                        kind as CalendarEvent["kind"]
+                        kind as CalendarEvent["kind"],
+                        colors
                       )
                   }
                 ]}
@@ -663,14 +667,14 @@ export default function Calendar(){
                     s.eventIcon,
                     {
                       backgroundColor:
-                        `${eventColor(event.kind)}18`
+                        `${eventColor(event.kind, colors)}18`
                     }
                   ]}
                 >
                   <Ionicons
                     name={event.icon as any}
                     size={20}
-                    color={eventColor(event.kind)}
+                    color={eventColor(event.kind, colors)}
                   />
                 </View>
 
@@ -748,18 +752,14 @@ export default function Calendar(){
                     s.modalIcon,
                     {
                       backgroundColor:
-                        `${eventColor(selectedEvent.kind)}18`
+                        `${eventColor(selectedEvent.kind, colors)}18`
                     }
                   ]}
                 >
                   <Ionicons
                     name={selectedEvent.icon as any}
                     size={28}
-                    color={
-                      eventColor(
-                        selectedEvent.kind
-                      )
-                    }
+                    color={eventColor(selectedEvent.kind, colors)}
                   />
                 </View>
 
@@ -788,10 +788,7 @@ export default function Calendar(){
                     style={[
                       s.modalAmount,
                       {
-                        color:
-                          eventColor(
-                            selectedEvent.kind
-                          )
+                        color: eventColor(selectedEvent.kind, colors)
                       }
                     ]}
                   >
@@ -824,7 +821,7 @@ export default function Calendar(){
   );
 }
 
-const s=StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
 
   screen:{
     flex:1,

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Modal,
@@ -10,6 +10,7 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
@@ -18,34 +19,48 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme, ThemeColors } from "@/constants/theme";
 import { formatINR } from "@/lib/finance";
 import { useFinanceStore } from "@/lib/store";
-import { FixedDeposit } from "@/lib/types";
+import { FixedDeposit, Transaction } from "@/lib/types";
 import { createId } from "@/lib/id";
+import {
+  addMonthsToCalendarDate,
+  calculateAccruedFdInterest,
+  calculateEstimatedFdMaturity,
+  formatCalendarDate,
+  validateFixedDepositDraft,
+} from "@/lib/fixedDeposits";
 
-const POPULAR_BANKS = [
-  "State Bank of India (SBI)",
-  "HDFC Bank",
-  "ICICI Bank",
-  "Axis Bank",
-  "Kotak Mahindra Bank",
-  "Punjab National Bank",
-  "Post Office Time Deposit",
-  "Bajaj Finance",
+const FD_BANK_PRESETS = ["HDFC Bank", "SBI", "ICICI Bank", "Axis Bank", "Kotak Mahindra", "Bajaj Finance"];
+const FD_RATE_PRESETS = ["6.50", "7.00", "7.25", "7.50", "8.00", "8.50"];
+const FD_TENURE_PRESETS = [
+  { label: "6M", months: 6 },
+  { label: "1Y", months: 12 },
+  { label: "18M", months: 18 },
+  { label: "2Y", months: 24 },
+  { label: "3Y", months: 36 },
+  { label: "5Y · 80C", months: 60 },
 ];
 
 export default function FixedDepositsScreen() {
   const { colors, isLight } = useTheme();
   const s = useMemo(() => createStyles(colors), [colors, isLight]);
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
 
   const {
     fixedDeposits,
     addFixedDeposit,
     updateFixedDeposit,
     deleteFixedDeposit,
+    accounts,
+    addTransaction,
   } = useFinanceStore();
 
   const [showModal, setShowModal] = useState(false);
   const [editingFd, setEditingFd] = useState<FixedDeposit | null>(null);
+  const [redeemFd, setRedeemFd] = useState<FixedDeposit | null>(null);
+  const [redeemAccountId, setRedeemAccountId] = useState("");
+  const [redeeming, setRedeeming] = useState(false);
+  const [maturityManuallyEdited, setMaturityManuallyEdited] = useState(false);
 
   // Form States
   const [bankName, setBankName] = useState("");
@@ -55,10 +70,10 @@ export default function FixedDepositsScreen() {
   const [compoundingFrequency, setCompoundingFrequency] = useState<
     "quarterly" | "monthly" | "cumulative" | "annual"
   >("quarterly");
-  const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10));
-  const [tenureMonths, setTenureMonths] = useState("12");
+  const [startDate, setStartDate] = useState("");
   const [maturityDate, setMaturityDate] = useState("");
   const [maturityAmount, setMaturityAmount] = useState("");
+  const [periodicPayoutAmount, setPeriodicPayoutAmount] = useState("");
   const [autoRenewal, setAutoRenewal] = useState(false);
   const [payoutOption, setPayoutOption] = useState<
     "cumulative" | "monthly_payout" | "quarterly_payout"
@@ -66,77 +81,78 @@ export default function FixedDepositsScreen() {
   const [taxSaver80C, setTaxSaver80C] = useState(false);
   const [notes, setNotes] = useState("");
 
-  // Auto-calculate maturity date and maturity amount
-  const calculateCompoundInterest = (
-    p: number,
-    r: number,
-    months: number,
-    freq: "quarterly" | "monthly" | "cumulative" | "annual"
-  ) => {
-    if (isNaN(p) || p <= 0 || isNaN(r) || r <= 0 || isNaN(months) || months <= 0) {
-      return { maturity: 0, interest: 0 };
+  useEffect(() => {
+    if (!showModal || maturityManuallyEdited) return;
+    const p = Number(depositAmount);
+    const r = Number(interestRate);
+    const estimate = calculateEstimatedFdMaturity({
+      principal: p,
+      annualRate: r,
+      compoundingFrequency,
+      payoutOption,
+      startDate,
+      maturityDate,
+    });
+    if (!estimate) return;
+    setMaturityAmount(String(estimate.maturityAmount));
+    if (payoutOption !== "cumulative" && estimate.periodicPayoutAmount > 0) {
+      setPeriodicPayoutAmount(String(estimate.periodicPayoutAmount));
     }
+  }, [showModal, maturityManuallyEdited, depositAmount, interestRate, compoundingFrequency, payoutOption, startDate, maturityDate]);
 
-    const t = months / 12; // years
-    let n = 4; // default quarterly compounding
-    if (freq === "monthly") n = 12;
-    if (freq === "annual") n = 1;
-    if (freq === "cumulative") n = 4;
-
-    const ratePerPeriod = r / 100 / n;
-    const totalPeriods = n * t;
-    const a = p * Math.pow(1 + ratePerPeriod, totalPeriods);
-    const maturity = Math.round(a);
-    const interest = Math.round(a - p);
-
-    return { maturity, interest };
+  const applyEstimatedMaturity = () => {
+    const estimate = calculateEstimatedFdMaturity({
+      principal: Number(depositAmount),
+      annualRate: Number(interestRate),
+      compoundingFrequency,
+      payoutOption,
+      startDate,
+      maturityDate,
+    });
+    if (!estimate) {
+      Alert.alert("Missing Details", "Enter principal, interest rate, start date, and maturity date first.");
+      return;
+    }
+    setMaturityManuallyEdited(false);
+    setMaturityAmount(String(estimate.maturityAmount));
+    if (payoutOption !== "cumulative" && estimate.periodicPayoutAmount > 0) {
+      setPeriodicPayoutAmount(String(estimate.periodicPayoutAmount));
+    }
   };
 
-  const handleTenureOrRateChange = (
-    amtStr: string,
-    rateStr: string,
-    tenureStr: string,
-    startStr: string,
-    freq = compoundingFrequency
-  ) => {
-    const p = parseFloat(amtStr);
-    const r = parseFloat(rateStr);
-    const m = parseInt(tenureStr, 10);
-
-    // Compute maturity date
-    if (startStr && !isNaN(m) && m > 0) {
-      try {
-        const d = new Date(startStr);
-        d.setMonth(d.getMonth() + m);
-        setMaturityDate(d.toISOString().slice(0, 10));
-      } catch {}
+  const applyStartDateMonthsOffset = (monthsAgo: number) => {
+    const base = new Date();
+    base.setMonth(base.getMonth() - monthsAgo);
+    const nextStart = formatCalendarDate(base);
+    setStartDate(nextStart);
+    if (!maturityDate || maturityDate <= nextStart) {
+      setMaturityDate(addMonthsToCalendarDate(nextStart, taxSaver80C ? 60 : 12));
     }
+  };
 
-    // Compute compound interest maturity value
-    const { maturity } = calculateCompoundInterest(p, r, m, freq);
-    if (maturity > 0) {
-      setMaturityAmount(String(maturity));
+  const applyTenureMonths = (months: number) => {
+    const baseStart = /^\d{4}-\d{2}-\d{2}$/.test(startDate) ? startDate : formatCalendarDate(new Date());
+    if (!startDate) setStartDate(baseStart);
+    setMaturityDate(addMonthsToCalendarDate(baseStart, months));
+    if (months >= 60 && !taxSaver80C) {
+      setTaxSaver80C(true);
     }
   };
 
   const openCreateModal = () => {
+    const today = formatCalendarDate(new Date());
     setEditingFd(null);
-    setBankName("HDFC Bank");
+    setMaturityManuallyEdited(false);
+    setBankName("");
     setAccountNumber("");
-    setDepositAmount("100000");
+    setDepositAmount("");
     setInterestRate("7.25");
     setCompoundingFrequency("quarterly");
-    const today = new Date().toISOString().slice(0, 10);
     setStartDate(today);
-    setTenureMonths("12");
-
-    const futureDate = new Date();
-    futureDate.setFullYear(futureDate.getFullYear() + 1);
-    setMaturityDate(futureDate.toISOString().slice(0, 10));
-
-    const { maturity } = calculateCompoundInterest(100000, 7.25, 12, "quarterly");
-    setMaturityAmount(String(maturity));
-    setAutoRenewal(true);
+    setMaturityDate(addMonthsToCalendarDate(today, 12));
+    setMaturityAmount("");
+    setPeriodicPayoutAmount("");
+    setAutoRenewal(false);
     setPayoutOption("cumulative");
     setTaxSaver80C(false);
     setNotes("");
@@ -146,15 +162,16 @@ export default function FixedDepositsScreen() {
 
   const openEditModal = (fd: FixedDeposit) => {
     setEditingFd(fd);
+    setMaturityManuallyEdited(true);
     setBankName(fd.bankName);
     setAccountNumber(fd.accountNumber || "");
     setDepositAmount(String(fd.depositAmount));
     setInterestRate(String(fd.interestRate));
     setCompoundingFrequency(fd.compoundingFrequency);
     setStartDate(fd.startDate);
-    setTenureMonths(String(fd.tenureMonths));
     setMaturityDate(fd.maturityDate);
     setMaturityAmount(String(fd.maturityAmount));
+    setPeriodicPayoutAmount(fd.periodicPayoutAmount ? String(fd.periodicPayoutAmount) : "");
     setAutoRenewal(fd.autoRenewal);
     setPayoutOption(fd.payoutOption);
     setTaxSaver80C(!!fd.taxSaver80C);
@@ -166,30 +183,22 @@ export default function FixedDepositsScreen() {
   const handleSave = () => {
     const p = parseFloat(depositAmount);
     const r = parseFloat(interestRate);
-    const m = parseInt(tenureMonths, 10);
     const matAmt = parseFloat(maturityAmount);
-
-    if (!bankName.trim()) {
-      Alert.alert("Missing Bank", "Please enter the bank or financial institution name.");
+    const validation = validateFixedDepositDraft({
+      bankName,
+      depositAmount,
+      interestRate,
+      startDate,
+      maturityDate,
+      maturityAmount,
+      payoutOption,
+      periodicPayoutAmount,
+      taxSaver80C,
+    });
+    if (!validation.valid) {
+      Alert.alert("Check Fixed Deposit Details", validation.message);
       return;
     }
-    if (isNaN(p) || p <= 0) {
-      Alert.alert("Invalid Amount", "Please enter a valid deposit amount.");
-      return;
-    }
-    if (isNaN(r) || r <= 0) {
-      Alert.alert("Invalid Rate", "Please enter a valid annual interest rate.");
-      return;
-    }
-    if (isNaN(m) || m <= 0) {
-      Alert.alert("Invalid Tenure", "Please enter the tenure in months.");
-      return;
-    }
-
-    const finalMaturity =
-      !isNaN(matAmt) && matAmt > 0
-        ? matAmt
-        : calculateCompoundInterest(p, r, m, compoundingFrequency).maturity;
 
     const fdPayload: FixedDeposit = {
       id: editingFd ? editingFd.id : createId(),
@@ -198,10 +207,11 @@ export default function FixedDepositsScreen() {
       depositAmount: p,
       interestRate: r,
       compoundingFrequency,
-      startDate: startDate || new Date().toISOString().slice(0, 10),
-      tenureMonths: m,
-      maturityDate: maturityDate || new Date().toISOString().slice(0, 10),
-      maturityAmount: finalMaturity,
+      startDate,
+      tenureMonths: validation.tenureMonths,
+      maturityDate,
+      maturityAmount: matAmt,
+      periodicPayoutAmount: payoutOption === "cumulative" ? undefined : Number(periodicPayoutAmount),
       autoRenewal,
       payoutOption,
       taxSaver80C,
@@ -235,6 +245,61 @@ export default function FixedDepositsScreen() {
     }
   };
 
+  const handleRedeemFd = (fd: FixedDeposit) => {
+    const receivingAccounts = accounts.filter((account) => ["bank", "cash", "wallet"].includes(account.type));
+    if (receivingAccounts.length === 0) {
+      Alert.alert("No Receiving Account", "Add a bank, cash, or wallet account to record the maturity payout.");
+      return;
+    }
+    const today = new Date();
+    const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    if (todayKey < fd.maturityDate) {
+      Alert.alert("Not Matured Yet", "FinanceOS cannot calculate early withdrawal penalties or the actual bank payout. Record the payout after the deposit matures.");
+      return;
+    }
+    setRedeemAccountId(receivingAccounts.find((account) => account.type === "bank")?.id || receivingAccounts[0].id);
+    setRedeemFd(fd);
+  };
+
+  const confirmRedeemFd = async () => {
+    if (!redeemFd || redeeming) return;
+    const receivingAccount = accounts.find((account) => account.id === redeemAccountId && ["bank", "cash", "wallet"].includes(account.type));
+    if (!receivingAccount) {
+      Alert.alert("Choose an Account", "Select a bank, cash, or wallet account for the payout.");
+      return;
+    }
+    setRedeeming(true);
+    const externalId = `fd-redemption:${redeemFd.id}`;
+    try {
+      const existing = useFinanceStore.getState().transactions.some((transaction) => transaction.externalId === externalId);
+      if (!existing) {
+        const transaction: Transaction = {
+          id: createId(),
+          accountId: receivingAccount.id,
+          amount: redeemFd.maturityAmount,
+          type: "income",
+          category: "Investments",
+          merchant: `${redeemFd.bankName} FD Maturity Payout`,
+          note: `Recorded maturity payout for ${redeemFd.bankName} fixed deposit.`,
+          date: new Date().toISOString(),
+          paymentMethod: "Bank Transfer",
+          source: "manual",
+          externalId,
+        };
+        await addTransaction(transaction);
+        const recorded = useFinanceStore.getState().transactions.some((item) => item.externalId === externalId);
+        if (!recorded) throw new Error("The payout was not added to the ledger.");
+      }
+      deleteFixedDeposit(redeemFd.id);
+      setRedeemFd(null);
+      Alert.alert("Payout Recorded", `${formatINR(redeemFd.maturityAmount)} was recorded in ${receivingAccount.name}.`);
+    } catch (error: any) {
+      Alert.alert("Could Not Record Payout", error?.message || "The payout was not saved. The fixed deposit remains in your list.");
+    } finally {
+      setRedeeming(false);
+    }
+  };
+
   // Metrics
   const activeFds = fixedDeposits || [];
   const totalPrincipal = useMemo(
@@ -242,25 +307,14 @@ export default function FixedDepositsScreen() {
     [activeFds]
   );
   const totalMaturityValue = useMemo(
-    () => activeFds.reduce((sum, fd) => sum + fd.maturityAmount, 0),
+    () => activeFds.reduce((sum, fd) => {
+      const payoutMonths = fd.payoutOption === "monthly_payout" ? 1 : fd.payoutOption === "quarterly_payout" ? 3 : 0;
+      const payoutCount = payoutMonths > 0 ? Math.floor(fd.tenureMonths / payoutMonths) : 0;
+      return sum + fd.maturityAmount + (fd.periodicPayoutAmount || 0) * payoutCount;
+    }, 0),
     [activeFds]
   );
   const totalInterestExpected = totalMaturityValue - totalPrincipal;
-
-  // Accrued interest to date
-  const totalAccruedInterest = useMemo(() => {
-    const today = new Date().getTime();
-    return activeFds.reduce((sum, fd) => {
-      const start = new Date(fd.startDate).getTime();
-      const end = new Date(fd.maturityDate).getTime();
-      if (today <= start) return sum;
-      const totalSpan = Math.max(1, end - start);
-      const elapsedSpan = Math.min(totalSpan, today - start);
-      const fraction = elapsedSpan / totalSpan;
-      const totalFdInterest = Math.max(0, fd.maturityAmount - fd.depositAmount);
-      return sum + Math.round(totalFdInterest * fraction);
-    }, 0);
-  }, [activeFds]);
 
   return (
     <View style={s.container}>
@@ -268,7 +322,13 @@ export default function FixedDepositsScreen() {
       <View style={[s.header, { paddingTop: Math.max(insets.top, 16) }]}>
         <Pressable
           style={s.backButton}
-          onPress={() => router.back()}
+          onPress={() => {
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace("/(tabs)/home");
+            }
+          }}
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
@@ -276,7 +336,7 @@ export default function FixedDepositsScreen() {
         </Pressable>
         <View style={s.headerTitleWrap}>
           <Text style={s.headerTitle}>Fixed Deposits (FDs)</Text>
-          <Text style={s.headerSubtitle}>Guaranteed Term Wealth & Accruals</Text>
+          <Text style={s.headerSubtitle}>Track balances and maturity dates</Text>
         </View>
         <Pressable
           style={s.addButton}
@@ -299,8 +359,8 @@ export default function FixedDepositsScreen() {
               <Ionicons name="lock-closed" size={24} color={colors.gold} />
             </View>
             <View style={s.guaranteeBadge}>
-              <Ionicons name="shield-checkmark" size={12} color={colors.gold} />
-              <Text style={s.guaranteeBadgeText}>DICGC INSURED (UP TO ₹5L)</Text>
+              <Ionicons name="business-outline" size={12} color={colors.gold} />
+              <Text style={s.guaranteeBadgeText}>TERM DEPOSITS</Text>
             </View>
           </View>
 
@@ -310,16 +370,16 @@ export default function FixedDepositsScreen() {
           {/* Metrics 3-Col Bar */}
           <View style={s.heroMetricsRow}>
             <View style={s.heroMetricItem}>
-              <Text style={s.heroMetricLabel}>Maturity Value</Text>
+              <Text style={s.heroMetricLabel}>Expected return</Text>
               <Text style={[s.heroMetricVal, { color: colors.green }]}>
                 {formatINR(totalMaturityValue)}
               </Text>
             </View>
             <View style={s.heroMetricDivider} />
             <View style={s.heroMetricItem}>
-              <Text style={s.heroMetricLabel}>Accrued Interest</Text>
+              <Text style={s.heroMetricLabel}>Expected interest</Text>
               <Text style={[s.heroMetricVal, { color: colors.primary }]}>
-                +{formatINR(totalAccruedInterest)}
+                +{formatINR(totalInterestExpected)}
               </Text>
             </View>
             <View style={s.heroMetricDivider} />
@@ -328,6 +388,7 @@ export default function FixedDepositsScreen() {
               <Text style={s.heroMetricVal}>{activeFds.length}</Text>
             </View>
           </View>
+          <Text style={s.helperText}>Estimated from the amounts entered. FinanceOS does not verify FD terms with your bank.</Text>
         </View>
 
         {/* Section Header */}
@@ -361,33 +422,24 @@ export default function FixedDepositsScreen() {
           </View>
         ) : (
           activeFds.map((fd) => {
-            const start = new Date(fd.startDate).getTime();
-            const end = new Date(fd.maturityDate).getTime();
-            const today = new Date().getTime();
-            const totalSpan = Math.max(1, end - start);
-            const elapsedSpan = Math.min(totalSpan, Math.max(0, today - start));
-            const progressPercent = Math.min(100, Math.round((elapsedSpan / totalSpan) * 100));
-
-            const daysLeft = Math.max(
-              0,
-              Math.ceil((end - today) / (1000 * 60 * 60 * 24))
-            );
-            const isMatured = today >= end;
-
-            const totalFdInterest = Math.max(0, fd.maturityAmount - fd.depositAmount);
-            const accrued = Math.round(totalFdInterest * (progressPercent / 100));
+            const accrual = calculateAccruedFdInterest(fd);
+            const isMatured = accrual.status === "matured";
+            const payoutMonths = fd.payoutOption === "monthly_payout" ? 1 : fd.payoutOption === "quarterly_payout" ? 3 : 0;
+            const payoutCount = payoutMonths > 0 ? Math.floor(fd.tenureMonths / payoutMonths) : 0;
+            const expectedReturn = fd.maturityAmount + (fd.periodicPayoutAmount || 0) * payoutCount;
+            const expectedInterest = Math.max(0, expectedReturn - fd.depositAmount);
 
             return (
               <View key={fd.id} style={s.fdCard}>
                 {/* FD Header */}
                 <View style={s.fdHeaderRow}>
-                  <View style={s.fdBankInfo}>
+                  <View style={[s.fdBankInfo, { flex: 1, marginRight: 8 }]}>
                     <View style={s.bankIconCircle}>
                       <Ionicons name="business" size={18} color={colors.primary} />
                     </View>
-                    <View>
-                      <Text style={s.fdBankName}>{fd.bankName}</Text>
-                      <Text style={s.fdAccountNo}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.fdBankName} numberOfLines={1}>{fd.bankName}</Text>
+                      <Text style={s.fdAccountNo} numberOfLines={1}>
                         {fd.accountNumber ? `A/C: ${fd.accountNumber}` : "Term Deposit"}
                       </Text>
                     </View>
@@ -402,22 +454,33 @@ export default function FixedDepositsScreen() {
                 <View style={s.fdAmountsGrid}>
                   <View style={s.fdAmountBox}>
                     <Text style={s.fdAmountLabel}>Principal</Text>
-                    <Text style={s.fdAmountVal}>{formatINR(fd.depositAmount)}</Text>
+                    <Text style={s.fdAmountVal} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{formatINR(fd.depositAmount)}</Text>
                   </View>
                   <View style={s.fdAmountDivider} />
                   <View style={s.fdAmountBox}>
                     <Text style={s.fdAmountLabel}>Maturity Amount</Text>
-                    <Text style={[s.fdAmountVal, { color: colors.green }]}>
+                    <Text style={[s.fdAmountVal, { color: colors.green }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
                       {formatINR(fd.maturityAmount)}
                     </Text>
                   </View>
                   <View style={s.fdAmountDivider} />
                   <View style={s.fdAmountBox}>
-                    <Text style={s.fdAmountLabel}>Accrued</Text>
-                    <Text style={[s.fdAmountVal, { color: colors.primary }]}>
-                      +{formatINR(accrued)}
+                    <Text style={s.fdAmountLabel}>Expected interest</Text>
+                    <Text style={[s.fdAmountVal, { color: colors.primary }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+                      +{formatINR(expectedInterest)}
                     </Text>
                   </View>
+                </View>
+
+                <View style={s.accrualStrip}>
+                  <Ionicons name="trending-up-outline" size={14} color={colors.green} />
+                  <Text style={s.accrualStripText}>
+                    {accrual.status === "upcoming"
+                      ? `Deposit starts on ${fd.startDate}`
+                      : isMatured
+                      ? `Matured value: ${formatINR(accrual.accruedValue)}`
+                      : `Est. accrued to date: +${formatINR(accrual.accruedInterest)} (value ~${formatINR(accrual.accruedValue)})`}
+                  </Text>
                 </View>
 
                 {/* Progress Bar & Tenure */}
@@ -427,26 +490,33 @@ export default function FixedDepositsScreen() {
                       style={[
                         s.progressBarFill,
                         {
-                          width: `${progressPercent}%`,
+                          width: `${accrual.progressPercent}%`,
                           backgroundColor: isMatured ? colors.green : colors.primary,
                         },
                       ]}
                     />
                   </View>
                   <View style={s.progressLabelsRow}>
-                    <Text style={s.progressDateText}>
-                      Start: {fd.startDate}
+                    <Text style={[s.progressDateText, { textAlign: "left" }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                      Start {fd.startDate}
                     </Text>
                     <Text
                       style={[
                         s.progressRemainingText,
-                        { color: isMatured ? colors.green : colors.gold },
+                        { color: isMatured ? colors.green : accrual.status === "upcoming" ? colors.primary : colors.gold, textAlign: "center" },
                       ]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.75}
                     >
-                      {isMatured ? "Matured" : `${daysLeft} days left (${progressPercent}%)`}
+                      {isMatured
+                        ? "Matured"
+                        : accrual.status === "upcoming"
+                        ? "Starts soon"
+                        : `${accrual.daysLeft}d left · ${accrual.progressPercent}%`}
                     </Text>
-                    <Text style={s.progressDateText}>
-                      Maturity: {fd.maturityDate}
+                    <Text style={[s.progressDateText, { textAlign: "right" }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                      Matures {fd.maturityDate}
                     </Text>
                   </View>
                 </View>
@@ -456,6 +526,11 @@ export default function FixedDepositsScreen() {
                   <View style={s.tagPill}>
                     <Text style={s.tagPillText}>
                       {fd.tenureMonths} Months ({fd.compoundingFrequency} compounding)
+                    </Text>
+                  </View>
+                  <View style={s.tagPill}>
+                    <Text style={s.tagPillText}>
+                      Interest paid {fd.payoutOption === "cumulative" ? "at maturity" : fd.payoutOption === "monthly_payout" ? "monthly" : "quarterly"}
                     </Text>
                   </View>
                   {fd.taxSaver80C && (
@@ -468,7 +543,7 @@ export default function FixedDepositsScreen() {
                   {fd.autoRenewal && (
                     <View style={[s.tagPill, { backgroundColor: "rgba(56, 189, 248, 0.15)" }]}>
                       <Text style={[s.tagPillText, { color: colors.primary }]}>
-                        Auto-Renewal ON
+                        Renewal planned
                       </Text>
                     </View>
                   )}
@@ -479,6 +554,17 @@ export default function FixedDepositsScreen() {
 
                 {/* Card Actions */}
                 <View style={s.fdCardActionsRow}>
+                  <Pressable
+                    style={[s.fdRedeemBtn, !isMatured && { opacity: 0.5 }]}
+                    onPress={() => handleRedeemFd(fd)}
+                    disabled={!isMatured}
+                    accessibilityRole="button"
+                    accessibilityLabel="Redeem FD to Bank Account"
+                  >
+                    <Ionicons name={isMatured ? "checkmark-done-circle" : "time-outline"} size={16} color={colors.green} />
+                    <Text style={s.fdRedeemBtnText}>{isMatured ? "Record Maturity Payout" : "Available at Maturity"}</Text>
+                  </Pressable>
+
                   <Pressable
                     style={s.fdEditBtn}
                     onPress={() => openEditModal(fd)}
@@ -506,19 +592,29 @@ export default function FixedDepositsScreen() {
       </ScrollView>
 
       {/* Add / Edit Modal */}
-      <Modal visible={showModal} transparent animationType="slide">
+      <Modal
+        visible={showModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowModal(false)}
+      >
         <View style={s.modalOverlay}>
           <View style={s.modalContainer}>
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>
                 {editingFd ? "Edit Fixed Deposit" : "Add Fixed Deposit"}
               </Text>
-              <Pressable onPress={() => setShowModal(false)} hitSlop={10}>
+              <Pressable
+                onPress={() => setShowModal(false)}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Close fixed deposit form"
+              >
                 <Ionicons name="close-circle" size={24} color={colors.secondary} />
               </Pressable>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 520 }}>
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ maxHeight: Math.min(540, height * 0.68) }}>
               {/* Bank Name */}
               <Text style={s.inputLabel}>BANK / INSTITUTION *</Text>
               <TextInput
@@ -528,22 +624,17 @@ export default function FixedDepositsScreen() {
                 value={bankName}
                 onChangeText={setBankName}
               />
-
-              {/* Popular Banks Quick Select */}
-              <View style={s.quickBankRow}>
-                {POPULAR_BANKS.slice(0, 4).map((b) => (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.presetsRow}>
+                {FD_BANK_PRESETS.map((bank) => (
                   <Pressable
-                    key={b}
-                    style={[
-                      s.quickBankChip,
-                      bankName === b && { borderColor: colors.primary, backgroundColor: colors.surfaceLight },
-                    ]}
-                    onPress={() => setBankName(b)}
+                    key={bank}
+                    style={[s.presetChip, bankName.trim() === bank && s.presetChipActive]}
+                    onPress={() => setBankName(bank)}
                   >
-                    <Text style={s.quickBankText}>{b.split(" ")[0]}</Text>
+                    <Text style={[s.presetChipText, bankName.trim() === bank && s.presetChipTextActive]}>{bank}</Text>
                   </Pressable>
                 ))}
-              </View>
+              </ScrollView>
 
               {/* Account / Certificate Number */}
               <Text style={s.inputLabel}>FD ACCOUNT / CERTIFICATE NUMBER</Text>
@@ -565,10 +656,7 @@ export default function FixedDepositsScreen() {
                     placeholder="e.g. 100000"
                     placeholderTextColor={colors.muted}
                     value={depositAmount}
-                    onChangeText={(val) => {
-                      setDepositAmount(val);
-                      handleTenureOrRateChange(val, interestRate, tenureMonths, startDate);
-                    }}
+                    onChangeText={setDepositAmount}
                   />
                 </View>
 
@@ -580,13 +668,21 @@ export default function FixedDepositsScreen() {
                     placeholder="e.g. 7.25"
                     placeholderTextColor={colors.muted}
                     value={interestRate}
-                    onChangeText={(val) => {
-                      setInterestRate(val);
-                      handleTenureOrRateChange(depositAmount, val, tenureMonths, startDate);
-                    }}
+                    onChangeText={setInterestRate}
                   />
                 </View>
               </View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.presetsRow}>
+                {FD_RATE_PRESETS.map((rate) => (
+                  <Pressable
+                    key={rate}
+                    style={[s.presetChip, interestRate === rate && s.presetChipActive]}
+                    onPress={() => setInterestRate(rate)}
+                  >
+                    <Text style={[s.presetChipText, interestRate === rate && s.presetChipTextActive]}>{rate}%</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
 
               {/* Compounding Frequency */}
               <Text style={s.inputLabel}>COMPOUNDING FREQUENCY</Text>
@@ -604,16 +700,7 @@ export default function FixedDepositsScreen() {
                       s.freqOption,
                       compoundingFrequency === item.key && s.freqOptionActive,
                     ]}
-                    onPress={() => {
-                      setCompoundingFrequency(item.key);
-                      handleTenureOrRateChange(
-                        depositAmount,
-                        interestRate,
-                        tenureMonths,
-                        startDate,
-                        item.key
-                      );
-                    }}
+                    onPress={() => setCompoundingFrequency(item.key)}
                   >
                     <Text
                       style={[
@@ -627,7 +714,74 @@ export default function FixedDepositsScreen() {
                 ))}
               </View>
 
-              {/* Start Date & Tenure */}
+              <Text style={s.inputLabel}>INTEREST PAYOUT</Text>
+              <View style={s.frequencyRow}>
+                {([
+                  { key: "cumulative", label: "At maturity" },
+                  { key: "monthly_payout", label: "Monthly" },
+                  { key: "quarterly_payout", label: "Quarterly" },
+                ] as const).map((item) => (
+                  <Pressable
+                    key={item.key}
+                    style={[s.freqOption, payoutOption === item.key && s.freqOptionActive]}
+                    onPress={() => setPayoutOption(item.key)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: payoutOption === item.key }}
+                    accessibilityLabel={`Interest paid ${item.label.toLowerCase()}`}
+                  >
+                    <Text style={[s.freqOptionText, payoutOption === item.key && s.freqOptionTextActive]}>{item.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+
+              {payoutOption !== "cumulative" && (
+                <>
+                  <Text style={s.inputLabel}>INTEREST PAID EACH {payoutOption === "monthly_payout" ? "MONTH" : "QUARTER"} (₹) *</Text>
+                  <TextInput
+                    style={s.textInput}
+                    keyboardType="numeric"
+                    placeholder="Enter the payout amount shown by your bank"
+                    placeholderTextColor={colors.muted}
+                    value={periodicPayoutAmount}
+                    onChangeText={setPeriodicPayoutAmount}
+                    accessibilityLabel="Interest amount paid each period"
+                  />
+                </>
+              )}
+
+              {/* Start Date Presets & Tenure Presets */}
+              <Text style={s.inputLabel}>QUICK START DATE</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.presetsRow}>
+                {[
+                  { label: "Today", monthsAgo: 0 },
+                  { label: "1M Ago", monthsAgo: 1 },
+                  { label: "6M Ago", monthsAgo: 6 },
+                  { label: "1Y Ago", monthsAgo: 12 },
+                ].map((item) => (
+                  <Pressable
+                    key={item.label}
+                    style={s.presetChip}
+                    onPress={() => applyStartDateMonthsOffset(item.monthsAgo)}
+                  >
+                    <Text style={s.presetChipText}>{item.label}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+
+              <Text style={s.inputLabel}>TENURE PRESETS (SETS MATURITY DATE)</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.presetsRow}>
+                {FD_TENURE_PRESETS.map((preset) => (
+                  <Pressable
+                    key={preset.label}
+                    style={s.presetChip}
+                    onPress={() => applyTenureMonths(preset.months)}
+                  >
+                    <Text style={s.presetChipText}>{preset.label}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+
+              {/* Start Date & Maturity Date */}
               <View style={s.inputRow2}>
                 <View style={{ flex: 1 }}>
                   <Text style={s.inputLabel}>START DATE (YYYY-MM-DD) *</Text>
@@ -636,31 +790,11 @@ export default function FixedDepositsScreen() {
                     placeholder="YYYY-MM-DD"
                     placeholderTextColor={colors.muted}
                     value={startDate}
-                    onChangeText={(val) => {
-                      setStartDate(val);
-                      handleTenureOrRateChange(depositAmount, interestRate, tenureMonths, val);
-                    }}
+                    onChangeText={setStartDate}
+                    accessibilityLabel="Fixed deposit start date, year month day"
                   />
                 </View>
 
-                <View style={{ flex: 1 }}>
-                  <Text style={s.inputLabel}>TENURE (MONTHS) *</Text>
-                  <TextInput
-                    style={s.textInput}
-                    keyboardType="numeric"
-                    placeholder="e.g. 12"
-                    placeholderTextColor={colors.muted}
-                    value={tenureMonths}
-                    onChangeText={(val) => {
-                      setTenureMonths(val);
-                      handleTenureOrRateChange(depositAmount, interestRate, val, startDate);
-                    }}
-                  />
-                </View>
-              </View>
-
-              {/* Maturity Date & Maturity Amount */}
-              <View style={s.inputRow2}>
                 <View style={{ flex: 1 }}>
                   <Text style={s.inputLabel}>MATURITY DATE *</Text>
                   <TextInput
@@ -669,24 +803,35 @@ export default function FixedDepositsScreen() {
                     placeholderTextColor={colors.muted}
                     value={maturityDate}
                     onChangeText={setMaturityDate}
-                  />
-                </View>
-
-                <View style={{ flex: 1 }}>
-                  <Text style={s.inputLabel}>MATURITY AMOUNT (₹) *</Text>
-                  <TextInput
-                    style={s.textInput}
-                    keyboardType="numeric"
-                    placeholder="Auto-calculated"
-                    placeholderTextColor={colors.muted}
-                    value={maturityAmount}
-                    onChangeText={setMaturityAmount}
+                    accessibilityLabel="Fixed deposit maturity date, year month day"
                   />
                 </View>
               </View>
 
+              <View style={s.maturityLabelRow}>
+                <Text style={[s.inputLabel, { marginBottom: 0 }]}>MATURITY AMOUNT (₹) *</Text>
+                <Pressable onPress={applyEstimatedMaturity} hitSlop={8}>
+                  <Text style={s.recalcText}>Auto-calculate estimate</Text>
+                </Pressable>
+              </View>
+              <TextInput
+                style={s.textInput}
+                keyboardType="numeric"
+                placeholder="Auto-calculated or enter bank maturity value"
+                placeholderTextColor={colors.muted}
+                value={maturityAmount}
+                onChangeText={(text) => {
+                  setMaturityManuallyEdited(true);
+                  setMaturityAmount(text);
+                }}
+                accessibilityLabel="Fixed deposit maturity amount"
+              />
+              {startDate && maturityDate && maturityDate > startDate ? (
+                <Text style={s.helperText}>Term: {Math.max(1, Math.round((new Date(`${maturityDate}T00:00:00`).getTime() - new Date(`${startDate}T00:00:00`).getTime()) / (1000 * 60 * 60 * 24 * 30.4375)))} months</Text>
+              ) : null}
+
               {/* Live Return Preview Card */}
-              {parseFloat(maturityAmount) > parseFloat(depositAmount) && (
+              {payoutOption === "cumulative" && parseFloat(maturityAmount) > parseFloat(depositAmount) && (
                 <View style={s.previewCard}>
                   <Ionicons name="sparkles" size={16} color={colors.green} />
                   <Text style={s.previewCardText}>
@@ -703,8 +848,8 @@ export default function FixedDepositsScreen() {
               {/* Toggles */}
               <View style={s.toggleRow}>
                 <View style={{ flex: 1 }}>
-                  <Text style={s.toggleLabel}>Section 80C Tax-Saver FD</Text>
-                  <Text style={s.toggleSub}>5-year lock-in with tax deductions</Text>
+                  <Text style={s.toggleLabel}>Tax-saver FD (80C)</Text>
+                  <Text style={s.toggleSub}>Record only; tax eligibility is not verified</Text>
                 </View>
                 <Switch
                   value={taxSaver80C}
@@ -716,8 +861,8 @@ export default function FixedDepositsScreen() {
 
               <View style={s.toggleRow}>
                 <View style={{ flex: 1 }}>
-                  <Text style={s.toggleLabel}>Auto-Renewal on Maturity</Text>
-                  <Text style={s.toggleSub}>Reinvest principal + interest</Text>
+                  <Text style={s.toggleLabel}>Renewal planned</Text>
+                  <Text style={s.toggleSub}>A note only; FinanceOS cannot instruct the bank</Text>
                 </View>
                 <Switch
                   value={autoRenewal}
@@ -731,10 +876,11 @@ export default function FixedDepositsScreen() {
               <Text style={s.inputLabel}>NOTES / NOMINEE</Text>
               <TextInput
                 style={s.textInput}
-                placeholder="e.g. Nominee: Spouse, Goal: Car downpayment"
+                placeholder="Add account details or a note"
                 placeholderTextColor={colors.muted}
                 value={notes}
                 onChangeText={setNotes}
+                accessibilityLabel="Fixed deposit notes or nominee"
               />
             </ScrollView>
 
@@ -742,6 +888,8 @@ export default function FixedDepositsScreen() {
               <Pressable
                 style={[s.modalButton, { backgroundColor: colors.surface }]}
                 onPress={() => setShowModal(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Cancel fixed deposit form"
               >
                 <Text style={[s.modalButtonText, { color: colors.text }]}>Cancel</Text>
               </Pressable>
@@ -749,10 +897,58 @@ export default function FixedDepositsScreen() {
               <Pressable
                 style={[s.modalButton, { backgroundColor: colors.primary }]}
                 onPress={handleSave}
+                accessibilityRole="button"
+                accessibilityLabel={editingFd ? "Save fixed deposit changes" : "Create fixed deposit"}
               >
                 <Text style={[s.modalButtonText, { color: "#FFFFFF" }]}>
                   {editingFd ? "Save Changes" : "Create FD"}
                 </Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={!!redeemFd} transparent animationType="fade" onRequestClose={() => setRedeemFd(null)}>
+        <View style={s.modalOverlay}>
+          <View style={s.modalContainer}>
+            <View style={s.modalHeader}>
+              <Text style={s.modalTitle}>Record maturity payout</Text>
+              <Pressable onPress={() => setRedeemFd(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close payout form">
+                <Ionicons name="close-circle" size={24} color={colors.secondary} />
+              </Pressable>
+            </View>
+            {redeemFd ? (
+              <>
+                <Text style={s.helperText}>
+                  This records the payout you received. FinanceOS does not contact the bank or verify the maturity amount.
+                </Text>
+                <Text style={s.inputLabel}>MATURITY AMOUNT</Text>
+                <Text style={s.redeemAmount}>{formatINR(redeemFd.maturityAmount)}</Text>
+                <Text style={s.inputLabel}>CREDIT TO ACCOUNT</Text>
+                <ScrollView style={{ maxHeight: 210 }} showsVerticalScrollIndicator={false}>
+                  {accounts.filter((account) => ["bank", "cash", "wallet"].includes(account.type)).map((account) => (
+                    <Pressable
+                      key={account.id}
+                      onPress={() => setRedeemAccountId(account.id)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Credit maturity payout to ${account.name}`}
+                      accessibilityState={{ selected: redeemAccountId === account.id }}
+                      style={[s.redeemAccountChoice, redeemAccountId === account.id && s.redeemAccountChoiceSelected]}
+                    >
+                      <Text style={[s.accountChoiceName, redeemAccountId === account.id && { color: colors.primary }]}>{account.name}</Text>
+                      <Text style={s.accountChoiceBalance}>{formatINR(account.balance)}</Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              </>
+            ) : null}
+            <View style={s.modalButtonsRow}>
+              <Pressable style={[s.modalButton, { backgroundColor: colors.surface }]} onPress={() => setRedeemFd(null)} disabled={redeeming}>
+                <Text style={[s.modalButtonText, { color: colors.text }]}>Cancel</Text>
+              </Pressable>
+              <Pressable style={[s.modalButton, { backgroundColor: colors.primary }]} onPress={() => void confirmRedeemFd()} disabled={redeeming} accessibilityRole="button" accessibilityLabel="Record fixed deposit maturity payout">
+                <Text style={[s.modalButtonText, { color: "#FFFFFF" }]}>{redeeming ? "Recording…" : "Record payout"}</Text>
               </Pressable>
             </View>
           </View>
@@ -1052,14 +1248,21 @@ const createStyles = (colors: ThemeColors) =>
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
+      gap: 4,
       marginTop: 2,
     },
     progressDateText: {
-      fontSize: 10,
+      flex: 1,
+      minWidth: 0,
+      flexShrink: 1,
+      fontSize: 9,
       color: colors.secondary,
     },
     progressRemainingText: {
-      fontSize: 10,
+      flex: 1,
+      minWidth: 0,
+      flexShrink: 1,
+      fontSize: 9,
       fontWeight: "700",
     },
     tagsRow: {
@@ -1090,6 +1293,20 @@ const createStyles = (colors: ThemeColors) =>
       borderTopWidth: 1,
       borderTopColor: colors.border,
       paddingTop: 10,
+    },
+    fdRedeemBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: 8,
+      backgroundColor: "rgba(16, 185, 129, 0.12)",
+    },
+    fdRedeemBtnText: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.green,
     },
     fdEditBtn: {
       flexDirection: "row",
@@ -1164,24 +1381,6 @@ const createStyles = (colors: ThemeColors) =>
       flexDirection: "row",
       gap: 10,
     },
-    quickBankRow: {
-      flexDirection: "row",
-      gap: 6,
-      marginTop: 6,
-    },
-    quickBankChip: {
-      paddingHorizontal: 8,
-      paddingVertical: 4,
-      borderRadius: 8,
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.border,
-    },
-    quickBankText: {
-      fontSize: 10,
-      fontWeight: "700",
-      color: colors.secondary,
-    },
     frequencyRow: {
       flexDirection: "row",
       gap: 6,
@@ -1206,6 +1405,45 @@ const createStyles = (colors: ThemeColors) =>
     },
     freqOptionTextActive: {
       color: colors.primary,
+    },
+    helperText: {
+      color: colors.secondary,
+      fontSize: 12,
+      marginTop: -4,
+      marginBottom: 10,
+    },
+    redeemAmount: {
+      color: colors.green,
+      fontSize: 22,
+      fontWeight: "900",
+      marginBottom: 6,
+    },
+    redeemAccountChoice: {
+      minHeight: 48,
+      borderRadius: 11,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 8,
+      paddingHorizontal: 12,
+    },
+    redeemAccountChoiceSelected: {
+      borderColor: colors.primary,
+      backgroundColor: colors.surfaceLight,
+    },
+    accountChoiceName: {
+      flex: 1,
+      color: colors.text,
+      fontSize: 12,
+      fontWeight: "700",
+    },
+    accountChoiceBalance: {
+      color: colors.secondary,
+      fontSize: 11,
+      marginLeft: 8,
     },
     previewCard: {
       flexDirection: "row",
@@ -1253,6 +1491,61 @@ const createStyles = (colors: ThemeColors) =>
     modalButtonText: {
       fontSize: 14,
       fontWeight: "800",
+    },
+    presetsRow: {
+      flexDirection: "row",
+      gap: 6,
+      paddingTop: 8,
+      paddingBottom: 2,
+    },
+    presetChip: {
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: 9,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    presetChipActive: {
+      backgroundColor: "rgba(56, 189, 248, 0.15)",
+      borderColor: colors.primary,
+    },
+    presetChipText: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: colors.secondary,
+    },
+    presetChipTextActive: {
+      color: colors.primary,
+    },
+    maturityLabelRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginTop: 10,
+      marginBottom: 6,
+    },
+    recalcText: {
+      fontSize: 11,
+      fontWeight: "800",
+      color: colors.primary,
+    },
+    accrualStrip: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      backgroundColor: "rgba(16, 185, 129, 0.08)",
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: "rgba(16, 185, 129, 0.2)",
+    },
+    accrualStripText: {
+      flex: 1,
+      fontSize: 11,
+      fontWeight: "700",
+      color: colors.green,
     },
   });
 

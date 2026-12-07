@@ -1,10 +1,11 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { getPrivateStorageKey } from "./privateStorage";
 const KEY="finance-os-sync-queue-v1";
 export type SyncOperation={id:string;entity:string;entityId:string;action:"upsert"|"delete";payload:any;version:number;createdAt:string;attempts:number;lastError?:string};
 export async function loadSyncQueue():Promise<SyncOperation[]>{
- try{const raw=await AsyncStorage.getItem(KEY);return raw?JSON.parse(raw):[]}catch{return[]}
+ try{const raw=await AsyncStorage.getItem(getPrivateStorageKey(KEY));return raw?JSON.parse(raw):[]}catch{return[]}
 }
-export async function saveSyncQueue(q:SyncOperation[]){await AsyncStorage.setItem(KEY,JSON.stringify(q))}
+export async function saveSyncQueue(q:SyncOperation[]){await AsyncStorage.setItem(getPrivateStorageKey(KEY),JSON.stringify(q))}
 export async function enqueueSync(
   entity:string,
   entityId:string,

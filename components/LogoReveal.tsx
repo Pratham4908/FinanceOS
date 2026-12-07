@@ -83,7 +83,7 @@ export function LogoReveal({ onFinish, duration = 950 }: LogoRevealProps) {
       </Animated.View>
 
       <Animated.View style={[s.wordmarkWrap, { opacity: wordmarkOpacity }]}>
-        <Text style={s.title}>FinancesOS</Text>
+        <Text style={s.title}>FinanceOS</Text>
         <Text style={s.subtitle}>INTELLIGENT WEALTH LEDGER</Text>
       </Animated.View>
     </View>

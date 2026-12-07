@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Keyboard,
@@ -22,18 +22,30 @@ import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { BatchActionToolbar } from "@/components/BatchActionToolbar";
 import { SwipeableTransactionItem } from "@/components/SwipeableTransactionItem";
-import { SplitExpenseModal } from "@/components/SplitExpenseModal";
 import { SmartBillSplitterModal } from "@/components/SmartBillSplitterModal";
+import { CategorySplitItem, buildCategorySplitTransactions } from "@/lib/billSplitter";
 import { ReceiptAttachmentModal } from "@/components/ReceiptAttachmentModal";
+import { EditTransactionModal } from "@/components/EditTransactionModal";
 import { TimelineHeatmapView, TimelineResolution } from "@/components/TimelineHeatmapView";
 import { Transaction } from "@/lib/types";
+import {
+  isPaymentMethodCompatibleWithAccount,
+  suggestAccountForPaymentMethod,
+} from "@/lib/paymentAccounts";
+import { router, useLocalSearchParams } from "expo-router";
+import {
+  filterTransactions,
+  transactionCashFlowDirection,
+  TransactionDateRange,
+} from "@/lib/transactionFilters";
+import { isTransactionEditable } from "@/lib/transactionEditing";
 import {
   parseFinancialSMS,
   parseMultipleSMS,
   importParsedSMSAlert,
   importBatchSMSAlerts,
   checkClipboardForFinancialSMS,
-  SAMPLE_INDIAN_SMS_PRESETS,
+  resetClipboardCache,
 } from "@/lib/smsTracker";
 
 const expenseCategories = [
@@ -77,6 +89,7 @@ const paymentMethods = [
 type FilterType = "all" | "income" | "expense" | "upi" | "card";
 
 export default function Transactions() {
+  const { quickAction } = useLocalSearchParams<{ quickAction?: string | string[] }>();
   const { colors, isLight } = useTheme();
   const s = useMemo(() => createStyles(colors), [colors, isLight]);
   const insets = useSafeAreaInsets();
@@ -95,10 +108,14 @@ export default function Transactions() {
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState("");
   const [filterType, setFilterType] = useState<FilterType>("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [dateRange, setDateRange] = useState<TransactionDateRange>("all");
+  const [showFilters, setShowFilters] = useState(false);
 
   // Modals
   const [showForm, setShowForm] = useState(false);
   const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
+  const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [showSmsModal, setShowSmsModal] = useState(false);
   const [smsText, setSmsText] = useState("");
   const [splitTx, setSplitTx] = useState<Transaction | null>(null);
@@ -110,9 +127,27 @@ export default function Transactions() {
 
   // Feature 12: Quick Multi-Select Batch Actions
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [selectionMode, setSelectionMode] = useState(false);
   const [showBulkCategoryModal, setShowBulkCategoryModal] = useState(false);
 
-  const isSelectionMode = selectedIds.size > 0;
+  useEffect(() => {
+    const action = Array.isArray(quickAction) ? quickAction[0] : quickAction;
+    if (action !== "expense" && action !== "income") return;
+
+    setType(action);
+    setCategory(action === "income" ? "Salary" : "Food");
+    setAmount("");
+    setMerchant("");
+    setShowForm(true);
+    router.setParams({ quickAction: undefined });
+  }, [quickAction]);
+
+  const isSelectionMode = selectionMode;
+
+  const clearSelection = () => {
+    setSelectedIds(new Set());
+    setSelectionMode(false);
+  };
 
   const handleToggleSelect = (tx: Transaction) => {
     setSelectedIds((prev) => {
@@ -127,19 +162,26 @@ export default function Transactions() {
   };
 
   const handleLongPress = (tx: Transaction) => {
+    setSelectionMode(true);
     setSelectedIds(new Set([tx.id]));
   };
 
   const handleToggleSelectAll = () => {
-    if (selectedIds.size === filtered.length && filtered.length > 0) {
-      setSelectedIds(new Set());
-    } else {
-      setSelectedIds(new Set(filtered.map((t) => t.id)));
-    }
+    if (filtered.length === 0) return;
+    const visibleIds = filtered.map((transaction) => transaction.id);
+    const allVisibleSelected = visibleIds.every((id) => selectedIds.has(id));
+    setSelectedIds((previous) => {
+      const next = new Set(previous);
+      visibleIds.forEach((id) => {
+        if (allVisibleSelected) next.delete(id);
+        else next.add(id);
+      });
+      return next;
+    });
   };
 
   const handleCancelSelection = () => {
-    setSelectedIds(new Set());
+    clearSelection();
   };
 
   const selectedTransactions = useMemo(() => {
@@ -168,7 +210,7 @@ export default function Transactions() {
         message: `Duplicated ${selectedTransactions.length} transactions 🎉`,
         type: "success",
       });
-      setSelectedIds(new Set());
+      clearSelection();
       setTimeout(() => setActionToast(null), 3500);
     } catch {
       Alert.alert("Error", "Could not duplicate selected transactions.");
@@ -191,6 +233,7 @@ export default function Transactions() {
         message: `Exported ${selectedTransactions.length} transactions to Clipboard 📋`,
         type: "success",
       });
+      clearSelection();
       setTimeout(() => setActionToast(null), 3500);
     } catch {
       Alert.alert("Error", "Could not export transactions to clipboard.");
@@ -217,7 +260,7 @@ export default function Transactions() {
                 message: `Deleted ${selectedTransactions.length} transactions 🗑️`,
                 type: "info",
               });
-              setSelectedIds(new Set());
+              clearSelection();
               setTimeout(() => setActionToast(null), 3500);
             } catch {
               Alert.alert("Error", "Could not delete selected transactions.");
@@ -240,7 +283,7 @@ export default function Transactions() {
         message: `Updated ${selectedTransactions.length} transactions to ${newCategory} 🏷️`,
         type: "success",
       });
-      setSelectedIds(new Set());
+      clearSelection();
       setTimeout(() => setActionToast(null), 3500);
     } catch {
       Alert.alert("Error", "Could not update transaction categories.");
@@ -288,6 +331,19 @@ export default function Transactions() {
     }
   };
 
+  const handleSplitCategories = async (tx: Transaction, items: CategorySplitItem[]) => {
+    const plan = buildCategorySplitTransactions(tx, items, createId);
+    updateTransaction(tx.id, plan.updatedParentPatch);
+    for (const child of plan.childTransactions) {
+      await addTransaction(child);
+    }
+    setActionToast({
+      message: `Split into ${items.length} categories (${formatINR(tx.amount)})`,
+      type: "success",
+    });
+    setTimeout(() => setActionToast(null), 3500);
+  };
+
   const handleDeleteSwipe = async (tx: Transaction) => {
     try {
       await deleteTransaction(tx.id);
@@ -307,8 +363,22 @@ export default function Transactions() {
   const [merchant, setMerchant] = useState("");
   const [category, setCategory] = useState("Food");
   const [paymentMethod, setPaymentMethod] = useState("UPI");
-  const [selectedAccountId, setSelectedAccountId] = useState(accounts[0]?.id || "a1");
+  const [selectedAccountId, setSelectedAccountId] = useState(
+    () => suggestAccountForPaymentMethod(accounts, "UPI") || accounts[0]?.id || "",
+  );
   const [saving, setSaving] = useState(false);
+  const selectedAccount = accounts.find((account) => account.id === selectedAccountId);
+  const availableAccounts = type === "expense"
+    ? accounts.filter((account) => isPaymentMethodCompatibleWithAccount(paymentMethod, account))
+    : accounts;
+
+  useEffect(() => {
+    if (availableAccounts.some((account) => account.id === selectedAccountId)) return;
+    const suggestion = type === "expense"
+      ? suggestAccountForPaymentMethod(accounts, paymentMethod)
+      : accounts[0]?.id;
+    setSelectedAccountId(suggestion || "");
+  }, [accounts, availableAccounts, paymentMethod, selectedAccountId, type]);
 
   const refresh = async () => {
     setRefreshing(true);
@@ -319,52 +389,47 @@ export default function Transactions() {
     }
   };
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+  const transactionCategories = useMemo(
+    () => Array.from(new Set(transactions.map((transaction) => transaction.category.trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b)),
+    [transactions],
+  );
 
-    return transactions
-      .filter((t) => {
-        if (filterType === "expense" && t.type !== "expense") return false;
-        if (filterType === "income" && t.type !== "income") return false;
-        if (filterType === "upi" && (t.paymentMethod || "").toLowerCase() !== "upi") return false;
-        if (
-          filterType === "card" &&
-          !(t.paymentMethod || "").toLowerCase().includes("card")
-        )
-          return false;
+  const filtered = useMemo(
+    () => filterTransactions(transactions, {
+      query: search,
+      type: filterType,
+      category: categoryFilter,
+      dateRange,
+      selectedDate: selectedHeatmapDate,
+      selectedWeek: selectedHeatmapWeek,
+    }, new Date(), accounts),
+    [transactions, accounts, search, filterType, categoryFilter, dateRange, selectedHeatmapDate, selectedHeatmapWeek],
+  );
 
-        if (selectedHeatmapDate) {
-          const d = new Date(t.date);
-          const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-          if (key !== selectedHeatmapDate) return false;
-        }
+  const activeFilterCount = [
+    Boolean(search.trim()),
+    filterType !== "all",
+    categoryFilter !== "all",
+    dateRange !== "all",
+    Boolean(selectedHeatmapDate || selectedHeatmapWeek),
+  ].filter(Boolean).length;
 
-        if (selectedHeatmapWeek) {
-          const d = new Date(t.date);
-          const firstJan = new Date(d.getFullYear(), 0, 1);
-          const weekNum = Math.ceil(((d.getTime() - firstJan.getTime()) / 86400000 + firstJan.getDay() + 1) / 7);
-          if (`W${weekNum}` !== selectedHeatmapWeek) return false;
-        }
-
-        if (q) {
-          const matchMerchant = (t.merchant || "").toLowerCase().includes(q);
-          const matchCategory = (t.category || "").toLowerCase().includes(q);
-          const matchAmount = String(t.amount).includes(q);
-          if (!matchMerchant && !matchCategory && !matchAmount) return false;
-        }
-
-        return true;
-      })
-      .sort((a, b) => +new Date(b.date) - +new Date(a.date));
-  }, [transactions, search, filterType, selectedHeatmapDate, selectedHeatmapWeek]);
+  const clearFilters = () => {
+    setSearch("");
+    setFilterType("all");
+    setCategoryFilter("all");
+    setDateRange("all");
+    setSelectedHeatmapDate(null);
+    setSelectedHeatmapWeek(null);
+  };
 
   const summary = useMemo(() => {
     const expenses = filtered
-      .filter((t) => t.type === "expense")
+      .filter((t) => transactionCashFlowDirection(t) === "expense")
       .reduce((sum, t) => sum + t.amount, 0);
 
     const income = filtered
-      .filter((t) => t.type === "income")
+      .filter((t) => transactionCashFlowDirection(t) === "income")
       .reduce((sum, t) => sum + t.amount, 0);
 
     return { expenses, income, count: filtered.length };
@@ -374,6 +439,15 @@ export default function Transactions() {
     const parsedAmount = parseFloat(amount);
     if (isNaN(parsedAmount) || parsedAmount <= 0) {
       Alert.alert("Invalid Amount", "Please enter a valid monetary amount.");
+      return;
+    }
+    if (!selectedAccount || !availableAccounts.some((account) => account.id === selectedAccount.id)) {
+      Alert.alert(
+        "Choose an account",
+        type === "expense"
+          ? `Add or select an account that can fund ${paymentMethod} payments.`
+          : "Add an account before recording income.",
+      );
       return;
     }
 
@@ -425,6 +499,13 @@ export default function Transactions() {
     );
   };
 
+  const handleEditSelected = () => {
+    if (!selectedTx || !isTransactionEditable(selectedTx)) return;
+    const transaction = selectedTx;
+    setSelectedTx(null);
+    setEditingTx(transaction);
+  };
+
   const getMerchantIcon = (merchant?: string, cat?: string) => {
     const m = (merchant || "").toLowerCase();
     if (m.includes("swiggy") || m.includes("zomato") || cat === "Food") return "restaurant-outline";
@@ -460,21 +541,39 @@ export default function Transactions() {
       >
         <View style={s.headerTop}>
           <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
-            <Text style={s.pageTitle} numberOfLines={1}>Activity Ledger</Text>
-            <Text style={s.pageSub} numberOfLines={1}>Realtime multi-account transactions</Text>
+            <Text style={s.pageTitle} numberOfLines={1}>Activity</Text>
+            <Text style={s.pageSub} numberOfLines={1}>Your transactions</Text>
           </View>
 
           <View style={s.topActions}>
             <Pressable
               style={s.iconActionBtn}
               onPress={async () => {
-                const clip = await checkClipboardForFinancialSMS();
-                if (clip) {
-                  await importParsedSMSAlert(clip);
-                  Alert.alert("SMS Synced", "Logged " + clip.merchant + " (" + formatINR(clip.amount) + ") from clipboard!");
+                try {
+                  resetClipboardCache();
+                  const clip = await checkClipboardForFinancialSMS();
+                  if (!clip) {
+                    Alert.alert("Clipboard Scan", "No unrecorded bank SMS detected on clipboard.");
+                    return;
+                  }
+                  const fallbackId = accounts.length === 1 ? accounts[0].id : undefined;
+                  const res = await importParsedSMSAlert(clip, fallbackId);
+                  if (res.isDuplicate) {
+                    Alert.alert("Duplicate Skipped", "This transaction has already been recorded in your ledger.");
+                  } else {
+                    Alert.alert("SMS Synced", "Logged " + clip.merchant + " (" + formatINR(clip.amount) + ") from clipboard!");
+                  }
                   await refresh();
-                } else {
-                  Alert.alert("Clipboard Scan", "No unrecorded bank SMS detected on clipboard.");
+                } catch (error) {
+                  const msg = error instanceof Error ? error.message : "Could not import clipboard SMS.";
+                  Alert.alert(
+                    "Account Selection Needed",
+                    msg,
+                    [
+                      { text: "Cancel", style: "cancel" },
+                      { text: "Open SMS Tracker", onPress: () => router.push("/sms-tracker" as any) },
+                    ]
+                  );
                 }
               }}
             >
@@ -492,11 +591,16 @@ export default function Transactions() {
                 s.iconActionBtn,
                 isSelectionMode && { backgroundColor: "rgba(16, 185, 129, 0.2)", borderColor: colors.primary },
               ]}
+              disabled={!isSelectionMode && filtered.length === 0}
+              accessibilityRole="button"
+              accessibilityLabel={isSelectionMode ? "Cancel transaction selection" : "Select transactions"}
+              accessibilityHint={isSelectionMode ? "Closes selection mode" : "Choose transactions for a bulk action"}
+              accessibilityState={{ selected: isSelectionMode, disabled: !isSelectionMode && filtered.length === 0 }}
               onPress={() => {
                 if (isSelectionMode) {
-                  setSelectedIds(new Set());
-                } else if (filtered.length > 0) {
-                  setSelectedIds(new Set([filtered[0].id]));
+                  clearSelection();
+                } else {
+                  setSelectionMode(true);
                 }
               }}
             >
@@ -515,7 +619,7 @@ export default function Transactions() {
                 setShowForm(true);
               }}
             >
-              <Ionicons name="add" size={20} color="#000" />
+              <Ionicons name="add" size={20} color={colors.onPrimary} />
             </Pressable>
           </View>
         </View>
@@ -525,16 +629,35 @@ export default function Transactions() {
           <Ionicons name="search" size={18} color={colors.secondary} />
           <TextInput
             style={s.searchInput}
-            placeholder="Search merchants, categories, or amounts..."
+            placeholder="Search transactions"
             placeholderTextColor={colors.muted}
             value={search}
             onChangeText={setSearch}
+            accessibilityLabel="Search transactions"
+            returnKeyType="search"
           />
           {search ? (
-            <Pressable onPress={() => setSearch("")}>
+            <Pressable
+              onPress={() => setSearch("")}
+              accessibilityRole="button"
+              accessibilityLabel="Clear transaction search"
+              hitSlop={8}
+            >
               <Ionicons name="close-circle" size={16} color={colors.muted} />
             </Pressable>
           ) : null}
+          <Pressable
+            style={[s.filterToggle, activeFilterCount > 0 && s.filterToggleActive]}
+            onPress={() => setShowFilters((isVisible) => !isVisible)}
+            accessibilityRole="button"
+            accessibilityLabel={`Transaction filters${activeFilterCount ? `, ${activeFilterCount} active` : ""}`}
+            accessibilityHint="Show date range and category filters"
+            accessibilityState={{ expanded: showFilters }}
+          >
+            <Ionicons name="options-outline" size={17} color={activeFilterCount ? colors.primary : colors.secondary} />
+            <Text style={[s.filterToggleText, activeFilterCount > 0 && s.filterToggleTextActive]}>Filter</Text>
+            {activeFilterCount > 0 && <Text style={s.filterCount}>{activeFilterCount}</Text>}
+          </Pressable>
         </View>
 
         {/* Filter Chips */}
@@ -552,6 +675,8 @@ export default function Transactions() {
                 key={chip.id}
                 style={[s.chip, isSelected && s.chipSelected]}
                 onPress={() => setFilterType(chip.id as FilterType)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isSelected }}
               >
                 <Text style={[s.chipText, isSelected && s.chipTextSelected]}>
                   {chip.label}
@@ -561,11 +686,71 @@ export default function Transactions() {
           })}
         </ScrollView>
 
+        {showFilters && (
+          <View style={s.filterPanel}>
+            <View style={s.filterPanelHeading}>
+              <Text style={s.filterPanelTitle}>Date range</Text>
+              {activeFilterCount > 0 && (
+                <Pressable
+                  onPress={clearFilters}
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear all transaction filters and search"
+                  hitSlop={8}
+                >
+                  <Text style={s.clearFiltersText}>Clear all</Text>
+                </Pressable>
+              )}
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filterOptionsRow}>
+              {([
+                { id: "all", label: "Any time" },
+                { id: "7days", label: "Last 7 days" },
+                { id: "30days", label: "Last 30 days" },
+                { id: "month", label: "This month" },
+              ] as { id: TransactionDateRange; label: string }[]).map((option) => {
+                const isSelected = dateRange === option.id;
+                return (
+                  <Pressable
+                    key={option.id}
+                    style={[s.chip, s.filterOptionChip, isSelected && s.chipSelected]}
+                    onPress={() => setDateRange(option.id)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isSelected }}
+                  >
+                    <Text style={[s.chipText, isSelected && s.chipTextSelected]}>{option.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            <Text style={s.filterPanelTitle}>Category</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filterOptionsRow}>
+              {["all", ...transactionCategories].map((option) => {
+                const isSelected = categoryFilter.toLocaleLowerCase() === option.toLocaleLowerCase();
+                return (
+                  <Pressable
+                    key={option}
+                    style={[s.chip, s.filterOptionChip, isSelected && s.chipSelected]}
+                    onPress={() => setCategoryFilter(option)}
+                    accessibilityRole="button"
+                    accessibilityLabel={option === "all" ? "All categories" : option}
+                    accessibilityState={{ selected: isSelected }}
+                  >
+                    <Text style={[s.chipText, isSelected && s.chipTextSelected]}>
+                      {option === "all" ? "All categories" : option}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        )}
+
         {/* Swipe Interaction Helper */}
         <View style={s.swipeHintBanner}>
           <Ionicons name="swap-horizontal" size={13} color="#10B981" />
           <Text style={s.swipeHintText}>
-            Swipe right to Duplicate • Swipe left to Split or Delete
+            Swipe right to duplicate • Swipe left for transaction actions
           </Text>
         </View>
 
@@ -585,7 +770,7 @@ export default function Transactions() {
       <ScrollView
         contentContainerStyle={[
           s.listContent,
-          { paddingBottom: Math.max(insets.bottom, 20) + 80 },
+          { paddingBottom: Math.max(insets.bottom, 20) + (isSelectionMode ? (selectedIds.size > 0 ? 190 : 120) : 80) },
         ]}
         refreshControl={
           <RefreshControl
@@ -601,12 +786,14 @@ export default function Transactions() {
             <Ionicons name="receipt-outline" size={44} color={colors.muted} />
             <Text style={s.emptyTitle}>No matching transactions</Text>
             <Text style={s.emptySub}>
-              {search ? "Try searching for a different term" : "Sync bank SMS alerts or add transactions"}
+              {activeFilterCount > 0
+                ? "Adjust or clear your search and filters"
+                : "Sync bank SMS alerts or add transactions"}
             </Text>
           </View>
         ) : (
           filtered.map((t, idx) => {
-            const isIncome = t.type === "income";
+            const isIncome = transactionCashFlowDirection(t) === "income";
             const prevT = filtered[idx - 1];
             const showDateHeader =
               !prevT ||
@@ -750,7 +937,14 @@ export default function Transactions() {
                   <Pressable
                     key={m}
                     style={[s.catChip, paymentMethod === m && s.catChipSelected]}
-                    onPress={() => setPaymentMethod(m)}
+                    onPress={() => {
+                      setPaymentMethod(m);
+                      const suggestion = suggestAccountForPaymentMethod(accounts, m);
+                      if (suggestion) setSelectedAccountId(suggestion);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: paymentMethod === m }}
+                    accessibilityLabel={`Payment method ${m}`}
                   >
                     <Text
                       style={[
@@ -763,6 +957,45 @@ export default function Transactions() {
                   </Pressable>
                 ))}
               </ScrollView>
+
+              <Text style={s.inputLabel}>
+                {type === "expense" ? "Paid from account" : "Income added to account"}
+              </Text>
+              <Text style={s.accountHelpText}>
+                {type === "expense"
+                  ? "This account balance changes when you save the transaction."
+                  : "This account balance increases when you save the transaction."}
+              </Text>
+              {availableAccounts.length > 0 ? (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 14 }}>
+                  {availableAccounts.map((account) => {
+                    const isSelected = account.id === selectedAccountId;
+                    return (
+                      <Pressable
+                        key={account.id}
+                        style={[s.catChip, isSelected && s.catChipSelected]}
+                        onPress={() => setSelectedAccountId(account.id)}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: isSelected }}
+                        accessibilityLabel={`${account.name}, ${account.type} account${isSelected ? ", selected" : ""}`}
+                      >
+                        <Ionicons
+                          name={account.type === "cash" ? "cash-outline" : account.type === "wallet" ? "wallet-outline" : account.type === "credit_card" ? "card-outline" : "business-outline"}
+                          size={14}
+                          color={isSelected ? colors.primary : colors.secondary}
+                        />
+                        <Text style={[s.catChipText, isSelected && { color: colors.text, fontWeight: "900" }]}>
+                          {account.name}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              ) : (
+                <Text style={s.accountHelpText}>
+                  No matching account is saved. Add a bank or wallet account before recording this payment method.
+                </Text>
+              )}
 
               <Pressable
                 style={[s.primaryModalBtn, saving && { opacity: 0.6 }]}
@@ -796,10 +1029,10 @@ export default function Transactions() {
                   <Text
                     style={[
                       s.detailAmount,
-                      { color: selectedTx.type === "income" ? colors.green : colors.text },
+                      { color: transactionCashFlowDirection(selectedTx) === "income" ? colors.green : colors.text },
                     ]}
                   >
-                    {selectedTx.type === "income" ? "+" : "-"}
+                    {transactionCashFlowDirection(selectedTx) === "income" ? "+" : "-"}
                     {formatINR(selectedTx.amount)}
                   </Text>
                 </View>
@@ -824,11 +1057,29 @@ export default function Transactions() {
                   </View>
                   <View style={s.detailRow}>
                     <Text style={s.detailLabel}>Reference</Text>
-                    <Text style={s.detailVal} numberOfLines={1}>
+                    <Text style={s.detailVal} numberOfLines={1} ellipsizeMode="middle">
                       {selectedTx.externalId || selectedTx.id}
                     </Text>
                   </View>
                 </View>
+
+                {selectedTx.type === "expense" && (
+                  <Pressable
+                    style={s.splitDetailBtn}
+                    onPress={() => {
+                      const current = selectedTx;
+                      setSelectedTx(null);
+                      setSplitTx(current);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Split transaction by people or categories"
+                  >
+                    <Ionicons name="git-branch-outline" size={17} color={colors.primary} />
+                    <Text style={s.splitDetailBtnText}>
+                      Split Transaction (People / Categories)
+                    </Text>
+                  </Pressable>
+                )}
 
                 {/* Receipt & Notes Attachment Button (Feature 15) */}
                 <Pressable
@@ -858,6 +1109,18 @@ export default function Transactions() {
                   )}
                 </Pressable>
 
+                {isTransactionEditable(selectedTx) ? (
+                  <Pressable
+                    style={s.editTransactionBtn}
+                    onPress={handleEditSelected}
+                    accessibilityRole="button"
+                    accessibilityLabel="Edit transaction details"
+                  >
+                    <Ionicons name="create-outline" size={17} color={colors.primary} />
+                    <Text style={s.editTransactionBtnText}>Edit Transaction</Text>
+                  </Pressable>
+                ) : null}
+
                 <Pressable style={s.deleteBtn} onPress={handleDeleteSelected}>
                   <Ionicons name="trash-outline" size={17} color={colors.rose} />
                   <Text style={s.deleteBtnText}>Delete Transaction</Text>
@@ -875,15 +1138,31 @@ export default function Transactions() {
         </View>
       </Modal>
 
+      <EditTransactionModal
+        transaction={editingTx}
+        accounts={accounts}
+        onClose={() => setEditingTx(null)}
+        onSave={async (id, patch) => {
+          updateTransaction(id, patch);
+          const saved = useFinanceStore.getState().transactions.some((transaction) => transaction.id === id);
+          if (!saved) throw new Error("Transaction could not be found. Refresh and try again.");
+          setEditingTx(null);
+          setActionToast({ message: "Transaction updated", type: "success" });
+          setTimeout(() => setActionToast(null), 3500);
+        }}
+      />
+
       
 
       {/* SPLIT EXPENSE MODAL */}
       <SmartBillSplitterModal
         visible={!!splitTx}
+        transaction={splitTx}
         initialAmount={splitTx?.amount || 0}
         initialTitle={splitTx?.merchant || splitTx?.category || "Split Expense"}
         onClose={() => setSplitTx(null)}
         onUpdateShare={handleApplySplitShare}
+        onSplitCategories={handleSplitCategories}
       />
 
       {/* RECEIPT ATTACHMENT MODAL (Feature 15) */}
@@ -898,7 +1177,7 @@ export default function Transactions() {
         <BatchActionToolbar
           selectedCount={selectedIds.size}
           totalAmount={selectedTotalAmount}
-          isAllSelected={selectedIds.size === filtered.length && filtered.length > 0}
+          isAllSelected={filtered.length > 0 && filtered.every((transaction) => selectedIds.has(transaction.id))}
           onToggleSelectAll={handleToggleSelectAll}
           onBulkCategorize={() => setShowBulkCategoryModal(true)}
           onBulkDuplicate={handleBulkDuplicate}
@@ -981,18 +1260,6 @@ export default function Transactions() {
               </Pressable>
             </View>
 
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
-              {SAMPLE_INDIAN_SMS_PRESETS.map((preset, idx) => (
-                <Pressable
-                  key={idx}
-                  style={s.chip}
-                  onPress={() => setSmsText(preset.text)}
-                >
-                  <Text style={s.chipText}>{preset.bank}: {preset.type === "income" ? "+" : "-"}{formatINR(preset.expectedAmount)}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-
             <TextInput
               style={[s.inputBox, { height: 90, textAlignVertical: "top" }]}
               multiline
@@ -1006,29 +1273,67 @@ export default function Transactions() {
               style={s.primaryModalBtn}
               onPress={async () => {
                 if (!smsText.trim()) return;
-                const batch = parseMultipleSMS(smsText);
-                if (batch.length > 1) {
-                  const { importedCount, duplicateCount } = await importBatchSMSAlerts(batch);
-                  Alert.alert("Batch Complete", "Synced " + importedCount + " SMS transactions into your ledger" + (duplicateCount > 0 ? " (" + duplicateCount + " duplicates skipped)" : "") + ".");
+                const fallbackId = accounts.length === 1 ? accounts[0].id : undefined;
+                try {
+                  const batch = parseMultipleSMS(smsText);
+                  if (batch.length > 1) {
+                    const { importedCount, duplicateCount, failedCount } = await importBatchSMSAlerts(batch, fallbackId);
+                    const summary =
+                      "Synced " +
+                      importedCount +
+                      " SMS transactions into your ledger" +
+                      (duplicateCount > 0 ? " (" + duplicateCount + " duplicates skipped)" : "") +
+                      (failedCount > 0 ? ". " + failedCount + " need manual account selection in SMS Tracker." : ".");
+                    if (failedCount > 0) {
+                      Alert.alert("Batch Partial Sync", summary, [
+                        { text: "Close", style: "cancel" },
+                        {
+                          text: "Open SMS Tracker",
+                          onPress: () => {
+                            setShowSmsModal(false);
+                            router.push("/sms-tracker" as any);
+                          },
+                        },
+                      ]);
+                    } else {
+                      Alert.alert("Batch Complete", summary);
+                      setShowSmsModal(false);
+                      setSmsText("");
+                    }
+                    await refresh();
+                    return;
+                  }
+                  const alertData = parseFinancialSMS(smsText);
+                  if (!alertData) {
+                    Alert.alert("Parsing Error", "Could not detect a transactional bank SMS.");
+                    return;
+                  }
+                  const res = await importParsedSMSAlert(alertData, fallbackId);
+                  if (res.isDuplicate) {
+                    Alert.alert("Duplicate Skipped", "This transaction has already been recorded in your ledger.");
+                  } else {
+                    Alert.alert("Imported", "Recorded " + alertData.merchant + " of " + formatINR(alertData.amount) + ".");
+                  }
                   setShowSmsModal(false);
                   setSmsText("");
                   await refresh();
-                  return;
+                } catch (error) {
+                  const msg = error instanceof Error ? error.message : "Could not import SMS alert.";
+                  Alert.alert(
+                    "Account Selection Needed",
+                    msg,
+                    [
+                      { text: "Cancel", style: "cancel" },
+                      {
+                        text: "Open SMS Tracker",
+                        onPress: () => {
+                          setShowSmsModal(false);
+                          router.push("/sms-tracker" as any);
+                        },
+                      },
+                    ]
+                  );
                 }
-                const alertData = parseFinancialSMS(smsText);
-                if (!alertData) {
-                  Alert.alert("Parsing Error", "Could not detect a transactional bank SMS.");
-                  return;
-                }
-                const res = await importParsedSMSAlert(alertData);
-                if (res.isDuplicate) {
-                  Alert.alert("Duplicate Skipped", "This transaction has already been recorded in your ledger.");
-                } else {
-                  Alert.alert("Imported", "Recorded " + alertData.merchant + " of " + formatINR(alertData.amount) + ".");
-                }
-                setShowSmsModal(false);
-                setSmsText("");
-                await refresh();
               }}
             >
               <Text style={s.primaryModalBtnText}>Extract & Record</Text>
@@ -1104,13 +1409,13 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     marginBottom: 16,
   },
   pageTitle: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: "900",
     color: colors.text,
     letterSpacing: -0.3,
   },
   pageSub: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: "600",
     color: colors.secondary,
     marginTop: 2,
@@ -1118,11 +1423,11 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   topActions: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 5,
   },
   iconActionBtn: {
-    width: 40,
-    height: 40,
+    width: 36,
+    height: 36,
     borderRadius: 12,
     backgroundColor: colors.card,
     borderWidth: 1,
@@ -1131,8 +1436,8 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     justifyContent: "center",
   },
   primaryAddBtn: {
-    width: 40,
-    height: 40,
+    width: 38,
+    height: 38,
     borderRadius: 12,
     backgroundColor: colors.primary,
     alignItems: "center",
@@ -1154,6 +1459,42 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     marginLeft: 8,
     color: colors.text,
     fontSize: 13,
+  },
+  filterToggle: {
+    minHeight: 34,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+    paddingHorizontal: 9,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.background,
+  },
+  filterToggleActive: {
+    borderColor: colors.primary,
+    backgroundColor: `${colors.primary}14`,
+  },
+  filterToggleText: {
+    color: colors.secondary,
+    fontSize: 11,
+    fontWeight: "800",
+  },
+  filterToggleTextActive: {
+    color: colors.primary,
+  },
+  filterCount: {
+    minWidth: 17,
+    textAlign: "center",
+    paddingHorizontal: 4,
+    overflow: "hidden",
+    borderRadius: 8,
+    backgroundColor: colors.primary,
+    color: colors.onPrimary,
+    fontSize: 10,
+    lineHeight: 17,
+    fontWeight: "900",
   },
   chipRow: {
     marginBottom: 12,
@@ -1177,8 +1518,41 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     color: colors.secondary,
   },
   chipTextSelected: {
-    color: "#000",
+    color: colors.onPrimary,
     fontWeight: "900",
+  },
+  filterPanel: {
+    padding: 12,
+    marginBottom: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+  },
+  filterPanelHeading: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 8,
+  },
+  filterPanelTitle: {
+    marginBottom: 8,
+    color: colors.text,
+    fontSize: 12,
+    fontWeight: "900",
+  },
+  clearFiltersText: {
+    color: colors.primary,
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  filterOptionsRow: {
+    paddingBottom: 10,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  filterOptionChip: {
+    marginRight: 7,
   },
   summaryRibbon: {
     flexDirection: "row",
@@ -1358,6 +1732,13 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     color: colors.secondary,
     marginBottom: 6,
   },
+  accountHelpText: {
+    color: colors.secondary,
+    fontSize: 11,
+    lineHeight: 16,
+    marginTop: -7,
+    marginBottom: 10,
+  },
   inputBox: {
     backgroundColor: colors.background,
     borderRadius: 14,
@@ -1397,10 +1778,45 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   primaryModalBtnText: {
     fontSize: 14,
     fontWeight: "900",
-    color: "#000",
+    color: colors.onPrimary,
   },
 
   // Detail Modal
+  splitDetailBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    borderRadius: 14,
+    backgroundColor: colors.lightBlue,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    marginBottom: 10,
+  },
+  splitDetailBtnText: {
+    fontSize: 13.5,
+    fontWeight: "800",
+    color: colors.primary,
+  },
+  editTransactionBtn: {
+    minHeight: 46,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 14,
+    marginBottom: 10,
+  },
+  editTransactionBtnText: {
+    fontSize: 13,
+    color: colors.text,
+    fontWeight: "800",
+  },
   detailHeader: {
     alignItems: "center",
     paddingVertical: 12,
@@ -1428,13 +1844,17 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    gap: 12,
   },
   detailLabel: {
     fontSize: 12,
     color: colors.secondary,
     fontWeight: "700",
+    flexShrink: 0,
   },
   detailVal: {
+    flex: 1,
+    textAlign: "right",
     fontSize: 13,
     fontWeight: "800",
     color: colors.text,

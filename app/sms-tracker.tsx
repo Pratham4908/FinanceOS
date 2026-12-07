@@ -1,10 +1,12 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
+  PermissionsAndroid,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -20,11 +22,26 @@ import {
   parseFinancialSMS,
   parseMultipleSMS,
   checkClipboardForFinancialSMS,
+  resetClipboardCache,
+  importBatchSMSAlerts,
   importParsedSMSAlert,
+  resolveSmsImportAccount,
   SAMPLE_INDIAN_SMS_PRESETS,
   ParsedSMSAlert,
-  BankSMSPreset,
 } from "@/lib/smsTracker";
+import {
+  getSmsAutoImportPreferences,
+  subscribeToSmsAutoImportPreferences,
+  updateSmsAutoImportPreferences,
+  processCapturedFinanceMessages,
+} from "@/lib/smsAutoSync";
+import {
+  CapturedFinanceNotification,
+  getCapturedFinanceNotifications,
+  hasNotificationCaptureAccess,
+  isNotificationCaptureAvailable,
+  removeCapturedFinanceNotifications,
+} from "@/lib/financeNotificationCapture";
 
 export default function SMSTrackerScreen() {
   const { colors, isLight } = useTheme();
@@ -36,17 +53,174 @@ export default function SMSTrackerScreen() {
   const [parsedList, setParsedList] = useState<ParsedSMSAlert[]>([]);
   const [importedIds, setImportedIds] = useState<Set<string>>(new Set());
   const [clipboardAlert, setClipboardAlert] = useState<ParsedSMSAlert | null>(null);
-  const [activeTab, setActiveTab] = useState<"paste" | "presets">("paste");
+  const [importing, setImporting] = useState(false);
+  const [notificationAccess, setNotificationAccess] = useState(false);
+  const [smsReceiveAccess, setSmsReceiveAccess] = useState(false);
+  const [capturedNotifications, setCapturedNotifications] = useState<CapturedFinanceNotification[]>([]);
+  const [pendingNotification, setPendingNotification] = useState<CapturedFinanceNotification | null>(null);
+  const [loadingNotifications, setLoadingNotifications] = useState(false);
+  const [notificationError, setNotificationError] = useState(false);
+  const [autoImportEnabled, setAutoImportEnabled] = useState(false);
+  const [autoImportUpdating, setAutoImportUpdating] = useState(false);
+  const notificationRefreshInFlight = useRef(false);
+  const [targetAccountId, setTargetAccountId] = useState<string | undefined>();
 
-  // Check clipboard on mount
   useEffect(() => {
-    void handleCheckClipboard();
+    let active = true;
+    void getSmsAutoImportPreferences().then((preferences) => {
+      if (active) setAutoImportEnabled(preferences.enabled);
+    });
+    const unsubscribe = subscribeToSmsAutoImportPreferences((preferences) => {
+      if (active) setAutoImportEnabled(preferences.enabled);
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
 
+  const toggleAutomaticImport = async (enabled: boolean) => {
+    if (autoImportUpdating) return;
+    setAutoImportUpdating(true);
+    try {
+      const saved = await updateSmsAutoImportPreferences({ enabled });
+      setAutoImportEnabled(saved.enabled);
+    } catch {
+      Alert.alert("Setting not saved", "Automatic import could not be changed. Please try again.");
+    } finally {
+      setAutoImportUpdating(false);
+    }
+  };
+
+  useEffect(() => {
+    if (targetAccountId && !accounts.some((account) => account.id === targetAccountId)) setTargetAccountId(undefined);
+  }, [accounts, targetAccountId]);
+
+  useEffect(() => {
+    void getSmsAutoImportPreferences().then((preferences) => {
+      if (preferences.defaultAccountId && accounts.some((account) => account.id === preferences.defaultAccountId)) {
+        setTargetAccountId(preferences.defaultAccountId);
+      }
+    });
+  }, [accounts]);
+
+  const refreshNotifications = useCallback(async (): Promise<boolean> => {
+    if (!isNotificationCaptureAvailable()) return false;
+    if (notificationRefreshInFlight.current) return false;
+    notificationRefreshInFlight.current = true;
+    setLoadingNotifications(true);
+    try {
+      const hasAccess = await hasNotificationCaptureAccess();
+      setNotificationAccess(hasAccess);
+      const hasSmsAccess = Platform.OS === "android"
+        ? await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.RECEIVE_SMS)
+        : false;
+      setSmsReceiveAccess(hasSmsAccess);
+      setCapturedNotifications(await getCapturedFinanceNotifications());
+      setNotificationError(false);
+      return true;
+    } catch {
+      // Keep the last known access state and queue visible when storage is temporarily unavailable.
+      setNotificationError(true);
+      return false;
+    } finally {
+      notificationRefreshInFlight.current = false;
+      setLoadingNotifications(false);
+    }
+  }, []);
+
+  const handleSyncNotifications = async () => {
+    if (loadingNotifications) return;
+    const refreshed = await refreshNotifications();
+    if (!refreshed) {
+      Alert.alert("Sync unavailable", "Finance messages could not be refreshed. Existing saved alerts have been kept; check Android access and try again.");
+      return;
+    }
+
+    let imported = 0;
+    if (autoImportEnabled) {
+      try {
+        imported = await processCapturedFinanceMessages();
+        const refreshedAfterImport = await refreshNotifications();
+        if (!refreshedAfterImport) {
+          Alert.alert("Sync partly complete", `${imported} completed transaction${imported === 1 ? " was" : "s were"} added. Some captured alerts are still available for review.`);
+          return;
+        }
+      } catch {
+        setNotificationError(true);
+        Alert.alert("Sync needs review", "The captured messages are still saved. FinanceOS could not finish automatic import, so please review them here.");
+        return;
+      }
+      Alert.alert("Sync complete", imported > 0
+        ? `${imported} completed transaction${imported === 1 ? " was" : "s were"} added. Unclear or unmatched messages remain for review.`
+        : "Captured messages were checked. Unclear or unmatched messages remain for review.");
+      return;
+    }
+
+    Alert.alert("Messages refreshed", "Newly captured finance alerts are ready for review. Automatic import is off.");
+  };
+
+  useEffect(() => {
+    void refreshNotifications();
+    const interval = setInterval(() => void refreshNotifications(), 12_000);
+    return () => clearInterval(interval);
+  }, [refreshNotifications]);
+
   const handleCheckClipboard = async () => {
+    setPendingNotification(null);
+    resetClipboardCache();
     const alert = await checkClipboardForFinancialSMS();
     if (alert) {
       setClipboardAlert(alert);
+    } else {
+      Alert.alert(
+        "Clipboard Checked",
+        "No transaction SMS or UPI alert detected on your clipboard. Copy a bank/UPI message or use a sample bank preset below."
+      );
+    }
+  };
+
+  const handleClearAlreadyRecordedQueue = async () => {
+    const duplicateIds = capturedNotifications
+      .filter((notification) =>
+        parseFinancialSMS(notification.text, notification.title, {
+          id: notification.id,
+          postedAt: notification.postedAt,
+        })?.isDuplicate
+      )
+      .map((item) => item.id);
+    if (duplicateIds.length === 0) return;
+    try {
+      await removeCapturedFinanceNotifications(duplicateIds);
+      setCapturedNotifications((items) => items.filter((item) => !duplicateIds.includes(item.id)));
+      Alert.alert("Queue Cleaned", `Removed ${duplicateIds.length} already-recorded alert${duplicateIds.length === 1 ? "" : "s"}.`);
+    } catch {
+      Alert.alert("Cleanup Failed", "Could not remove recorded alerts right now. Please try again.");
+    }
+  };
+
+  const handleDismissUnconfirmedQueue = async () => {
+    const unconfirmedIds = capturedNotifications
+      .filter((notification) =>
+        !parseFinancialSMS(notification.text, notification.title, {
+          id: notification.id,
+          postedAt: notification.postedAt,
+        })
+      )
+      .map((item) => item.id);
+    if (unconfirmedIds.length === 0) return;
+    try {
+      await removeCapturedFinanceNotifications(unconfirmedIds);
+      setCapturedNotifications((items) => items.filter((item) => !unconfirmedIds.includes(item.id)));
+      if (pendingNotification && unconfirmedIds.includes(pendingNotification.id)) {
+        setPendingNotification(null);
+      }
+      Alert.alert(
+        "Non-Transaction Alerts Removed",
+        `Dismissed ${unconfirmedIds.length} promotional or unconfirmed alert${unconfirmedIds.length === 1 ? "" : "s"}.`
+      );
+    } catch {
+      Alert.alert("Cleanup Failed", "Could not clear non-transaction alerts right now. Please try again.");
     }
   };
 
@@ -55,6 +229,17 @@ export default function SMSTrackerScreen() {
       Alert.alert("Empty Text", "Please paste one or more transactional SMS messages.");
       return;
     }
+    if (pendingNotification) {
+      const parsed = parseFinancialSMS(inputText, pendingNotification.title, {
+        id: pendingNotification.id,
+        postedAt: pendingNotification.postedAt,
+      });
+      if (parsed) {
+        setParsedList([parsed]);
+        return;
+      }
+    }
+
     const results = parseMultipleSMS(inputText);
     if (results.length === 0) {
       // Try single parse
@@ -74,12 +259,26 @@ export default function SMSTrackerScreen() {
 
   const handleImportItem = async (alert: ParsedSMSAlert) => {
     try {
-      const res = await importParsedSMSAlert(alert);
+      const res = await importParsedSMSAlert(
+        alert,
+        targetAccountId
+      );
+      let queueCleanupFailed = false;
+      if (alert.captureId) {
+        try {
+          await removeCapturedFinanceNotifications([alert.captureId]);
+          setCapturedNotifications((items) => items.filter((item) => item.id !== alert.captureId));
+          setPendingNotification(null);
+        } catch {
+          queueCleanupFailed = true;
+        }
+      }
       if (res.isDuplicate) {
-        Alert.alert("Already Recorded", `This transaction (${alert.referenceNo}) is already saved in your ledger.`);
+        setImportedIds((prev) => new Set(prev).add(alert.id));
+        Alert.alert("Already Recorded", `This transaction${alert.referenceNo ? ` (${alert.referenceNo})` : ""} is already saved in your ledger.${queueCleanupFailed ? " The captured alert remains in the review queue." : ""}`);
       } else {
         setImportedIds((prev) => new Set(prev).add(alert.id));
-        Alert.alert("Synchronized", `Successfully logged ${alert.merchant} of ${formatINR(alert.amount)}.`);
+        Alert.alert("Added to Ledger", `Saved ${alert.merchant} for ${formatINR(alert.amount)} in this app.${queueCleanupFailed ? " The captured alert remains in the review queue." : ""}`);
       }
     } catch (e: any) {
       Alert.alert("Import Error", e?.message || "Could not save transaction");
@@ -87,26 +286,81 @@ export default function SMSTrackerScreen() {
   };
 
   const handleImportAll = async () => {
-    let count = 0;
-    for (const item of parsedList) {
-      if (!importedIds.has(item.id)) {
-        await importParsedSMSAlert(item);
-        count++;
+    if (importing) return;
+    const pending = parsedList.filter((item) => !importedIds.has(item.id));
+    if (!pending.length) return;
+
+    setImporting(true);
+    try {
+      const result = await importBatchSMSAlerts(
+        pending,
+        targetAccountId
+      );
+      const failedIds = new Set(result.failedIds);
+      const failedItems = pending.filter((item) => failedIds.has(item.id));
+      const processedItems = pending.filter((item) => !failedIds.has(item.id));
+      const capturedIds = processedItems.flatMap((item) => item.captureId ? [item.captureId] : []);
+      let queueCleanupFailed = false;
+      if (capturedIds.length) {
+        try {
+          await removeCapturedFinanceNotifications(capturedIds);
+          setCapturedNotifications((items) => items.filter((item) => !capturedIds.includes(item.id)));
+        } catch {
+          queueCleanupFailed = true;
+        }
       }
+      setParsedList(failedItems);
+      if (failedItems.length === 0) {
+        setInputText("");
+        setPendingNotification(null);
+      }
+      Alert.alert(
+        "Batch Complete",
+        `Imported ${result.importedCount}; skipped ${result.duplicateCount} duplicate(s); could not save ${result.failedCount}.${queueCleanupFailed ? " Some saved alerts remain in the review queue." : ""}`
+      );
+    } catch {
+      Alert.alert("Import Failed", "Some messages could not be saved. Check that you have an account in Finance OS and try again.");
+    } finally {
+      setImporting(false);
     }
-    Alert.alert("Batch Complete", `Successfully imported ${count} SMS transactions into your ledger.`);
-    setParsedList([]);
-    setInputText("");
   };
 
-  const handleTestPreset = (preset: BankSMSPreset) => {
-    const parsed = parseFinancialSMS(preset.text, preset.sender);
-    if (parsed) {
-      setParsedList([parsed]);
-      setActiveTab("paste");
-      setInputText(preset.text);
+  const reviewCapturedNotification = (notification: CapturedFinanceNotification) => {
+    setPendingNotification(notification);
+    setInputText(notification.text);
+    const parsed = parseFinancialSMS(notification.text, notification.title, {
+      id: notification.id,
+      postedAt: notification.postedAt,
+    });
+    setParsedList(parsed ? [parsed] : []);
+    if (!parsed) {
+      Alert.alert(
+        "Not added to your ledger",
+        "FinanceOS could not confirm a completed transaction in this alert, so it was not imported. If it is a real transaction, check the message and account before saving; otherwise dismiss it."
+      );
     }
   };
+
+  const dismissCapturedNotification = async (id: string) => {
+    try {
+      await removeCapturedFinanceNotifications([id]);
+      setCapturedNotifications((items) => items.filter((item) => item.id !== id));
+      if (pendingNotification?.id === id) setPendingNotification(null);
+    } catch {
+      Alert.alert("Alert not removed", "FinanceOS could not update the saved review queue. Try again.");
+    }
+  };
+
+  const autoCaptureAvailable = notificationAccess || smsReceiveAccess;
+  const autoStatusColor = autoImportEnabled
+    ? autoCaptureAvailable ? colors.green : colors.amber
+    : colors.secondary;
+  const autoStatusSurface = autoImportEnabled
+    ? autoCaptureAvailable ? "rgba(16, 185, 129, 0.08)" : colors.lightGold
+    : colors.card;
+  const autoStatusBorder = autoImportEnabled
+    ? autoCaptureAvailable ? "rgba(16, 185, 129, 0.25)" : colors.lightGold
+    : colors.border;
 
   return (
     <View style={s.screen}>
@@ -123,14 +377,20 @@ export default function SMSTrackerScreen() {
         <View style={s.header}>
           <Pressable
             style={s.backBtn}
-            onPress={() => router.back()}
+            onPress={() => {
+              if (router.canGoBack()) {
+                router.back();
+              } else {
+                router.replace("/(tabs)/home");
+              }
+            }}
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
             <Ionicons name="arrow-back" size={22} color={colors.text} />
           </Pressable>
 
-          <Text style={s.headerTitle}>Live SMS Tracker</Text>
+          <Text style={s.headerTitle}>SMS Transaction Parser</Text>
 
           <Pressable
             style={s.refreshBtn}
@@ -142,15 +402,144 @@ export default function SMSTrackerScreen() {
           </Pressable>
         </View>
 
-        {/* Live Active Status Banner */}
-        <View style={s.liveStatusBanner}>
+        {/* Manual clipboard and paste workflow */}
+        <View style={[s.liveStatusBanner, { backgroundColor: autoStatusSurface, borderColor: autoStatusBorder }]}>
           <View style={s.liveStatusTop}>
-            <View style={s.livePulseDot} />
-            <Text style={s.liveStatusTitle}>CLIPBOARD AUTO-DETECTION ACTIVE</Text>
+            <View style={[s.livePulseDot, { backgroundColor: autoStatusColor }]} />
+            <Text style={[s.liveStatusTitle, { color: autoStatusColor }]}>
+              {autoImportEnabled && autoCaptureAvailable
+                ? "AUTOMATIC IMPORT ACTIVE"
+                : autoImportEnabled
+                  ? "ENABLE ANDROID ACCESS"
+                  : "REVIEW ONLY"}
+            </Text>
           </View>
           <Text style={s.liveStatusSub}>
-            Copy any bank transactional SMS from your notification shade. FinancesOS detects and categorizes it in real time.
+            {autoImportEnabled && autoCaptureAvailable
+              ? "New clear finance messages are recorded automatically. Unclear messages stay here for review."
+              : autoImportEnabled
+                ? "Enable SMS or notification access in Settings to capture new finance messages automatically."
+              : "Automatic import is off. Review captured transaction messages and save them when ready."}
           </Text>
+          <View style={s.autoImportToggleRow}>
+            <View style={{ flex: 1, marginRight: 12 }}>
+              <Text style={s.autoImportToggleTitle}>Add clear transactions automatically</Text>
+              <Text style={s.autoImportToggleSub}>
+                Off keeps captured messages for you to review. Only completed payments with a clear account can be added automatically.
+              </Text>
+            </View>
+            <Switch
+              value={autoImportEnabled}
+              disabled={autoImportUpdating || Platform.OS !== "android"}
+              onValueChange={(enabled) => void toggleAutomaticImport(enabled)}
+              accessibilityLabel="Automatically add clear finance transactions"
+              accessibilityState={{ checked: autoImportEnabled, disabled: autoImportUpdating || Platform.OS !== "android" }}
+              trackColor={{ false: colors.border, true: colors.primary }}
+            />
+          </View>
+        </View>
+
+        <View style={s.notificationPanel}>
+          <View style={s.notificationHeader}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.notificationTitle}>Transaction notifications</Text>
+              <Text style={s.notificationStatus}>
+                {notificationAccess && smsReceiveAccess
+                  ? "SMS and notification access enabled"
+                  : notificationAccess
+                    ? "Notification access enabled"
+                    : smsReceiveAccess
+                      ? "SMS access enabled"
+                      : "Android access not enabled"}
+              </Text>
+            </View>
+            <Ionicons name={notificationAccess ? "notifications" : "notifications-off-outline"} size={21} color={notificationAccess ? colors.green : colors.secondary} />
+          </View>
+          <Text style={s.notificationDescription}>
+            FinanceOS captures new SMS and finance notifications on this device and stores matched text encrypted. With automatic import enabled, clear transactions are recorded without a review tap; messages with unclear amounts or accounts stay here. Old inbox messages are not read.
+          </Text>
+          {isNotificationCaptureAvailable() ? (
+            <Pressable
+              style={[s.notificationAction, loadingNotifications && { opacity: 0.6 }]}
+              disabled={loadingNotifications}
+              onPress={() => {
+                if (autoCaptureAvailable) void handleSyncNotifications();
+                else router.push("/settings");
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={autoCaptureAvailable ? "Sync captured financial messages" : "Set up message capture in Settings"}
+              accessibilityState={{ busy: loadingNotifications, disabled: loadingNotifications }}
+            >
+              <Ionicons name={autoCaptureAvailable ? "sync-outline" : "settings-outline"} size={17} color={colors.primary} />
+              <Text style={s.notificationActionText}>
+                {loadingNotifications ? "Checking…" : autoCaptureAvailable ? "Sync notifications" : "Set up in Settings"}
+              </Text>
+            </Pressable>
+          ) : (
+            <Text style={s.notificationStatus}>Automatic notification capture is available in the Android app only.</Text>
+          )}
+
+          {notificationError ? (
+            <Text style={s.notificationNeedsReview} accessibilityRole="alert">
+              Could not refresh captured notifications. Existing alerts are being kept; try Sync again.
+            </Text>
+          ) : null}
+
+          {autoCaptureAvailable && capturedNotifications.length === 0 ? (
+            <Text style={s.emptyNotifications}>No transaction notifications waiting for review.</Text>
+          ) : null}
+          {capturedNotifications.some((n) => parseFinancialSMS(n.text, n.title, { id: n.id, postedAt: n.postedAt })?.isDuplicate) ? (
+            <Pressable
+              style={s.clearRecordedBtn}
+              onPress={() => void handleClearAlreadyRecordedQueue()}
+              accessibilityRole="button"
+              accessibilityLabel="Remove notifications already saved in ledger"
+            >
+              <Ionicons name="checkmark-done-outline" size={15} color={colors.green} />
+              <Text style={s.clearRecordedText}>Clear Already-Recorded Alerts</Text>
+            </Pressable>
+          ) : null}
+          {capturedNotifications.some((n) => !parseFinancialSMS(n.text, n.title, { id: n.id, postedAt: n.postedAt })) ? (
+            <Pressable
+              style={[s.clearRecordedBtn, { borderColor: colors.border, backgroundColor: colors.lightGold }]}
+              onPress={() => void handleDismissUnconfirmedQueue()}
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss promotional or non-transaction alerts"
+            >
+              <Ionicons name="trash-outline" size={15} color={colors.gold} />
+              <Text style={[s.clearRecordedText, { color: colors.gold }]}>Dismiss Non-Transaction Alerts</Text>
+            </Pressable>
+          ) : null}
+          {capturedNotifications.map((notification) => {
+            const parsed = parseFinancialSMS(notification.text, notification.title, {
+              id: notification.id,
+              postedAt: notification.postedAt,
+            });
+            return (
+              <View key={notification.id} style={s.notificationItem}>
+                <View style={s.notificationItemHeading}>
+                  <Text style={s.notificationItemTitle} numberOfLines={1}>{notification.title || notification.packageName}</Text>
+                  <Text style={s.notificationTime}>{new Date(notification.postedAt).toLocaleString()}</Text>
+                </View>
+                <Text style={s.notificationRawText}>{notification.text}</Text>
+                {parsed ? (
+                  <Text style={s.notificationParsed}>
+                    {parsed.type === "income" ? "Credit" : "Debit"} · {parsed.merchant} · {formatINR(parsed.amount)}
+                  </Text>
+                ) : (
+                  <Text style={s.notificationNeedsReview}>Not confirmed as a completed transaction. It will not be auto-added.</Text>
+                )}
+                <View style={s.notificationButtons}>
+                  <Pressable style={s.notificationReviewButton} onPress={() => reviewCapturedNotification(notification)} accessibilityRole="button" accessibilityLabel={`Review notification from ${notification.title || notification.packageName}`}>
+                    <Text style={s.notificationReviewText}>{parsed ? "Review transaction" : "Review manually"}</Text>
+                  </Pressable>
+                  <Pressable style={s.notificationDismissButton} onPress={() => void dismissCapturedNotification(notification.id)} accessibilityRole="button" accessibilityLabel="Remove captured notification">
+                    <Text style={s.notificationDismissText}>Dismiss</Text>
+                  </Pressable>
+                </View>
+              </View>
+            );
+          })}
         </View>
 
         {/* Clipboard Detected Floating Banner */}
@@ -159,9 +548,9 @@ export default function SMSTrackerScreen() {
             <View style={s.clipboardHeader}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                 <Ionicons name="flash" size={16} color={colors.primary} />
-                <Text style={s.clipboardHeading}>Copied SMS Detected</Text>
+                <Text style={s.clipboardHeading}>Clipboard Message Found</Text>
               </View>
-              <Pressable onPress={() => setClipboardAlert(null)}>
+              <Pressable onPress={() => setClipboardAlert(null)} accessibilityRole="button" accessibilityLabel="Dismiss clipboard message">
                 <Ionicons name="close" size={18} color={colors.secondary} />
               </Pressable>
             </View>
@@ -192,43 +581,12 @@ export default function SMSTrackerScreen() {
                 setClipboardAlert(null);
               }}
             >
-              <Text style={s.clipboardAddBtnText}>1-Tap Add to Ledger</Text>
+              <Text style={s.clipboardAddBtnText}>Save Reviewed Transaction</Text>
             </Pressable>
           </View>
         )}
 
-        {/* Tab Switcher */}
-        <View style={s.segmentedRow}>
-          <Pressable
-            style={[s.segmentBtn, activeTab === "paste" && s.segmentBtnActive]}
-            onPress={() => setActiveTab("paste")}
-          >
-            <Text
-              style={[
-                s.segmentBtnText,
-                activeTab === "paste" && s.segmentBtnTextActive,
-              ]}
-            >
-              Paste & Auto-Parse
-            </Text>
-          </Pressable>
-          <Pressable
-            style={[s.segmentBtn, activeTab === "presets" && s.segmentBtnActive]}
-            onPress={() => setActiveTab("presets")}
-          >
-            <Text
-              style={[
-                s.segmentBtnText,
-                activeTab === "presets" && s.segmentBtnTextActive,
-              ]}
-            >
-              Indian Bank Presets ({SAMPLE_INDIAN_SMS_PRESETS.length})
-            </Text>
-          </Pressable>
-        </View>
-
-        {activeTab === "paste" ? (
-          <>
+        <>
             {/* Input Box */}
             <Text style={s.inputLabel}>PASTE BANK TRANSACTION SMS</Text>
             <TextInput
@@ -242,7 +600,7 @@ export default function SMSTrackerScreen() {
 
             <View style={s.actionRow}>
               <Pressable style={s.parseBtn} onPress={handleParseInput}>
-                <Ionicons name="sparkles" size={16} color="#000" />
+                <Ionicons name="sparkles" size={16} color={colors.onPrimary} />
                 <Text style={s.parseBtnText}>Parse & Categorize SMS</Text>
               </Pressable>
 
@@ -251,9 +609,15 @@ export default function SMSTrackerScreen() {
                 onPress={async () => {
                   const txt = await Clipboard.getStringAsync();
                   if (txt) {
+                    setPendingNotification(null);
                     setInputText(txt);
-                    const single = parseFinancialSMS(txt);
-                    if (single) setParsedList([single]);
+                    const multiple = parseMultipleSMS(txt);
+                    if (multiple.length) {
+                      setParsedList(multiple);
+                    } else {
+                      const single = parseFinancialSMS(txt);
+                      if (single) setParsedList([single]);
+                    }
                   }
                 }}
               >
@@ -261,6 +625,93 @@ export default function SMSTrackerScreen() {
                 <Text style={s.clipboardPasteBtnText}>Paste</Text>
               </Pressable>
             </View>
+
+            <View style={{ marginBottom: 14 }}>
+              <Text style={s.inputLabel}>QUICK TEST WITH INDIAN BANK SMS PRESETS</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                {SAMPLE_INDIAN_SMS_PRESETS.map((preset) => (
+                  <Pressable
+                    key={`${preset.sender}-${preset.bank}`}
+                    style={s.presetPill}
+                    onPress={() => {
+                      setPendingNotification(null);
+                      setInputText(preset.text);
+                      const parsed = parseFinancialSMS(preset.text, preset.sender);
+                      setParsedList(parsed ? [parsed] : []);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Load sample SMS from ${preset.bank}`}
+                  >
+                    <Ionicons
+                      name={preset.type === "income" ? "arrow-down-circle-outline" : "arrow-up-circle-outline"}
+                      size={13}
+                      color={preset.type === "income" ? colors.green : colors.primary}
+                    />
+                    <Text style={s.presetPillText}>{preset.bank}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </View>
+
+            {accounts.length === 0 ? (
+              <Text style={{ color: colors.secondary, fontSize: 12, marginTop: 10 }}>
+                Add an account before importing parsed transactions.
+              </Text>
+            ) : accounts.length > 0 ? (
+              <View style={{ marginTop: 14 }}>
+                <Text style={s.inputLabel}>FALLBACK ACCOUNT FOR UNMATCHED MESSAGES</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                  <Pressable
+                    onPress={() => {
+                      setTargetAccountId(undefined);
+                      void updateSmsAutoImportPreferences({ defaultAccountId: null });
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Keep unmatched messages in review"
+                    accessibilityState={{ selected: !targetAccountId }}
+                    style={{
+                      paddingHorizontal: 12,
+                      paddingVertical: 8,
+                      borderRadius: 12,
+                      borderWidth: 1,
+                      borderColor: !targetAccountId ? colors.primary : colors.border,
+                      backgroundColor: !targetAccountId ? colors.lightBlue : colors.card,
+                    }}
+                  >
+                    <Text style={{ color: !targetAccountId ? colors.primary : colors.text, fontSize: 12, fontWeight: "700" }}>
+                      No fallback · Review
+                    </Text>
+                  </Pressable>
+                  {accounts.map((account) => {
+                    const selected = targetAccountId === account.id;
+                    return (
+                      <Pressable
+                        key={account.id}
+                        onPress={() => {
+                          setTargetAccountId(account.id);
+                          void updateSmsAutoImportPreferences({ defaultAccountId: account.id });
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Import unmatched messages to ${account.name}`}
+                        accessibilityState={{ selected }}
+                        style={{
+                          paddingHorizontal: 12,
+                          paddingVertical: 8,
+                          borderRadius: 12,
+                          borderWidth: 1,
+                          borderColor: selected ? colors.primary : colors.border,
+                          backgroundColor: selected ? colors.lightBlue : colors.card,
+                        }}
+                      >
+                        <Text style={{ color: selected ? colors.primary : colors.text, fontSize: 12, fontWeight: "700" }}>
+                          {account.name}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+            ) : null}
 
             {/* Parsed Results Stack */}
             {parsedList.length > 0 && (
@@ -270,8 +721,8 @@ export default function SMSTrackerScreen() {
                     Extracted Transactions ({parsedList.length})
                   </Text>
                   {parsedList.length > 1 && (
-                    <Pressable onPress={handleImportAll}>
-                      <Text style={s.importAllLink}>Import All to Ledger</Text>
+                    <Pressable onPress={() => void handleImportAll()} disabled={importing}>
+                      <Text style={s.importAllLink}>{importing ? "Importing…" : "Import All to Ledger"}</Text>
                     </Pressable>
                   )}
                 </View>
@@ -340,8 +791,21 @@ export default function SMSTrackerScreen() {
                         </Text>
                       </View>
 
+                      {item.rawText ? <Text style={s.rawMessagePreview}>{item.rawText}</Text> : null}
+
                       <View style={s.cardFooterRow}>
-                        <Text style={s.refText}>Ref: {item.referenceNo}</Text>
+                        <View style={{ flex: 1, marginRight: 8 }}>
+                          <Text style={s.refText}>Ref: {item.referenceNo || "Not provided"}</Text>
+                          <Text style={s.refText}>
+                            {(() => {
+                              try {
+                                return `Account: ${resolveSmsImportAccount(accounts, item, targetAccountId).name}`;
+                              } catch {
+                                return "Choose an account before saving";
+                              }
+                            })()}
+                          </Text>
+                        </View>
 
                         <Pressable
                           style={[s.itemSyncBtn, isImported && s.itemSyncBtnDone]}
@@ -351,7 +815,7 @@ export default function SMSTrackerScreen() {
                           <Ionicons
                             name={isImported ? "checkmark-circle" : "arrow-forward"}
                             size={14}
-                            color={isImported ? colors.green : "#000"}
+                            color={isImported ? colors.green : colors.onPrimary}
                           />
                           <Text
                             style={[
@@ -359,7 +823,7 @@ export default function SMSTrackerScreen() {
                               isImported && { color: colors.green },
                             ]}
                           >
-                            {isImported ? "Recorded" : "Sync to Ledger"}
+                            {isImported ? "Recorded" : "Save to Ledger"}
                           </Text>
                         </Pressable>
                       </View>
@@ -369,38 +833,6 @@ export default function SMSTrackerScreen() {
               </View>
             )}
           </>
-        ) : (
-          /* Presets Tab */
-          <View style={s.presetsStack}>
-            <Text style={s.inputLabel}>TEST LIVE INDIAN BANK SMS ALERTS</Text>
-            {SAMPLE_INDIAN_SMS_PRESETS.map((preset, idx) => (
-              <View key={idx} style={s.presetCard}>
-                <View style={s.presetTopRow}>
-                  <Text style={s.presetBank}>{preset.bank}</Text>
-                  <Text
-                    style={[
-                      s.presetAmount,
-                      { color: preset.type === "income" ? colors.green : colors.rose },
-                    ]}
-                  >
-                    {preset.type === "income" ? "+" : "-"}
-                    {formatINR(preset.expectedAmount)}
-                  </Text>
-                </View>
-
-                <Text style={s.presetBodyText}>{preset.text}</Text>
-
-                <Pressable
-                  style={s.testPresetBtn}
-                  onPress={() => handleTestPreset(preset)}
-                >
-                  <Ionicons name="play" size={12} color={colors.primary} />
-                  <Text style={s.testPresetBtnText}>Test Auto-Extraction</Text>
-                </Pressable>
-              </View>
-            ))}
-          </View>
-        )}
       </ScrollView>
     </View>
   );
@@ -478,6 +910,148 @@ function createStyles(colors: ThemeColors) {
       color: colors.secondary,
       lineHeight: 16,
     },
+    autoImportToggleRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      marginTop: 12,
+      paddingTop: 12,
+    },
+    autoImportToggleTitle: {
+      color: colors.text,
+      fontSize: 13,
+      lineHeight: 18,
+      fontWeight: "800",
+    },
+    autoImportToggleSub: {
+      color: colors.secondary,
+      fontSize: 11,
+      lineHeight: 16,
+      marginTop: 3,
+    },
+    notificationPanel: {
+      backgroundColor: colors.card,
+      borderRadius: 16,
+      padding: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+      marginBottom: 16,
+      gap: 10,
+    },
+    notificationHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 10,
+    },
+    notificationTitle: {
+      fontSize: 14,
+      fontWeight: "800",
+      color: colors.text,
+    },
+    notificationStatus: {
+      fontSize: 11,
+      color: colors.secondary,
+      marginTop: 2,
+    },
+    notificationDescription: {
+      fontSize: 11.5,
+      lineHeight: 16,
+      color: colors.secondary,
+    },
+    notificationAction: {
+      minHeight: 40,
+      borderRadius: 11,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 7,
+      paddingHorizontal: 10,
+    },
+    notificationActionText: {
+      fontSize: 12,
+      color: colors.primary,
+      fontWeight: "800",
+    },
+    emptyNotifications: {
+      fontSize: 12,
+      color: colors.secondary,
+      textAlign: "center",
+      paddingVertical: 8,
+    },
+    notificationItem: {
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      paddingTop: 10,
+      gap: 7,
+    },
+    notificationItemHeading: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      gap: 8,
+    },
+    notificationItemTitle: {
+      flex: 1,
+      color: colors.text,
+      fontSize: 12,
+      fontWeight: "800",
+    },
+    notificationTime: {
+      fontSize: 10,
+      color: colors.muted,
+    },
+    notificationRawText: {
+      fontSize: 11,
+      lineHeight: 16,
+      color: colors.secondary,
+    },
+    notificationParsed: {
+      color: colors.green,
+      fontSize: 11,
+      fontWeight: "700",
+    },
+    notificationNeedsReview: {
+      color: colors.gold,
+      fontSize: 11,
+      fontWeight: "700",
+    },
+    notificationButtons: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    notificationReviewButton: {
+      minHeight: 36,
+      borderRadius: 10,
+      backgroundColor: colors.primary,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: 12,
+    },
+    notificationReviewText: {
+      color: "#FFFFFF",
+      fontSize: 11,
+      fontWeight: "800",
+    },
+    notificationDismissButton: {
+      minHeight: 36,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: 12,
+    },
+    notificationDismissText: {
+      color: colors.secondary,
+      fontSize: 11,
+      fontWeight: "700",
+    },
     clipboardCard: {
       backgroundColor: colors.card,
       borderRadius: 16,
@@ -526,34 +1100,7 @@ function createStyles(colors: ThemeColors) {
     clipboardAddBtnText: {
       fontSize: 12.5,
       fontWeight: "900",
-      color: "#000",
-    },
-    segmentedRow: {
-      flexDirection: "row",
-      backgroundColor: colors.card,
-      borderRadius: 12,
-      padding: 4,
-      marginBottom: 16,
-      borderWidth: 1,
-      borderColor: colors.border,
-    },
-    segmentBtn: {
-      flex: 1,
-      paddingVertical: 8,
-      alignItems: "center",
-      borderRadius: 9,
-    },
-    segmentBtnActive: {
-      backgroundColor: colors.backgroundElevated,
-    },
-    segmentBtnText: {
-      fontSize: 12,
-      fontWeight: "700",
-      color: colors.muted,
-    },
-    segmentBtnTextActive: {
-      color: colors.text,
-      fontWeight: "800",
+      color: colors.onPrimary,
     },
     inputLabel: {
       fontSize: 10,
@@ -592,7 +1139,7 @@ function createStyles(colors: ThemeColors) {
     parseBtnText: {
       fontSize: 13,
       fontWeight: "900",
-      color: "#000",
+      color: colors.onPrimary,
     },
     clipboardPasteBtn: {
       flexDirection: "row",
@@ -658,6 +1205,13 @@ function createStyles(colors: ThemeColors) {
       fontWeight: "700",
       color: colors.secondary,
     },
+    rawMessagePreview: {
+      color: colors.secondary,
+      fontSize: 11,
+      lineHeight: 16,
+      marginTop: 4,
+      marginBottom: 8,
+    },
     cardBodyRow: {
       flexDirection: "row",
       justifyContent: "space-between",
@@ -720,53 +1274,39 @@ function createStyles(colors: ThemeColors) {
     itemSyncBtnText: {
       fontSize: 11,
       fontWeight: "900",
-      color: "#000",
+      color: colors.onPrimary,
     },
-    presetsStack: {
-      gap: 10,
+    clearRecordedBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+      paddingVertical: 8,
+      borderRadius: 10,
+      backgroundColor: "rgba(16, 185, 129, 0.1)",
+      borderWidth: 1,
+      borderColor: "rgba(16, 185, 129, 0.25)",
     },
-    presetCard: {
+    clearRecordedText: {
+      fontSize: 11.5,
+      fontWeight: "800",
+      color: colors.green,
+    },
+    presetPill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      paddingHorizontal: 10,
+      paddingVertical: 7,
+      borderRadius: 10,
       backgroundColor: colors.card,
-      borderRadius: 14,
-      padding: 12,
       borderWidth: 1,
       borderColor: colors.border,
     },
-    presetTopRow: {
-      flexDirection: "row",
-      justifyContent: "space-between",
-      alignItems: "center",
-      marginBottom: 4,
-    },
-    presetBank: {
-      fontSize: 13,
-      fontWeight: "800",
-      color: colors.text,
-    },
-    presetAmount: {
-      fontSize: 14,
-      fontWeight: "900",
-    },
-    presetBodyText: {
+    presetPillText: {
       fontSize: 11.5,
-      color: colors.secondary,
-      lineHeight: 16,
-      marginBottom: 8,
-    },
-    testPresetBtn: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 4,
-      alignSelf: "flex-start",
-      backgroundColor: "rgba(56, 189, 248, 0.1)",
-      paddingHorizontal: 8,
-      paddingVertical: 4,
-      borderRadius: 6,
-    },
-    testPresetBtnText: {
-      fontSize: 10.5,
-      fontWeight: "800",
-      color: colors.primary,
+      fontWeight: "700",
+      color: colors.text,
     },
   });
 }
