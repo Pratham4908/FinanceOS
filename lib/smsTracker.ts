@@ -210,7 +210,10 @@ export function classifyIndianNarration(narration: string): {
   if (lower.includes("ola cabs") || lower.includes("olacabs") || lower.includes("rapido") || lower.includes("namma yatri")) {
     return { cleanMerchant: "Cab & Ride", category: "Transport", paymentMethod };
   }
-  if (lower.includes("metro") || lower.includes("dmrc") || lower.includes("bmtc") || lower.includes("petrol") || lower.includes("indianoil") || lower.includes("bpcl") || lower.includes("hpcl") || lower.includes("shell")) {
+  if (lower.includes("fastag") || /\btoll\b/.test(lower)) {
+    return { cleanMerchant: "FASTag / Toll", category: "Transport", paymentMethod };
+  }
+  if (lower.includes("metro") || lower.includes("dmrc") || lower.includes("bmtc") || lower.includes("petrol") || lower.includes("indianoil") || lower.includes("bpcl") || lower.includes("hpcl") || /\bshell\b/.test(lower)) {
     return { cleanMerchant: "Transit & Fuel", category: "Transport", paymentMethod };
   }
   if (lower.includes("makemytrip") || lower.includes("irctc") || lower.includes("indigo") || lower.includes("ixigo") || lower.includes("goibibo") || lower.includes("air india")) {
@@ -220,7 +223,7 @@ export function classifyIndianNarration(narration: string): {
   if (lower.includes("airtel") || lower.includes("jio") || lower.includes("vi telecom") || lower.includes("bsnl") || lower.includes("act fibernet")) {
     return { cleanMerchant: "Telecom & Internet", category: "Bills", paymentMethod };
   }
-  if (lower.includes("electricity") || lower.includes("bescom") || lower.includes("msedcl") || lower.includes("tata power") || lower.includes("adani") || lower.includes("bses") || lower.includes("fastag")) {
+  if (lower.includes("electricity") || lower.includes("bescom") || lower.includes("msedcl") || lower.includes("tata power") || lower.includes("adani") || lower.includes("bses")) {
     return { cleanMerchant: "Electricity Bill", category: "Bills", paymentMethod };
   }
   if (lower.includes("bbps") || lower.includes("billpay")) {
@@ -238,7 +241,7 @@ export function classifyIndianNarration(narration: string): {
   if (lower.includes("zerodha") || lower.includes("groww") || lower.includes("angel one") || lower.includes("upstox") || lower.includes("kuvera")) {
     return { cleanMerchant: "Brokerage Funds", category: "Investments", paymentMethod };
   }
-  if (lower.includes("bse star") || lower.includes("nsdl") || lower.includes("cdsl") || lower.includes("mutual fund") || lower.includes("mf ")) {
+  if (lower.includes("bse star") || lower.includes("nsdl") || lower.includes("cdsl") || lower.includes("mutual fund") || /\bmf\b/.test(lower)) {
     return { cleanMerchant: "Mutual Fund Investment", category: "Investments", paymentMethod };
   }
 
@@ -255,7 +258,7 @@ export function classifyIndianNarration(narration: string): {
     return { cleanMerchant: "Movies & Events", category: "Entertainment", paymentMethod };
   }
 
-  if (lower.includes("emi ") || lower.includes("loan debit") || lower.includes("home loan") || lower.includes("car loan")) {
+  if (/\bemi\b/.test(lower) || lower.includes("loan debit") || lower.includes("home loan") || lower.includes("car loan")) {
     return { cleanMerchant: "Loan EMI", category: "Loans & EMI", paymentMethod };
   }
 
@@ -267,20 +270,21 @@ export function classifyIndianNarration(narration: string): {
     }
   }
   if (/^upi[-:]/i.test(text)) {
-    const parts = text.split(/[-:\/]+/).filter((part) => part && !/^upi$/i.test(part) && !/^\d{5,}$/.test(part));
+    const parts = text.split(/[-:/]+/).filter((part) => part && !/^upi$/i.test(part) && !/^\d{5,}$/.test(part));
     if (parts[0]) {
       return { cleanMerchant: parts[0].trim().substring(0, 32), category: "Other", paymentMethod: "UPI" };
     }
   }
 
-  const clean = text.replace(/[^a-zA-Z0-9\s\.\&\@-]/g, " ").replace(/\s+/g, " ").trim().substring(0, 32);
+  const clean = text.replace(/[^a-zA-Z0-9\s.&@-]/g, " ").replace(/\s+/g, " ").trim().substring(0, 32);
   return { cleanMerchant: clean || "General Transaction", category: "Other", paymentMethod };
 }
 
 const OTP_PATTERN = /\b(?:otp|one[\s-]?time password|verification code|login code|auth(?:entication)? code|do not share(?: this)? (?:code|otp))\b/i;
+const COLLECT_OR_STATEMENT_PATTERN = /\b(?:collect\s+request|upi\s+collect|has\s+requested\s+(?:₹|rs\.?|inr|\d)|requesting\s+money|statement\s+(?:generated|is\s+ready)|monthly\s+statement|credit\s+card\s+statement|e[\s-]?statement|total\s+(?:amount\s+)?due|minimum\s+(?:amount\s+)?due|min(?:imum)?\s+amt\s+due)\b/i;
 const PROMO_OR_REMINDER_PATTERN = /\b(?:payment request|request(?:ing|ed)? money|has requested|payment due|minimum due|due date|bill reminder|statement generated|offer|discount|coupon|promotion|promo code|claim now|apply now|pre[\s-]?approved|reward points|referral|refer a friend|refer and earn|invite friends?|gift voucher|voucher|prize|scratch card|spin and win|save up to|limited time|cashback awaits|win surprise|valid today only|expires today|enjoy up to|t&c apply|using code)\b/i;
-const FAILED_PATTERN = /\b(?:failed|declined|unsuccessful(?:ly)?|not (?:debited|credited|completed|successful|processed)|could not be (?:processed|completed)|unable to process|rejected|bounced)\b/i;
-const PENDING_PATTERN = /\b(?:pending|initiated|in progress|processing|scheduled|upcoming|will be (?:debited|credited|received|paid|sent|transferred)|awaiting confirmation|standing\s+instruction.*(?:set|created|registered|enabled)|autopay.*(?:set|created|registered|enabled|upcoming)|mandate\s+(?:created|registered|set|approved))\b/i;
+const FAILED_PATTERN = /\b(?:failed|declined|cancelled|canceled|void(?:ed)?|aborted|timed\s*out|unsuccessful(?:ly)?|not (?:debited|credited|completed|successful|processed)|could not be (?:processed|completed)|unable to process|rejected|bounced)\b/i;
+const PENDING_PATTERN = /\b(?:pending|initiated|in progress|processing|scheduled|upcoming|will be (?:debited|credited|received|paid|sent|transferred|refunded)|awaiting confirmation|standing\s+instruction.*(?:set|created|registered|enabled)|autopay.*(?:set|created|registered|enabled|upcoming)|mandate\s+(?:created|registered|set|approved))\b/i;
 const REVERSAL_PATTERN = /\b(?:revers(?:ed|al)|auto[\s-]?reversed|chargeback|rolled back)\b/i;
 const REFUND_PATTERN = /\b(?:refund(?:ed)?|cashback credited|merchant refund|return credit)\b/i;
 const BALANCE_LABEL_PATTERN = /\b(?:available\s+|avl\.?\s+|closing\s+|clear\s+|ledger\s+)?(?:balance|bal)\b/i;
@@ -360,6 +364,7 @@ export function classifySmsMessage(text: string, sender: string = ""): SmsMessag
   if (FAILED_PATTERN.test(raw)) return "failed";
   if (PENDING_PATTERN.test(raw)) return "pending";
 
+  if (COLLECT_OR_STATEMENT_PATTERN.test(raw)) return "promotional";
   const hasSettled = SETTLED_MOVEMENT_PATTERN.test(raw);
   if (PROMO_OR_REMINDER_PATTERN.test(raw) && !/\b(?:debited|withdrawn|spent|refunded|reversed)\b/i.test(raw)) {
     return "promotional";
@@ -474,37 +479,36 @@ function buildMessageFingerprint(raw: string): string {
     .padStart(8, "0");
 }
 
-const BANK_NAME_RULES: Array<{ name: string; senderTokens: string[]; bodyTokens: string[] }> = [
-  { name: "HDFC Bank", senderTokens: ["HDFC"], bodyTokens: ["hdfc bank", "hdfcbk", "hdfc"] },
-  { name: "State Bank of India", senderTokens: ["SBI"], bodyTokens: ["state bank of india", "state bank", "sbi"] },
-  { name: "ICICI Bank", senderTokens: ["ICICI"], bodyTokens: ["icici bank", "icici"] },
-  { name: "Axis Bank", senderTokens: ["AXIS"], bodyTokens: ["axis bank", "axis"] },
-  { name: "Kotak Mahindra Bank", senderTokens: ["KOTAK"], bodyTokens: ["kotak"] },
-  { name: "Punjab National Bank", senderTokens: ["PNB"], bodyTokens: ["punjab national", "pnb"] },
-  { name: "Bank of Baroda", senderTokens: ["BOB"], bodyTokens: ["bank of baroda", "baroda"] },
-  { name: "Canara Bank", senderTokens: ["CANARA", "CANBNK"], bodyTokens: ["canara"] },
-  { name: "IndusInd Bank", senderTokens: ["INDUS"], bodyTokens: ["indusind"] },
-  { name: "IDFC FIRST Bank", senderTokens: ["IDFC"], bodyTokens: ["idfc"] },
-  { name: "Yes Bank", senderTokens: ["YES"], bodyTokens: ["yes bank"] },
-  { name: "Federal Bank", senderTokens: ["FEDERAL", "FEDB"], bodyTokens: ["federal bank"] },
-  { name: "Union Bank of India", senderTokens: ["UNION", "UBOI"], bodyTokens: ["union bank"] },
-  { name: "Paytm Payments Bank", senderTokens: ["PAYTM"], bodyTokens: ["paytm"] },
-  { name: "PhonePe UPI", senderTokens: ["PHONEPE", "PHONPE"], bodyTokens: ["phonepe"] },
-  { name: "Google Pay", senderTokens: ["GPAY", "GOOGLE PAY"], bodyTokens: ["google pay", "gpay"] },
-  { name: "Amazon Pay", senderTokens: ["AMAZON", "AMZPAY"], bodyTokens: ["amazon pay"] },
-  { name: "CRED", senderTokens: ["CRED"], bodyTokens: ["cred"] },
+const BANK_NAME_RULES: Array<{ name: string; senderTokens: string[]; bodyPatterns: RegExp[] }> = [
+  { name: "HDFC Bank", senderTokens: ["HDFC"], bodyPatterns: [/\bhdfc\s*bank\b/i, /\bhdfcbk\b/i, /\bhdfc\b/i] },
+  { name: "State Bank of India", senderTokens: ["SBI"], bodyPatterns: [/\bstate bank of india\b/i, /\bstate bank\b/i, /\bsbi\b/i, /\bsbi(?:inb|crd|upi|yono|psg)\b/i] },
+  { name: "ICICI Bank", senderTokens: ["ICICI"], bodyPatterns: [/\bicici\s*bank\b/i, /\bicici\b/i] },
+  { name: "Axis Bank", senderTokens: ["AXIS"], bodyPatterns: [/\baxis\s*bank\b/i, /\baxisbk\b/i, /\baxis\b/i] },
+  { name: "Kotak Mahindra Bank", senderTokens: ["KOTAK"], bodyPatterns: [/\bkotak\b/i] },
+  { name: "Punjab National Bank", senderTokens: ["PNB"], bodyPatterns: [/\bpunjab national\b/i, /\bpnb\b/i] },
+  { name: "Bank of Baroda", senderTokens: ["BOB"], bodyPatterns: [/\bbank of baroda\b/i, /\bbaroda\b/i, /\bbob(?:card|sms|txn)?\b/i] },
+  { name: "Canara Bank", senderTokens: ["CANARA", "CANBNK"], bodyPatterns: [/\bcanara\b/i, /\bcanbnk\b/i] },
+  { name: "IndusInd Bank", senderTokens: ["INDUS"], bodyPatterns: [/\bindusind\b/i] },
+  { name: "IDFC FIRST Bank", senderTokens: ["IDFC"], bodyPatterns: [/\bidfc\b/i] },
+  { name: "Yes Bank", senderTokens: ["YESB", "YES BANK"], bodyPatterns: [/\byes\s*bank\b/i, /\byesb\b/i] },
+  { name: "Federal Bank", senderTokens: ["FEDERAL", "FEDB"], bodyPatterns: [/\bfederal\s*bank\b/i, /\bfedb\b/i] },
+  { name: "Union Bank of India", senderTokens: ["UNION", "UBOI"], bodyPatterns: [/\bunion\s*bank\b/i, /\buboi\b/i] },
+  { name: "Paytm Payments Bank", senderTokens: ["PAYTM"], bodyPatterns: [/\bpaytm\b/i] },
+  { name: "PhonePe UPI", senderTokens: ["PHONEPE", "PHONPE"], bodyPatterns: [/\bphonepe\b/i, /\bphonpe\b/i] },
+  { name: "Google Pay", senderTokens: ["GPAY", "GOOGLE PAY"], bodyPatterns: [/\bgoogle\s*pay\b/i, /\bgpay\b/i] },
+  { name: "Amazon Pay", senderTokens: ["AMAZON", "AMZPAY"], bodyPatterns: [/\bamazon\s*pay\b/i, /\bamzpay\b/i] },
+  { name: "CRED", senderTokens: ["CRED"], bodyPatterns: [/\bcred(?:\s*pay|\s*app|\s*club)?\b/i] },
 ];
 
 function detectBankName(sender: string, lower: string, institutionHint?: string): string {
   const senderUpper = (sender || "").toUpperCase();
-  // Authoritative DLT sender header / app sender matches take precedence over counterparty UTR codes in message body.
   for (const rule of BANK_NAME_RULES) {
     if (rule.senderTokens.some((token) => senderUpper.includes(token))) {
       return rule.name;
     }
   }
   for (const rule of BANK_NAME_RULES) {
-    if (rule.bodyTokens.some((token) => lower.includes(token))) {
+    if (rule.bodyPatterns.some((pattern) => pattern.test(lower))) {
       return rule.name;
     }
   }
@@ -648,7 +652,7 @@ export function inspectSmsMessage(
     raw.matchAll(/(?:(?:rs\.?|rupees?|rupaye|rupay|inr|₹|usd|\$|eur|€|gbp|£)\s*(\d[\d,]*(?:\.\d{1,2})?)|(\d[\d,]*(?:\.\d{1,2})?)\s*(?:rs\.?|rupees?|rupaye|rupay|inr|₹|usd|eur|gbp))/gi)
   );
   const bareVerbMoneyMatches = currencyMoneyMatches.length === 0
-    ? Array.from(raw.matchAll(/\b(?:debited|credited|spent|paid|withdrawn|received|deposited|refunded|reversed|transferred)\s+(?:by|for|of|with)?\s*(\d[\d,]*(?:\.\d{1,2})?)\b/gi))
+    ? Array.from(raw.matchAll(/\b(?:debited|credited|spent|paid|withdrawn|received|deposited|refunded|reversed|transferred)\s+(?:by|for|of|with)?\s*(\d[\d,]*(?:\.\d{1,2})?)\b(?!\s*(?:%|percent|times?|pts|points?|days?|hrs?|hours?|mins?|stars?|:))/gi))
     : [];
   const moneyMatches = currencyMoneyMatches.length > 0 ? currencyMoneyMatches : bareVerbMoneyMatches;
   if (moneyMatches.length === 0) {
@@ -677,8 +681,8 @@ export function inspectSmsMessage(
           : 0;
       return distance < best.distance ? { direction, distance } : best;
     }, { direction: directions[0], distance: Number.POSITIVE_INFINITY });
-    const beforeAmount = raw.slice(Math.max(0, amountIndex - 42), amountIndex);
-    const isBalanceOrLimit = /\b(?:available\s+|avail\.?\s+|avl\.?\s+|closing\s+|clear\s+)?(?:balance|bal|limit|lmt)\s*(?:is|as\s+on)?\s*[:=\-]?\s*$/i.test(beforeAmount);
+    const beforeAmount = raw.slice(Math.max(0, amountIndex - 56), amountIndex);
+    const isBalanceOrLimit = /\b(?:available\s+|avail\.?\s+|avl\.?\s+|closing\s+|clear\s+|current\s+|min(?:imum)?\s+|ledger\s+)?(?:balance|bal|limit|lmt)(?:\s+(?:left|remaining|after\s+\w+|in\s+a\/c))?\s*(?:is|as\s+on)?\s*[:=-]?\s*$/i.test(beforeAmount);
     return {
       amount: Number(amountText.replace(/,/g, "")),
       direction: nearestDirection.direction,
@@ -734,7 +738,7 @@ export function inspectSmsMessage(
 
   // Detect all account tails present in the message
   const tailMatches = Array.from(
-    raw.matchAll(/(?:a\/c|card|acct|acc|account)(?:\s*(?:no\.?|ending)?\s*[\*Xx]*(\d{3,4}))/gi)
+    raw.matchAll(/(?:a\/c|card|acct|acc|account)(?:\s*(?:no\.?|ending)?\s*[*Xx]*(\d{3,4}))/gi)
   ).map((m) => m[1]);
   const accountTail = tailMatches[0];
   const secondaryAccountTail = tailMatches.find((tail) => tail !== accountTail);
@@ -742,9 +746,9 @@ export function inspectSmsMessage(
   const availableBalance = extractAvailableBalance(raw);
   const extractedTime = extractTransactionTime(raw);
 
-  // Reference / UTR / UPI Ref / RRN / IMPS Ref
+  // Reference / UTR / UPI Ref / RRN / IMPS Ref (word-bounded, requires keyword + at least one digit)
   const refMatch = raw.match(
-    /(?:upi\s*(?:ref(?:\s*no\.?)?|id|txn)?\s*[:=\-]?\s*([A-Za-z0-9]{5,})|ref(?:\s*no\.?|\s*#|\s*:|\s*=)?\s*([A-Za-z0-9]{5,})|utr(?:\s*no\.?|\s*:)?\s*([A-Za-z0-9]{5,})|rrn\s*[:=\-]?\s*([A-Za-z0-9]{5,})|txn\s*id\s*[:=\-]?\s*([A-Za-z0-9]{5,}))/i
+    /(?:\bupi\s*(?:(?:ref(?:\s*no\.?)?|id|txn(?:\s*(?:ref|id))?)\b\s*[:=\-#]?|[:=\-#])\s*((?=.*\d)[A-Za-z0-9]{5,})\b|\bref(?:\s*(?:no\.?|id|#))?\b\s*(?::|=|-|#|\bis\b)?\s*((?=.*\d)[A-Za-z0-9]{5,})\b|\butr(?:\s*no\.?)?\b\s*[:=\-#]?\s*((?=.*\d)[A-Za-z0-9]{5,})\b|\brrn\b\s*[:=\-#]?\s*((?=.*\d)[A-Za-z0-9]{5,})\b|\btxn\s*id\b\s*[:=\-#]?\s*((?=.*\d)[A-Za-z0-9]{5,})\b)/i
   );
   const referenceNo = refMatch ? (refMatch[1] || refMatch[2] || refMatch[3] || refMatch[4] || refMatch[5]) : undefined;
 
@@ -773,20 +777,20 @@ export function inspectSmsMessage(
   };
   const merchantSource = raw
     .replace(/\b(Mr|Mrs|Ms|Dr|Shri|Smt)\.\s+/gi, "$1 ")
-    .replace(/^(?:Google\s*Pay|PhonePe|Paytm|BHIM)\s*[:\-]\s*/i, "");
+    .replace(/^(?:Google\s*Pay|PhonePe|Paytm|BHIM)\s*[:-]\s*/i, "");
   let rawMerchant = "";
   const paidYouMatch = merchantSource.match(
-    /(?:^|[.\n]\s*)([A-Za-z][A-Za-z0-9\s\.\&\@\-]{1,45}?)\s+(?:paid|sent)\s+(?:you\b|[^.!?\n]{0,35}?\bto\s+you\b)/i
+    /(?:^|[.\n]\s*)([A-Za-z][A-Za-z0-9\s.&@-]{1,45}?)\s+(?:paid|sent)\s+(?:you\b|[^.!?\n]{0,35}?\bto\s+you\b)/i
   );
   const debitTargetMatchers: Array<RegExpMatchArray | null> = [
-    merchantSource.match(/\b(?:trf\s+to|paid\s+to|spent\s+at|purchase\s+at|to|towards|at)\s+([A-Za-z0-9][A-Za-z0-9\s\.\&\@\-\_\/]{1,50}?)(?=\s+(?:on|via|ref(?:no)?|utr|rrn|using|from|for\s+upi|avl|avail|available|bal|balance|at\s+\d{1,2}:\d{2})\b|\s*;|\.|,|$)/i),
-    merchantSource.match(/;\s*([A-Za-z0-9][A-Za-z0-9\s\.\&\@\-\_]{1,45}?)\s+(?:credited|debited)\b/i),
-    merchantSource.match(/\binfo\s*[:\-]\s*([A-Za-z0-9][A-Za-z0-9\s\.\&\@\-\_\/]{1,50}?)(?=\s+(?:on|avl|avail|ref(?:no)?)\b|\.|,|$)/i),
+    merchantSource.match(/\b(?:trf\s+to|paid\s+to|spent\s+at|purchase\s+at|to|towards|at)\s+([A-Za-z0-9][A-Za-z0-9\s.&@\-_/]{1,50}?)(?=\s+(?:on|via|ref(?:no)?|utr|rrn|using|from|for\s+upi|avl|avail|available|bal|balance|at\s+\d{1,2}:\d{2})\b|\s*;|\.|,|$)/i),
+    merchantSource.match(/;\s*([A-Za-z0-9][A-Za-z0-9\s.&@\-_]{1,45}?)\s+(?:credited|debited)\b/i),
+    merchantSource.match(/\binfo\s*[:-]\s*([A-Za-z0-9][A-Za-z0-9\s.&@\-_/]{1,50}?)(?=\s+(?:on|avl|avail|ref(?:no)?)\b|\.|,|$)/i),
   ];
   const creditSourceMatchers: Array<RegExpMatchArray | null> = [
     paidYouMatch,
-    merchantSource.match(/\b(?:trf\s+from|trf\s+by|received\s+from|paid\s+by|sent\s+by|from)\s+(?!(?:a\/c|acct|acc|account|your|my|bank|card|xx|\*|\d))([A-Za-z][A-Za-z0-9\s\.\&\@\-]{1,45}?)(?=\s+(?:to|on|via|ref(?:no)?|utr|rrn|avl|avail|available|bal|balance)\b|\.|,|$)/i),
-    merchantSource.match(/\bby\s+(?:NEFT\/|IMPS\/|RTGS\/|UPI\/)?([A-Za-z][A-Za-z0-9\s\.\&\@\-]{1,55}?)(?=\s+(?:on|ref(?:no)?|utr|rrn|available|avl)\b|\.|,|$)/i),
+    merchantSource.match(/\b(?:trf\s+from|trf\s+by|received\s+from|paid\s+by|sent\s+by|from)\s+(?!(?:a\/c|acct|acc|account|your|my|bank|card|xx|\*|\d))([A-Za-z][A-Za-z0-9\s.&@-]{1,45}?)(?=\s+(?:to|on|via|ref(?:no)?|utr|rrn|avl|avail|available|bal|balance)\b|\.|,|$)/i),
+    merchantSource.match(/\bby\s+(?:NEFT\/|IMPS\/|RTGS\/|UPI\/)?([A-Za-z][A-Za-z0-9\s.&@-]{1,55}?)(?=\s+(?:on|ref(?:no)?|utr|rrn|available|avl)\b|\.|,|$)/i),
   ];
   const candidateMatchers = isCreditVerb
     ? [...creditSourceMatchers, ...debitTargetMatchers]
@@ -816,14 +820,14 @@ export function inspectSmsMessage(
 
   // Date + Time extraction
   const baseDate = metadata?.postedAt ? new Date(metadata.postedAt) : new Date();
-  let year = baseDate.getUTCFullYear();
-  let month = baseDate.getUTCMonth() + 1;
-  let day = baseDate.getUTCDate();
+  let year = baseDate.getFullYear();
+  let month = baseDate.getMonth() + 1;
+  let day = baseDate.getDate();
   let dateExplicit = false;
   const months: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
   const isoMatch = raw.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
   const compactMatch = raw.match(/\b(\d{1,2})(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)(\d{2,4})\b/i);
-  const sepMatch = raw.match(/(?:on\s+)?(\d{1,2})[-\/](Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|\d{1,2})[-\/](\d{2,4})/i);
+  const sepMatch = raw.match(/(?:on\s+)?(\d{1,2})[-/](Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|\d{1,2})[-/](\d{2,4})/i);
 
   if (isoMatch) {
     const y = Number(isoMatch[1]);
@@ -895,21 +899,50 @@ export function inspectSmsMessage(
   const isCardBillPayment = isCardBillPaymentPattern && !isCardCreditConfirmation;
 
   const isExternalToOwnedCredit = isDebitAndCreditPhrase && !matchedAcc && Boolean(destinationAccount);
-  const effectiveMatchedAcc = isExternalToOwnedCredit ? destinationAccount : matchedAcc;
-  const effectiveAccountTail = isExternalToOwnedCredit ? secondaryAccountTail : accountTail;
+  let effectiveMatchedAcc = isExternalToOwnedCredit ? destinationAccount : matchedAcc;
+  let effectiveAccountTail = isExternalToOwnedCredit ? secondaryAccountTail : accountTail;
 
   const isSelfTransfer =
     /\b(?:self\s*transfer|own\s*a\/c|own\s*account|transfer\s*to\s*self)\b/i.test(raw) ||
     (isDebitAndCreditPhrase && Boolean(matchedAcc && destinationAccount));
 
+  let resolvedDestinationAccount = isExternalToOwnedCredit ? undefined : destinationAccount;
+
+  // Handle "Payment towards Card **9012 debited from A/c **4821" where card tail appeared first
+  const cardDebitSourceTailMatch = isCardBillPayment
+    ? raw.match(/(?:debited|paid|deducted|transferred)\s+from\s+(?:your\s+)?(?:a\/c|acct|acc|account)\s*(?:no\.?|ending)?\s*[*Xx]*(\d{3,4})/i)
+    : null;
+  if (cardDebitSourceTailMatch?.[1] && cardDebitSourceTailMatch[1] !== effectiveAccountTail) {
+    const debitTail = cardDebitSourceTailMatch[1];
+    const sourceCandidates = store.accounts.filter((a) => accountMatchesTail(a, debitTail));
+    const debitAcc = sourceCandidates.length === 1 ? sourceCandidates[0] : undefined;
+    if (effectiveMatchedAcc?.type === "credit_card") {
+      resolvedDestinationAccount = effectiveMatchedAcc;
+    }
+    effectiveMatchedAcc = debitAcc;
+    effectiveAccountTail = debitTail;
+  } else if (
+    isCardBillPayment &&
+    effectiveMatchedAcc?.type === "credit_card" &&
+    resolvedDestinationAccount &&
+    resolvedDestinationAccount.type !== "credit_card"
+  ) {
+    const tmp = effectiveMatchedAcc;
+    effectiveMatchedAcc = resolvedDestinationAccount;
+    resolvedDestinationAccount = tmp;
+    effectiveAccountTail = secondaryAccountTail;
+  }
+
   // If this is a credit card bill payment and the user has a credit card account, route it as transfer/card payment rather than double-counting expenses.
   const creditCardAccount = isCardBillPayment
-    ? store.accounts.find((a) => a.type === "credit_card" && (!accountTail || a.id !== matchedAcc?.id))
+    ? (resolvedDestinationAccount?.type === "credit_card"
+        ? resolvedDestinationAccount
+        : store.accounts.find((a) => a.type === "credit_card" && (!effectiveAccountTail || a.id !== effectiveMatchedAcc?.id)))
     : undefined;
 
   let transactionType: TransactionType = isCreditVerb || isExternalToOwnedCredit ? "income" : "expense";
   let type: "income" | "expense" = isCreditVerb || isExternalToOwnedCredit ? "income" : "expense";
-  let resolvedDestinationId: string | undefined = isExternalToOwnedCredit ? undefined : destinationAccount?.id;
+  let resolvedDestinationId: string | undefined = resolvedDestinationAccount?.id;
 
   if (isReversal) {
     transactionType = "refund";
@@ -923,7 +956,7 @@ export function inspectSmsMessage(
     if (category === "Other") category = "Refund";
     type = "income";
   } else if (isCardBillPayment) {
-    if (creditCardAccount && matchedAcc) {
+    if (creditCardAccount && effectiveMatchedAcc) {
       transactionType = "transfer";
       resolvedDestinationId = creditCardAccount.id;
     } else {
@@ -936,7 +969,7 @@ export function inspectSmsMessage(
     transactionType = "transfer";
     category = "Transfer";
     if (cleanMerchant === "Merchant" || cleanMerchant === "Direct Credit / Salary") {
-      cleanMerchant = destinationAccount ? `Transfer to ${destinationAccount.name}` : "Self Transfer";
+      cleanMerchant = resolvedDestinationAccount ? `Transfer to ${resolvedDestinationAccount.name}` : "Self Transfer";
     }
     type = isCreditVerb && !isDebitAndCreditPhrase ? "income" : "expense";
   } else if (isExternalToOwnedCredit) {
@@ -955,6 +988,8 @@ export function inspectSmsMessage(
 
   // Strong multi-signal deduplication (never amount + date alone!)
   const parsedMs = new Date(parsedDate).getTime();
+  const isGenericMerchant = (name: string) =>
+    ["merchant", "bank credit", "general transaction", "direct credit / salary"].includes(name.trim().toLowerCase());
   const isDuplicate = store.transactions.some((transaction) => {
     if (transaction.externalId === externalId) return true;
     if (referenceNo) {
@@ -969,17 +1004,22 @@ export function inspectSmsMessage(
       }
     }
     if (transaction.tags?.includes(`fp:${fingerprint}`)) return true;
-    // Without reference number: match same fingerprint-era account + exact amount + type + clean merchant within 90 seconds
     if (
-      !referenceNo &&
       transaction.source === "sync" &&
       transaction.amount === amount &&
       transaction.type === transactionType &&
       (!effectiveMatchedAcc || transaction.accountId === effectiveMatchedAcc.id) &&
-      (transaction.merchant || "").toLowerCase() === cleanMerchant.toLowerCase() &&
-      Math.abs(new Date(transaction.date).getTime() - parsedMs) < 90_000
+      Math.abs(new Date(transaction.date).getTime() - parsedMs) < 180_000
     ) {
-      return true;
+      const existingMerchant = (transaction.merchant || "").toLowerCase();
+      const incomingMerchant = cleanMerchant.toLowerCase();
+      if (
+        existingMerchant === incomingMerchant ||
+        isGenericMerchant(existingMerchant) ||
+        isGenericMerchant(incomingMerchant)
+      ) {
+        return true;
+      }
     }
     return false;
   });

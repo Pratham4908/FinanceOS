@@ -1,4 +1,5 @@
 import type { Account, Transaction, TransactionType } from "./types";
+import { parseLedgerDate } from "./finance";
 import { normalizeTransactionTypeValue } from "./normalize";
 
 export type TransactionTypeFilter = "all" | "income" | "expense" | "upi" | "card";
@@ -15,8 +16,8 @@ export interface TransactionFilters {
 
 /** Uses a Sunday-based calendar week, scoped by year so week 1 never matches another year. */
 export function getTransactionWeekKey(value: string | Date): string | null {
-  const date = typeof value === "string" ? new Date(value) : value;
-  if (!Number.isFinite(date.getTime())) return null;
+  const date = typeof value === "string" ? parseLedgerDate(value) : value;
+  if (!date || !Number.isFinite(date.getTime())) return null;
   const year = date.getFullYear();
   const ordinal = Math.floor((Date.UTC(year, date.getMonth(), date.getDate()) - Date.UTC(year, 0, 1)) / 86_400_000);
   const firstDayOfWeek = new Date(year, 0, 1).getDay();
@@ -66,7 +67,7 @@ export function getTransactionDisplaySign(
 }
 
 function parseTransactionDate(value: string): Date {
-  return new Date(value);
+  return parseLedgerDate(value) ?? new Date(Number.NaN);
 }
 
 function dateKey(date: Date): string {

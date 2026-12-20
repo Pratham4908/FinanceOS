@@ -1,6 +1,11 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { createId } from "./id";
 import { getPrivateStorageKey } from "./privateStorage";
-import { readSecureLedger, writeSecureLedger } from "./secureLedgerStorage";
+import {
+  isEncryptedLedgerEnvelope,
+  readSecureLedger,
+  writeSecureLedger,
+} from "./secureLedgerStorage";
 
 const KEY = "finance-os-sync-queue-v1";
 
@@ -18,12 +23,15 @@ export type SyncOperation = {
 
 export async function loadSyncQueue(): Promise<SyncOperation[]> {
   const storageKey = getPrivateStorageKey(KEY);
-  try {
+  const raw = await AsyncStorage.getItem(storageKey);
+  if (!raw) return [];
+
+  if (isEncryptedLedgerEnvelope(raw)) {
     const { data } = await readSecureLedger<SyncOperation[]>(storageKey);
-    if (Array.isArray(data)) return data;
-    // Fallback check in case unencrypted string existed directly
-    const raw = await AsyncStorage.getItem(storageKey);
-    if (!raw || raw.startsWith("enc:v1:")) return [];
+    return Array.isArray(data) ? data : [];
+  }
+
+  try {
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) {
       await writeSecureLedger(storageKey, parsed);
@@ -32,6 +40,15 @@ export async function loadSyncQueue(): Promise<SyncOperation[]> {
     return [];
   } catch {
     return [];
+  }
+}
+
+export async function getSyncQueuePendingCount(): Promise<number> {
+  try {
+    const q = await loadSyncQueue();
+    return q.length;
+  } catch {
+    return 0;
   }
 }
 
@@ -62,7 +79,7 @@ export async function enqueueSync(
     const q = await loadSyncQueue();
 
     const next: SyncOperation = {
-      id: `op_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      id: `op_${createId()}`,
       entity,
       entityId,
       action,
@@ -96,11 +113,30 @@ export async function updateSyncOperation(id: string, patch: Partial<SyncOperati
   });
 }
 
-export function chooseLatest<T extends { version?: number; updated_at?: string; updatedAt?: string }>(
-  local: T,
-  remote: T
-) {
-  const lv = Number(local.version || new Date(local.updatedAt || local.updated_at || 0).getTime());
-  const rv = Number(remote.version || new Date(remote.updatedAt || remote.updated_at || 0).getTime());
+export function chooseLatest<
+  T extends {
+    version?: number;
+    client_version?: number;
+    updated_at?: string;
+    updatedAt?: string;
+  }
+>(local: T, remote: T) {
+  const toTs = (raw: unknown): number => {
+    const ms = new Date((raw as string | number) || 0).getTime();
+    return Number.isFinite(ms) ? ms : 0;
+  };
+  const resolveVersion = (item: T): number => {
+    if (item.version !== undefined && item.version !== null) {
+      const n = Number(item.version);
+      if (Number.isFinite(n)) return n;
+    }
+    if (item.client_version !== undefined && item.client_version !== null) {
+      const n = Number(item.client_version);
+      if (Number.isFinite(n)) return n;
+    }
+    return toTs(item.updatedAt || item.updated_at);
+  };
+  const lv = resolveVersion(local);
+  const rv = resolveVersion(remote);
   return lv >= rv ? local : remote;
 }

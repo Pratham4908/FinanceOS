@@ -18,7 +18,8 @@ import {formatINR} from "@/lib/finance";
 import {xirr} from "@/lib/xirr";
 import {
   cashFlowForHolding,
-  InvestmentTxn
+  InvestmentTxn,
+  replayHoldingTransactions,
 } from "@/lib/investmentLedger";
 import {useFinanceStore} from "@/lib/store";
 import {createId} from "@/lib/id";
@@ -96,18 +97,15 @@ export default function InvestmentLedger(){
     setShow(true);
   };
 
-  const applyHoldingDelta=(targetHoldingId:string,txnType:InvestmentTxn["type"],deltaQty:number,tradePrice:number)=>{
-    const parent=holdings.find(h=>h.id===targetHoldingId);
+  const recalculateHoldingFromLedger=(targetHoldingId:string,nextTxnsForHolding:InvestmentTxn[])=>{
+    const latestHoldings=useFinanceStore.getState().holdings;
+    const parent=latestHoldings.find(h=>h.id===targetHoldingId);
     if(!parent)return;
-    if(txnType==="buy"){
-      const nextQty=Math.max(0,parent.quantity+deltaQty);
-      const totalCost=parent.quantity*parent.averageCost+deltaQty*tradePrice;
-      const nextAvg=nextQty>0&&totalCost>=0?totalCost/nextQty:parent.averageCost;
-      updateHolding(parent.id,{quantity:nextQty,averageCost:Number(nextAvg.toFixed(4))});
-    }else if(txnType==="sell"){
-      const nextQty=Math.max(0,parent.quantity-deltaQty);
-      updateHolding(parent.id,{quantity:nextQty});
-    }
+    const summary=replayHoldingTransactions(nextTxnsForHolding);
+    updateHolding(parent.id,{
+      quantity:summary.quantity,
+      averageCost:summary.averageCost,
+    });
   };
 
   const save=()=>{
@@ -132,11 +130,18 @@ export default function InvestmentLedger(){
       return;
     }
 
-    if(editing){
-      // Reverse old buy/sell quantity effect before applying edited quantity
-      if(editing.type==="buy") applyHoldingDelta(editing.holdingId,"sell",editing.quantity,editing.price);
-      else if(editing.type==="sell") applyHoldingDelta(editing.holdingId,"buy",editing.quantity,editing.price);
+    const currentTxns=useFinanceStore.getState().investmentTransactions;
 
+    if(editing){
+      const updatedTxn:InvestmentTxn={
+        ...editing,
+        holdingId,
+        type,
+        quantity:q,
+        price:p,
+        fees:f,
+        note:note.trim()||undefined
+      };
       updateInvestmentTransaction(
         editing.id,
         {
@@ -148,9 +153,18 @@ export default function InvestmentLedger(){
           note:note.trim()||undefined
         }
       );
-      applyHoldingDelta(holdingId,type,q,p);
+      if(editing.holdingId!==holdingId){
+        recalculateHoldingFromLedger(
+          editing.holdingId,
+          currentTxns.filter(t=>t.id!==editing.id&&t.holdingId===editing.holdingId)
+        );
+      }
+      recalculateHoldingFromLedger(
+        holdingId,
+        [...currentTxns.filter(t=>t.id!==editing.id&&t.holdingId===holdingId),updatedTxn]
+      );
     }else{
-      addInvestmentTransaction({
+      const createdTxn:InvestmentTxn={
         id:createId(),
         holdingId,
         date:new Date().toISOString(),
@@ -159,8 +173,12 @@ export default function InvestmentLedger(){
         price:p,
         fees:f,
         note:note.trim()||undefined
-      });
-      applyHoldingDelta(holdingId,type,q,p);
+      };
+      addInvestmentTransaction(createdTxn);
+      recalculateHoldingFromLedger(
+        holdingId,
+        [...currentTxns.filter(t=>t.holdingId===holdingId),createdTxn]
+      );
     }
 
     reset();
@@ -174,9 +192,12 @@ export default function InvestmentLedger(){
       destructive:true,
     }).then((confirmed)=>{
       if(!confirmed)return;
-      if(t.type==="buy") applyHoldingDelta(t.holdingId,"sell",t.quantity,t.price);
-      else if(t.type==="sell") applyHoldingDelta(t.holdingId,"buy",t.quantity,t.price);
+      const currentTxns=useFinanceStore.getState().investmentTransactions;
       deleteInvestmentTransaction(t.id);
+      recalculateHoldingFromLedger(
+        t.holdingId,
+        currentTxns.filter(item=>item.id!==t.id&&item.holdingId===t.holdingId)
+      );
     });
   };
 

@@ -53,6 +53,15 @@ alter table public.budgets enable row level security;
 alter table public.net_worth_snapshots enable row level security;
 alter table public.holdings enable row level security;
 
+drop policy if exists "accounts_owner_all" on public.accounts;
+drop policy if exists "transactions_owner_all" on public.transactions;
+drop policy if exists "assets_owner_all" on public.assets;
+drop policy if exists "liabilities_owner_all" on public.liabilities;
+drop policy if exists "goals_owner_all" on public.goals;
+drop policy if exists "budgets_owner_all" on public.budgets;
+drop policy if exists "net_worth_snapshots_owner_all" on public.net_worth_snapshots;
+drop policy if exists "holdings_owner_all" on public.holdings;
+
 create policy "accounts_owner_all" on public.accounts for all to authenticated using((select auth.uid())=user_id) with check((select auth.uid())=user_id);
 create policy "transactions_owner_all" on public.transactions for all to authenticated using((select auth.uid())=user_id) with check((select auth.uid())=user_id);
 create policy "assets_owner_all" on public.assets for all to authenticated using((select auth.uid())=user_id) with check((select auth.uid())=user_id);
@@ -70,9 +79,11 @@ create table if not exists public.recurring_rules (
  id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users(id) on delete cascade,
  name text not null, account_id uuid references public.accounts(id) on delete set null, amount numeric(18,2) not null,
  type text not null, category text not null, merchant text, frequency text not null, next_run timestamptz not null,
- active boolean not null default true, created_at timestamptz not null default now(), updated_at timestamptz not null default now()
+ active boolean not null default true, is_deleted boolean not null default false, deleted_at timestamptz, client_version bigint not null default 0,
+ created_at timestamptz not null default now(), updated_at timestamptz not null default now()
 );
 alter table public.recurring_rules enable row level security;
+drop policy if exists "recurring_rules_owner_all" on public.recurring_rules;
 create policy "recurring_rules_owner_all" on public.recurring_rules for all to authenticated using((select auth.uid())=user_id) with check((select auth.uid())=user_id);
 
 create table if not exists public.investment_transactions (
@@ -85,12 +96,16 @@ create table if not exists public.investment_transactions (
  price numeric(18,4) not null default 0,
  fees numeric(18,2) not null default 0,
  note text,
+ is_deleted boolean not null default false,
+ deleted_at timestamptz,
+ client_version bigint not null default 0,
  created_at timestamptz not null default now(),
  updated_at timestamptz not null default now()
 );
 
 alter table public.investment_transactions enable row level security;
 
+drop policy if exists "investment_transactions_owner_all" on public.investment_transactions;
 create policy "investment_transactions_owner_all"
 on public.investment_transactions
 for all to authenticated

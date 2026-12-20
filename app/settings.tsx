@@ -15,7 +15,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, ThemeMode, useTheme, ThemeColors } from "@/constants/theme";
+import { ThemeMode, useTheme, ThemeColors } from "@/constants/theme";
 import { getSecurityPrefs, setSecurityPrefs } from "@/lib/session";
 import { signOut } from "@/lib/auth";
 import { useFinanceStore } from "@/lib/store";
@@ -43,20 +43,11 @@ import {
   FINANCEOS_PRIVACY_POLICY_SUMMARY,
   hasAppPin,
   setAppPin,
+  verifyAppPin,
 } from "@/lib/pinLock";
 import { safeGoBack } from "@/lib/navigationBack";
 import { getHiddenPagePaths, PAGE_VISIBILITY_ITEMS, setPageVisible } from "@/lib/pageVisibility";
 import { showAlert, confirmAction } from "@/lib/dialog";
-import {
-  clearPersonalGeminiApiKey,
-  DEFAULT_GEMINI_MODEL,
-  GEMINI_MODEL_OPTIONS,
-  GeminiModelId,
-  getGeminiConfig,
-  setPersonalGeminiApiKey,
-  setPreferredGeminiModel,
-} from "@/lib/geminiConfig";
-import { getActiveGeminiStatus, verifyGeminiConnection } from "@/lib/geminiService";
 
 export default function Settings() {
   const { colors, isLight } = useTheme();
@@ -87,6 +78,7 @@ export default function Settings() {
   const [deviceAuthAvailable, setDeviceAuthAvailable] = useState(false);
   const [pinConfigured, setPinConfigured] = useState(false);
   const [showPinModal, setShowPinModal] = useState(false);
+  const [currentPinDraft, setCurrentPinDraft] = useState("");
   const [pinDraft, setPinDraft] = useState("");
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -94,26 +86,6 @@ export default function Settings() {
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [hiddenPagePaths, setHiddenPagePaths] = useState<string[]>([]);
   const [manageVisiblePages, setManageVisiblePages] = useState(false);
-  const [showGeminiModal, setShowGeminiModal] = useState(false);
-  const [geminiHasPersonalKey, setGeminiHasPersonalKey] = useState(false);
-  const [geminiSourceMode, setGeminiSourceMode] = useState<"personal_key" | "supabase_edge" | "on_device">("on_device");
-  const [geminiModelDraft, setGeminiModelDraft] = useState<GeminiModelId>(DEFAULT_GEMINI_MODEL);
-  const [geminiKeyDraft, setGeminiKeyDraft] = useState("");
-  const [geminiKeyVisible, setGeminiKeyVisible] = useState(false);
-  const [geminiSaving, setGeminiSaving] = useState(false);
-  const [geminiTesting, setGeminiTesting] = useState(false);
-  const [geminiTestFeedback, setGeminiTestFeedback] = useState<string | null>(null);
-
-  const refreshGeminiStatus = useCallback(async () => {
-    try {
-      const [status, cfg] = await Promise.all([getActiveGeminiStatus(), getGeminiConfig()]);
-      setGeminiHasPersonalKey(status.hasPersonalKey);
-      setGeminiSourceMode(status.source);
-      setGeminiModelDraft(cfg.preferredModel);
-    } catch {
-      setGeminiSourceMode("on_device");
-    }
-  }, []);
 
   const refreshImportPermissions = useCallback(async () => {
     if (Platform.OS !== "android") return;
@@ -136,7 +108,6 @@ export default function Settings() {
       if (active) setSmsAutoPrefs(preferences);
     });
     void refreshImportPermissions();
-    void refreshGeminiStatus();
     void Promise.all([
       getAppLockEnabled(),
       hasAppPin(),
@@ -603,34 +574,8 @@ export default function Settings() {
           <Ionicons name="shield-checkmark-outline" size={18} color={colors.green} />
         </View>
         <View style={{ flex: 1, marginLeft: 12 }}>
-          <Text style={s.cardTitle}>Privacy Policy & AI Data Handling</Text>
-          <Text style={s.cardSub}>Local encryption, zero raw audio, minimized Gemini proxy</Text>
-        </View>
-        <Ionicons name="chevron-forward" size={18} color={colors.secondary} />
-      </Pressable>
-
-      <Pressable
-        style={({ pressed }) => [s.rowBtn, pressed && s.buttonPressed]}
-        onPress={() => {
-          setGeminiTestFeedback(null);
-          setGeminiKeyDraft("");
-          setShowGeminiModal(true);
-        }}
-        accessibilityRole="button"
-        accessibilityLabel="Configure Google Gemini AI integration"
-      >
-        <View style={[s.rowIconBox, { backgroundColor: "rgba(56, 189, 248, 0.14)" }]}>
-          <Ionicons name="sparkles-outline" size={18} color={colors.primary} />
-        </View>
-        <View style={{ flex: 1, marginLeft: 12 }}>
-          <Text style={s.cardTitle}>Google Gemini AI Integration</Text>
-          <Text style={s.cardSub}>
-            {geminiSourceMode === "personal_key"
-              ? `Connected (Personal Key · ${geminiModelDraft})`
-              : geminiSourceMode === "supabase_edge"
-              ? `Supabase Edge Proxy (${geminiModelDraft})`
-              : "On-device mode — add Gemini key for live AI coaching & receipt OCR"}
-          </Text>
+          <Text style={s.cardTitle}>Privacy Policy & Data Protection</Text>
+          <Text style={s.cardSub}>Local encryption, zero raw audio, minimized financial context</Text>
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.secondary} />
       </Pressable>
@@ -747,11 +692,23 @@ export default function Settings() {
           <View style={s.modalCard}>
             <Text style={s.cardTitle}>App PIN Lock</Text>
             <Text style={s.cardSub}>Stored solely as a salted PBKDF2-HMAC-SHA256 hash inside device secure storage.</Text>
+            {pinConfigured && (
+              <TextInput
+                style={s.modalInput}
+                value={currentPinDraft}
+                onChangeText={setCurrentPinDraft}
+                placeholder="Enter current PIN"
+                placeholderTextColor={colors.muted}
+                secureTextEntry
+                keyboardType="numeric"
+                maxLength={8}
+              />
+            )}
             <TextInput
               style={s.modalInput}
               value={pinDraft}
               onChangeText={setPinDraft}
-              placeholder="Enter 4–8 digit PIN"
+              placeholder={pinConfigured ? "Enter new 4–8 digit PIN" : "Enter 4–8 digit PIN"}
               placeholderTextColor={colors.muted}
               secureTextEntry
               keyboardType="numeric"
@@ -761,15 +718,25 @@ export default function Settings() {
               <Pressable
                 style={[s.syncBtn, { flex: 1 }]}
                 onPress={() => {
-                  void setAppPin(pinDraft)
-                    .then(async () => {
-                      await setAppLockEnabled(true);
-                      setPinConfigured(true);
-                      setAppLockEnabledState(true);
-                      setPinDraft("");
-                      setShowPinModal(false);
-                    })
-                    .catch((e: any) => showAlert("Invalid PIN", e?.message || "Use 4–8 digits."));
+                  const verifyAndSave = async () => {
+                    if (pinConfigured) {
+                      const check = await verifyAppPin(currentPinDraft);
+                      if (!check.valid) {
+                        showAlert("Current PIN Required", check.message || "Enter your existing PIN first.");
+                        return;
+                      }
+                    }
+                    await setAppPin(pinDraft);
+                    await setAppLockEnabled(true);
+                    setPinConfigured(true);
+                    setAppLockEnabledState(true);
+                    setCurrentPinDraft("");
+                    setPinDraft("");
+                    setShowPinModal(false);
+                  };
+                  void verifyAndSave().catch((e: any) =>
+                    showAlert("Invalid PIN", e?.message || "Use 4–8 digits.")
+                  );
                 }}
               >
                 <Text style={s.syncBtnText}>Save PIN</Text>
@@ -778,14 +745,22 @@ export default function Settings() {
                 <Pressable
                   style={[s.syncBtn, { flex: 1, backgroundColor: colors.rose }]}
                   onPress={() => {
-                    void clearAppPin().then(async () => {
+                    const verifyAndClear = async () => {
+                      const check = await verifyAppPin(currentPinDraft);
+                      if (!check.valid) {
+                        showAlert("Current PIN Required", check.message || "Enter your existing PIN to remove App PIN.");
+                        return;
+                      }
+                      await clearAppPin();
                       setPinConfigured(false);
+                      setCurrentPinDraft("");
                       if (!deviceAuthAvailable || Platform.OS === "web") {
                         await setAppLockEnabled(false);
                         setAppLockEnabledState(false);
                       }
                       setShowPinModal(false);
-                    });
+                    };
+                    void verifyAndClear().catch(() => {});
                   }}
                 >
                   <Text style={s.syncBtnText}>Remove</Text>
@@ -793,7 +768,11 @@ export default function Settings() {
               )}
               <Pressable
                 style={[s.syncBtn, { paddingHorizontal: 14, backgroundColor: colors.surface }]}
-                onPress={() => setShowPinModal(false)}
+                onPress={() => {
+                  setCurrentPinDraft("");
+                  setPinDraft("");
+                  setShowPinModal(false);
+                }}
               >
                 <Text style={[s.syncBtnText, { color: colors.text }]}>Cancel</Text>
               </Pressable>
@@ -813,166 +792,6 @@ export default function Settings() {
             <Pressable style={s.syncBtn} onPress={() => setShowPrivacyModal(false)}>
               <Text style={s.syncBtnText}>Close</Text>
             </Pressable>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Google Gemini AI Configuration Modal */}
-      <Modal visible={showGeminiModal} transparent animationType="slide" onRequestClose={() => setShowGeminiModal(false)}>
-        <View style={s.modalBackdrop}>
-          <View style={[s.modalCard, { maxHeight: "88%" }]}>
-            <Text style={[s.cardTitle, { fontSize: 17 }]}>Google Gemini AI Setup</Text>
-            <Text style={[s.cardSub, { marginTop: 4, lineHeight: 17 }]}>
-              FinanceOS routes AI requests through the signed-in Supabase Edge proxy or your optional personal Google AI Studio key (encrypted locally on this device).
-            </Text>
-
-            <ScrollView style={{ marginTop: 12, maxHeight: 360 }} showsVerticalScrollIndicator={false}>
-              <Text style={[s.cardSub, { fontWeight: "800", marginBottom: 8, textTransform: "uppercase", letterSpacing: 0.6 }]}>
-                Active Model (Interactions API)
-              </Text>
-              <View style={{ gap: 8, marginBottom: 14 }}>
-                {GEMINI_MODEL_OPTIONS.map((opt) => {
-                  const selected = geminiModelDraft === opt.id;
-                  return (
-                    <Pressable
-                      key={opt.id}
-                      style={[
-                        s.rowBtn,
-                        {
-                          marginBottom: 0,
-                          paddingVertical: 10,
-                          borderColor: selected ? colors.primary : colors.border,
-                          backgroundColor: selected ? colors.lightBlue : colors.surface,
-                        },
-                      ]}
-                      onPress={() => {
-                        setGeminiModelDraft(opt.id);
-                        void setPreferredGeminiModel(opt.id).then(() => refreshGeminiStatus());
-                      }}
-                    >
-                      <View style={{ flex: 1 }}>
-                        <Text style={[s.cardTitle, { fontSize: 13 }]}>{opt.label}</Text>
-                        <Text style={[s.cardSub, { fontSize: 10.5 }]}>{opt.subtitle}</Text>
-                      </View>
-                      <Ionicons
-                        name={selected ? "checkmark-circle" : "ellipse-outline"}
-                        size={18}
-                        color={selected ? colors.primary : colors.muted}
-                      />
-                    </Pressable>
-                  );
-                })}
-              </View>
-
-              <Text style={[s.cardSub, { fontWeight: "800", marginBottom: 4, textTransform: "uppercase", letterSpacing: 0.6 }]}>
-                {geminiHasPersonalKey ? "Replace Personal Gemini API Key" : "Personal Gemini API Key (Optional)"}
-              </Text>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <TextInput
-                  style={[s.modalInput, { flex: 1, marginVertical: 6 }]}
-                  value={geminiKeyDraft}
-                  onChangeText={setGeminiKeyDraft}
-                  placeholder={geminiHasPersonalKey ? "•••••••••••••••• (saved encrypted)" : "Paste AIza... API key"}
-                  placeholderTextColor={colors.muted}
-                  secureTextEntry={!geminiKeyVisible}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                />
-                <Pressable
-                  style={[s.rowIconBox, { height: 46, width: 46, borderWidth: 1, borderColor: colors.border }]}
-                  onPress={() => setGeminiKeyVisible((v) => !v)}
-                  accessibilityLabel={geminiKeyVisible ? "Hide API key" : "Show API key"}
-                >
-                  <Ionicons name={geminiKeyVisible ? "eye-off-outline" : "eye-outline"} size={18} color={colors.secondary} />
-                </Pressable>
-              </View>
-
-              {geminiTestFeedback ? (
-                <Text
-                  style={[
-                    s.cardSub,
-                    {
-                      marginTop: 6,
-                      padding: 10,
-                      borderRadius: 10,
-                      backgroundColor: colors.surface,
-                      color: colors.text,
-                      lineHeight: 16,
-                    },
-                  ]}
-                >
-                  {geminiTestFeedback}
-                </Text>
-              ) : null}
-            </ScrollView>
-
-            <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
-              <Pressable
-                style={[s.syncBtn, { flex: 1, backgroundColor: colors.surface }]}
-                disabled={geminiTesting}
-                onPress={() => {
-                  setGeminiTesting(true);
-                  setGeminiTestFeedback("Testing connection via Interactions API...");
-                  void verifyGeminiConnection(geminiKeyDraft.trim() || undefined, geminiModelDraft)
-                    .then((res) => setGeminiTestFeedback(res.message))
-                    .finally(() => setGeminiTesting(false));
-                }}
-              >
-                <Text style={[s.syncBtnText, { color: colors.text }]}>
-                  {geminiTesting ? "Testing…" : "Test Key / Proxy"}
-                </Text>
-              </Pressable>
-
-              <Pressable
-                style={[s.syncBtn, { flex: 1, opacity: geminiSaving ? 0.6 : 1 }]}
-                disabled={geminiSaving}
-                onPress={() => {
-                  const candidate = geminiKeyDraft.trim();
-                  setGeminiSaving(true);
-                  const actionPromise = candidate
-                    ? setPersonalGeminiApiKey(candidate, geminiModelDraft)
-                    : setPreferredGeminiModel(geminiModelDraft);
-                  void actionPromise
-                    .then(async () => {
-                      await refreshGeminiStatus();
-                      setGeminiKeyDraft("");
-                      setShowGeminiModal(false);
-                      showAlert(
-                        "Gemini AI Updated",
-                        candidate
-                          ? `Encrypted personal Gemini key saved with ${geminiModelDraft}.`
-                          : `Preferred model set to ${geminiModelDraft}.`
-                      );
-                    })
-                    .catch((e: any) => showAlert("Invalid Gemini Key", e?.message || "Could not save Gemini configuration."))
-                    .finally(() => setGeminiSaving(false));
-                }}
-              >
-                <Text style={s.syncBtnText}>{geminiSaving ? "Saving…" : "Save"}</Text>
-              </Pressable>
-            </View>
-
-            <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
-              {geminiHasPersonalKey && (
-                <Pressable
-                  style={[s.syncBtn, { flex: 1, backgroundColor: colors.rose }]}
-                  onPress={() => {
-                    void clearPersonalGeminiApiKey().then(async () => {
-                      await refreshGeminiStatus();
-                      setGeminiTestFeedback("Removed personal Gemini API key from this device.");
-                    });
-                  }}
-                >
-                  <Text style={s.syncBtnText}>Remove Key</Text>
-                </Pressable>
-              )}
-              <Pressable
-                style={[s.syncBtn, { flex: 1, backgroundColor: colors.surface }]}
-                onPress={() => setShowGeminiModal(false)}
-              >
-                <Text style={[s.syncBtnText, { color: colors.text }]}>Close</Text>
-              </Pressable>
-            </View>
           </View>
         </View>
       </Modal>

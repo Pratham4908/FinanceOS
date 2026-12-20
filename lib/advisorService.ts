@@ -1,13 +1,16 @@
-import { GoogleGenAI } from "@google/genai";
+import { Platform } from "react-native";
 import { CustomCategory, getAllCategories } from "./categories";
-import { CopilotMessage, buildFinancialSnapshot, processFinancialQuery } from "./copilotEngine";
+import {
+  AdvisorMessage,
+  buildFinancialSnapshot,
+  processFinancialQuery,
+} from "./copilotEngine";
 import { isIncomeCashflowTransaction, isSameLocalMonth } from "./finance";
 import {
-  DEFAULT_GEMINI_MODEL,
-  FAST_GEMINI_MODEL,
-  GeminiModelId,
-  getGeminiConfig,
-} from "./geminiConfig";
+  AdvisorModelId,
+  MODEL_FALLBACK_ORDER,
+  getAdvisorConfig,
+} from "./advisorConfig";
 import { createId } from "./id";
 import { useFinanceStore } from "./store";
 import { supabase } from "./supabase";
@@ -15,11 +18,11 @@ import { Account, Transaction, TransactionType } from "./types";
 import { parseVoiceTranscript } from "./voiceParser";
 import { VoiceLanguage, VoiceTransactionDraft } from "./voiceTypes";
 
-export type AiProviderMode = "gemini_live" | "on_device_deterministic";
-export type GeminiConnectionSource = "personal_key" | "supabase_edge" | "on_device";
+export type AdvisorProviderMode = "live" | "on_device";
+export type AdvisorConnectionSource = "direct_key" | "web_proxy" | "on_device";
 
-type GeminiTaskType =
-  | "copilot_qa"
+type AdvisorTaskType =
+  | "advisor_qa"
   | "voice_parse"
   | "anomaly_and_budget_insights"
   | "nl_transaction_search"
@@ -52,8 +55,10 @@ export interface MinimizedFinancialContext {
 export const INVESTMENT_INFORMATIONAL_DISCLAIMER =
   "Informational only: portfolio values reflect manually entered or locally tracked records in FinanceOS and do not guarantee future returns or constitute financial advice.";
 
+const INTERACTIONS_ENDPOINT = "https://generativelanguage.googleapis.com/v1/interactions";
+const REQUEST_TIMEOUT_MS = 14_000;
 const CLIENT_RATE_WINDOW_MS = 60_000;
-const CLIENT_MAX_CALLS_PER_MINUTE = 15;
+const CLIENT_MAX_CALLS_PER_MINUTE = 18;
 const clientCallHistory: number[] = [];
 
 function checkClientRateLimit(): boolean {
@@ -79,21 +84,14 @@ function stripJsonFences(text: string): string {
   return trimmed;
 }
 
-function selectModelForTask(task: GeminiTaskType, preferredModel: GeminiModelId): GeminiModelId {
-  if (task === "nl_transaction_search" || task === "voice_parse" || task === "receipt_scan") {
-    return preferredModel === "gemini-4-hydrogen" ? FAST_GEMINI_MODEL : preferredModel;
-  }
-  return preferredModel || DEFAULT_GEMINI_MODEL;
-}
-
-function buildSystemInstruction(task: GeminiTaskType): string {
+function buildSystemInstruction(task: AdvisorTaskType): string {
   const baseGuardrails =
-    "You are FinanceOS 2.0 Copilot. Respond ONLY in valid JSON matching the requested schema. " +
+    "You are FinanceOS Wealth Advisor. Respond ONLY in valid JSON matching the requested schema. " +
     "Never invent figures, balances, returns, or transactions; cite ONLY values present in the user-provided financialContext or image. " +
     "For investment topics, include an informational disclaimer stating insights are informational only and do not predict or guarantee returns.";
 
   switch (task) {
-    case "copilot_qa":
+    case "advisor_qa":
       return (
         baseGuardrails +
         " Answer clearly in Indian Rupee formatting (₹) using strictly grounded ledger numbers."
@@ -126,9 +124,9 @@ function buildSystemInstruction(task: GeminiTaskType): string {
   }
 }
 
-function buildResponseSchema(task: GeminiTaskType): Record<string, unknown> {
+function buildResponseSchema(task: AdvisorTaskType): Record<string, unknown> {
   switch (task) {
-    case "copilot_qa":
+    case "advisor_qa":
       return {
         type: "object",
         properties: {
@@ -250,18 +248,21 @@ function buildResponseSchema(task: GeminiTaskType): Record<string, unknown> {
   }
 }
 
-function extractSdkOutputText(interaction: any): string | null {
+function extractInteractionOutputText(interaction: Record<string, unknown> | null): string | null {
   if (!interaction) return null;
   if (typeof interaction.output_text === "string" && interaction.output_text.trim()) {
     return interaction.output_text;
   }
   const steps = Array.isArray(interaction.steps) ? interaction.steps : [];
   for (let idx = steps.length - 1; idx >= 0; idx--) {
-    const step = steps[idx];
+    const step = steps[idx] as Record<string, unknown> | undefined;
     if (step?.type !== "model_output") continue;
     const content = Array.isArray(step.content) ? step.content : [];
     const joined = content
-      .map((part: any) => (part?.type === "text" && typeof part.text === "string" ? part.text : ""))
+      .map((part) => {
+        const p = part as Record<string, unknown> | undefined;
+        return p?.type === "text" && typeof p.text === "string" ? p.text : "";
+      })
       .filter(Boolean)
       .join("");
     if (joined.trim()) return joined;
@@ -271,7 +272,7 @@ function extractSdkOutputText(interaction: any): string | null {
 
 /**
  * Strips sensitive identifiers (account numbers, emails, phone numbers, raw SMS text)
- * before any backend or personal-key Gemini API call.
+ * before any remote Wealth Advisor request.
  */
 export function buildMinimizedFinancialContext(
   state: ReturnType<typeof useFinanceStore.getState>,
@@ -316,38 +317,55 @@ export function buildMinimizedFinancialContext(
   };
 }
 
-type GeminiTaskResult<T> = {
+type AdvisorTaskResult<T> = {
   data: T;
-  source: Exclude<GeminiConnectionSource, "on_device">;
-  model: string;
+  source: Exclude<AdvisorConnectionSource, "on_device">;
+  model: AdvisorModelId;
   interactionId: string | null;
 };
 
-async function invokeGeminiWithPersonalKey<T = any>(
-  task: GeminiTaskType,
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs = REQUEST_TIMEOUT_MS
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      ...init,
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function invokeAdvisorTask<T = any>(
+  task: AdvisorTaskType,
   query: string,
   financialContext: Record<string, unknown>,
   options?: {
-    apiKey?: string;
-    preferredModel?: GeminiModelId;
     previousInteractionId?: string;
     imageBase64?: string;
     imageMimeType?: string;
   }
-): Promise<GeminiTaskResult<T> | null> {
-  const cfg = await getGeminiConfig();
-  const apiKey = (options?.apiKey || cfg.apiKey || "").trim();
-  if (!apiKey) return null;
+): Promise<AdvisorTaskResult<T> | null> {
+  const cfg = getAdvisorConfig();
+  const isWebBrowser = Platform.OS === "web" && typeof window !== "undefined";
 
-  const model = selectModelForTask(task, options?.preferredModel || cfg.preferredModel);
-  const ai = new GoogleGenAI({ apiKey });
+  if (!cfg.apiKey && !isWebBrowser) {
+    return null;
+  }
+
+  if (!checkClientRateLimit()) return null;
 
   const textPayload = JSON.stringify({
     query: query.slice(0, 1600),
     financialContext,
   });
 
-  const input: any =
+  const input: unknown =
     task === "receipt_scan" && options?.imageBase64 && options?.imageMimeType
       ? [
           { type: "text", text: textPayload },
@@ -359,12 +377,11 @@ async function invokeGeminiWithPersonalKey<T = any>(
         ]
       : textPayload;
 
-  const interaction = await ai.interactions.create({
-    model,
+  const baseBody = {
     input,
     system_instruction: buildSystemInstruction(task),
-    store: task === "copilot_qa",
-    ...(task === "copilot_qa" && options?.previousInteractionId
+    store: task === "advisor_qa",
+    ...(task === "advisor_qa" && options?.previousInteractionId
       ? { previous_interaction_id: options.previousInteractionId }
       : {}),
     generation_config: {
@@ -376,264 +393,167 @@ async function invokeGeminiWithPersonalKey<T = any>(
       mime_type: "application/json",
       schema: buildResponseSchema(task),
     },
-  });
-
-  const text = extractSdkOutputText(interaction);
-  if (!text) return null;
-  const parsed = JSON.parse(stripJsonFences(text)) as T;
-  return {
-    data: parsed,
-    source: "personal_key",
-    model,
-    interactionId: typeof interaction?.id === "string" ? interaction.id : null,
   };
-}
 
-async function invokeGeminiTask<T = any>(
-  task: GeminiTaskType,
-  query: string,
-  financialContext: Record<string, unknown>,
-  options?: {
-    previousInteractionId?: string;
-    imageBase64?: string;
-    imageMimeType?: string;
-  }
-): Promise<GeminiTaskResult<T> | null> {
-  const cfg = await getGeminiConfig();
-  const model = selectModelForTask(task, cfg.preferredModel);
-
-  // Check whether any live Gemini transport exists before consuming client rate-limit budget
-  let sessionToken: string | null = null;
-  if (!cfg.apiKey && supabase) {
+  // On hosted Web without a client bundle key, use the same-origin Vercel API route
+  if (isWebBrowser && !cfg.apiKey) {
     try {
-      const sessionRes = await supabase.auth.getSession();
-      sessionToken = sessionRes.data?.session?.access_token ?? null;
+      let token: string | null = null;
+      if (supabase) {
+        const sessionRes = await supabase.auth.getSession().catch(() => null);
+        token = sessionRes?.data?.session?.access_token ?? null;
+      }
+      const proxyRes = await fetchWithTimeout("/api/advisor", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          task,
+          payload: baseBody,
+          ...(task === "receipt_scan"
+            ? {
+                imageBase64: options?.imageBase64,
+                imageMimeType: options?.imageMimeType,
+              }
+            : {}),
+        }),
+      });
+      if (proxyRes.ok) {
+        const json = (await proxyRes.json()) as {
+          ok?: boolean;
+          data?: T;
+          model?: AdvisorModelId;
+          interactionId?: string | null;
+        };
+        if (json?.ok && json.data) {
+          return {
+            data: json.data,
+            source: "web_proxy",
+            model: json.model || cfg.preferredModel,
+            interactionId: typeof json.interactionId === "string" ? json.interactionId : null,
+          };
+        }
+      }
     } catch {
-      sessionToken = null;
+      // Fall back cleanly to on-device computation
     }
-  }
-
-  if (!cfg.apiKey && !sessionToken) {
     return null;
   }
 
-  if (!checkClientRateLimit()) return null;
+  if (!cfg.apiKey) return null;
 
-  // Prefer user's encrypted personal Gemini key when explicitly configured on-device
-  if (cfg.apiKey) {
+  for (const model of MODEL_FALLBACK_ORDER) {
     try {
-      const direct = await invokeGeminiWithPersonalKey<T>(task, query, financialContext, {
-        apiKey: cfg.apiKey,
-        preferredModel: cfg.preferredModel,
-        previousInteractionId: options?.previousInteractionId,
-        imageBase64: options?.imageBase64,
-        imageMimeType: options?.imageMimeType,
-      });
-      if (direct) return direct;
-    } catch {
-      // Fall through cleanly to Edge Function or local deterministic fallback
-    }
-  }
-
-  if (supabase && sessionToken) {
-    try {
-      const { data, error } = await supabase.functions.invoke("gemini-copilot", {
-        body: {
-          task,
-          query,
-          model,
-          previousInteractionId: options?.previousInteractionId,
-          imageBase64: options?.imageBase64,
-          imageMimeType: options?.imageMimeType,
-          financialContext,
-        },
-      });
-
-      if (!error && data?.ok === true && data.data) {
-        return {
-          data: data.data as T,
-          source: "supabase_edge",
-          model: typeof data.model === "string" ? data.model : model,
-          interactionId: typeof data.interactionId === "string" ? data.interactionId : null,
-        };
+      const headers: Record<string, string> = {
+        "content-type": "application/json",
+        "x-goog-api-key": cfg.apiKey,
+        "api-revision": "2026-05-20",
+      };
+      if (cfg.projectNumber) {
+        headers["x-goog-user-project"] = cfg.projectNumber;
       }
+
+      const response = await fetchWithTimeout(INTERACTIONS_ENDPOINT, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          ...baseBody,
+          model,
+        }),
+      });
+
+      if (response.status === 429 || response.status === 503 || response.status === 504) {
+        continue;
+      }
+      if (!response.ok) {
+        return null;
+      }
+
+      const interaction = (await response.json()) as Record<string, unknown>;
+      const rawOutput = extractInteractionOutputText(interaction);
+      if (!rawOutput) continue;
+
+      const parsed = JSON.parse(stripJsonFences(rawOutput)) as T;
+      return {
+        data: parsed,
+        source: "direct_key",
+        model,
+        interactionId: typeof interaction?.id === "string" ? interaction.id : null,
+      };
     } catch {
-      // Fall back cleanly to on-device engine
+      // Retry next model or fall back cleanly on offline/network errors
     }
   }
 
   return null;
 }
 
-export async function getActiveGeminiStatus(): Promise<{
+export function getActiveAdvisorStatus(): {
   configured: boolean;
-  source: GeminiConnectionSource;
-  model: GeminiModelId;
-  hasPersonalKey: boolean;
-  hasSupabaseSession: boolean;
-}> {
-  const cfg = await getGeminiConfig();
-  let hasSupabaseSession = false;
-  if (supabase) {
-    try {
-      const session = await supabase.auth.getSession();
-      hasSupabaseSession = Boolean(session.data?.session?.access_token);
-    } catch {
-      hasSupabaseSession = false;
-    }
-  }
-
-  const source: GeminiConnectionSource = cfg.hasPersonalKey
-    ? "personal_key"
-    : hasSupabaseSession
-    ? "supabase_edge"
+  source: AdvisorConnectionSource;
+  model: AdvisorModelId;
+  projectNumber: string | null;
+} {
+  const cfg = getAdvisorConfig();
+  const isWebBrowser = Platform.OS === "web" && typeof window !== "undefined";
+  const source: AdvisorConnectionSource = cfg.apiKey
+    ? "direct_key"
+    : isWebBrowser
+    ? "web_proxy"
     : "on_device";
 
   return {
-    configured: cfg.hasPersonalKey || hasSupabaseSession,
+    configured: Boolean(cfg.apiKey),
     source,
     model: cfg.preferredModel,
-    hasPersonalKey: cfg.hasPersonalKey,
-    hasSupabaseSession,
+    projectNumber: cfg.projectNumber,
   };
 }
 
-export async function verifyGeminiConnection(
-  candidateApiKey?: string,
-  preferredModel?: GeminiModelId
-): Promise<{
-  ok: boolean;
-  source: GeminiConnectionSource;
-  model: GeminiModelId;
-  message: string;
-}> {
-  const cfg = await getGeminiConfig();
-  const key = (candidateApiKey ?? cfg.apiKey ?? "").trim();
-  const targetModel = preferredModel || cfg.preferredModel;
-
-  if (key) {
-    try {
-      const ai = new GoogleGenAI({ apiKey: key });
-      const res = await ai.interactions.create({
-        model: targetModel,
-        input: 'Respond with JSON {"ready": true}',
-        store: false,
-        generation_config: { temperature: 0, max_output_tokens: 32 },
-        response_format: {
-          type: "text",
-          mime_type: "application/json",
-          schema: {
-            type: "object",
-            properties: { ready: { type: "boolean" } },
-            required: ["ready"],
-          },
-        },
-      });
-      const text = extractSdkOutputText(res);
-      if (text) {
-        return {
-          ok: true,
-          source: "personal_key",
-          model: targetModel,
-          message: `Connected directly via @google/genai (${targetModel}).`,
-        };
-      }
-      return {
-        ok: false,
-        source: "personal_key",
-        model: targetModel,
-        message: "Gemini responded without output text. Check your API key permissions.",
-      };
-    } catch (error) {
-      return {
-        ok: false,
-        source: "personal_key",
-        model: targetModel,
-        message: error instanceof Error ? error.message : "Could not authenticate with Google Gemini API.",
-      };
-    }
-  }
-
-  if (supabase) {
-    try {
-      const sessionRes = await supabase.auth.getSession();
-      if (sessionRes.data?.session?.access_token) {
-        const { data, error } = await supabase.functions.invoke("gemini-copilot", {
-          body: { task: "health_check", model: targetModel },
-        });
-        if (!error && data?.ok === true) {
-          return {
-            ok: true,
-            source: "supabase_edge",
-            model: targetModel,
-            message: `Supabase Gemini proxy (${targetModel}) is active.`,
-          };
-        }
-        return {
-          ok: false,
-          source: "supabase_edge",
-          model: targetModel,
-          message:
-            (data && typeof data.error === "string" && data.error) ||
-            error?.message ||
-            "Supabase Edge Function gemini-copilot is not reachable or lacks GEMINI_API_KEY.",
-        };
-      }
-    } catch (error) {
-      return {
-        ok: false,
-        source: "supabase_edge",
-        model: targetModel,
-        message: error instanceof Error ? error.message : "Could not reach Supabase Gemini proxy.",
-      };
-    }
-  }
-
-  return {
-    ok: false,
-    source: "on_device",
-    model: targetModel,
-    message: "No personal Gemini API key or active Supabase session is configured yet.",
-  };
-}
-
-export async function askGeminiFinancialCopilot(
+export async function askWealthAdvisor(
   query: string,
   state: ReturnType<typeof useFinanceStore.getState> = useFinanceStore.getState(),
   options?: { previousInteractionId?: string }
 ): Promise<{
-  message: CopilotMessage;
-  provider: AiProviderMode;
-  source: GeminiConnectionSource;
+  message: AdvisorMessage;
+  provider: AdvisorProviderMode;
+  source: AdvisorConnectionSource;
   model?: string;
   interactionId?: string | null;
 }> {
   const cleanQuery = (query || "").trim();
   const context = buildMinimizedFinancialContext(state);
 
-  const live = await invokeGeminiTask<{
+  const live = await invokeAdvisorTask<{
     summary?: string;
     metrics?: Array<{ label: string; value: string; color?: "green" | "blue" | "gold" | "rose" | "purple" }>;
     recommendations?: string[];
     followUps?: string[];
     disclaimer?: string;
-  }>("copilot_qa", cleanQuery, context as unknown as Record<string, unknown>, {
+  }>("advisor_qa", cleanQuery, context as unknown as Record<string, unknown>, {
     previousInteractionId: options?.previousInteractionId,
   });
 
   if (live?.data && typeof live.data.summary === "string" && live.data.summary.trim().length > 0) {
-    const recs = Array.isArray(live.data.recommendations) && live.data.recommendations.length
-      ? `\n\n${live.data.recommendations.map((r) => `• ${r}`).join("\n")}`
-      : "";
-    const disc = live.data.disclaimer || (/invest|portfolio|stock|mutual|fd/i.test(cleanQuery) ? `\n\n${INVESTMENT_INFORMATIONAL_DISCLAIMER}` : "");
+    const recs =
+      Array.isArray(live.data.recommendations) && live.data.recommendations.length
+        ? `\n\n${live.data.recommendations.map((r) => `• ${r}`).join("\n")}`
+        : "";
+    const disc =
+      live.data.disclaimer ||
+      (/invest|portfolio|stock|mutual|fd/i.test(cleanQuery)
+        ? `\n\n${INVESTMENT_INFORMATIONAL_DISCLAIMER}`
+        : "");
     return {
-      provider: "gemini_live",
+      provider: "live",
       source: live.source,
       model: live.model,
       interactionId: live.interactionId,
       message: {
-        id: `gemini_${createId()}`,
-        sender: "copilot",
+        id: `adv_${createId()}`,
+        sender: "advisor",
         timestamp: new Date().toISOString(),
         text: `${live.data.summary.trim()}${recs}${disc ? `\n\n${disc}` : ""}`,
         metrics: Array.isArray(live.data.metrics) ? live.data.metrics.slice(0, 4) : undefined,
@@ -642,10 +562,9 @@ export async function askGeminiFinancialCopilot(
     };
   }
 
-  // Deterministic grounded fallback using exact FinanceOS ledger figures
   const localMsg = processFinancialQuery(cleanQuery, state);
   return {
-    provider: "on_device_deterministic",
+    provider: "on_device",
     source: "on_device",
     message: localMsg,
   };
@@ -668,8 +587,8 @@ export interface NaturalLanguageSearchResult {
   matches: Transaction[];
   filters: NaturalLanguageSearchFilters;
   explanation: string;
-  provider: AiProviderMode;
-  source?: GeminiConnectionSource;
+  provider: AdvisorProviderMode;
+  source?: AdvisorConnectionSource;
 }
 
 export function extractDeterministicSearchFilters(
@@ -787,7 +706,7 @@ export async function searchTransactionsNaturalLanguage(
   const localFilters = extractDeterministicSearchFilters(query, now);
   const context = buildMinimizedFinancialContext(state, now);
 
-  const live = await invokeGeminiTask<{
+  const live = await invokeAdvisorTask<{
     explanation?: string;
     filters?: Partial<NaturalLanguageSearchFilters>;
   }>("nl_transaction_search", query, context as unknown as Record<string, unknown>);
@@ -811,7 +730,7 @@ export async function searchTransactionsNaturalLanguage(
   return {
     matches,
     filters,
-    provider: live?.data?.filters ? "gemini_live" : "on_device_deterministic",
+    provider: live?.data?.filters ? "live" : "on_device",
     source: live?.data?.filters ? live.source : "on_device",
     explanation:
       live?.data?.explanation ||
@@ -820,8 +739,8 @@ export async function searchTransactionsNaturalLanguage(
 }
 
 export interface SmartIntelligenceReport {
-  provider: AiProviderMode;
-  source?: GeminiConnectionSource;
+  provider: AdvisorProviderMode;
+  source?: AdvisorConnectionSource;
   anomalies: Array<{ title: string; detail: string; severity: "info" | "warning" | "critical" }>;
   budgetRecommendations: string[];
   recurringCandidates: Array<{ merchant: string; averageAmount: number; occurrences: number }>;
@@ -860,7 +779,8 @@ export function computeLocalSmartIntelligence(
 
   const budgetRecommendations: string[] = [];
   for (const budget of state.budgets || []) {
-    const spent = snap.topCategories.find((c) => c.category.toLowerCase() === budget.category.toLowerCase())?.amount ?? 0;
+    const spent =
+      snap.topCategories.find((c) => c.category.toLowerCase() === budget.category.toLowerCase())?.amount ?? 0;
     if (budget.monthlyLimit > 0 && spent > budget.monthlyLimit) {
       budgetRecommendations.push(
         `${budget.category} exceeded its ₹${budget.monthlyLimit.toLocaleString("en-IN")} monthly limit by ₹${(spent - budget.monthlyLimit).toLocaleString("en-IN")}.`
@@ -928,7 +848,7 @@ export async function generateSmartFinancialIntelligence(
   const local = computeLocalSmartIntelligence(state);
   const context = buildMinimizedFinancialContext(state);
 
-  const live = await invokeGeminiTask<{
+  const live = await invokeAdvisorTask<{
     anomalies?: Array<{ title: string; detail: string; severity: "info" | "warning" | "critical" }>;
     budgetRecommendations?: string[];
     disclaimer?: string;
@@ -936,7 +856,7 @@ export async function generateSmartFinancialIntelligence(
 
   if (live?.data) {
     return {
-      provider: "gemini_live",
+      provider: "live",
       source: live.source,
       anomalies: Array.isArray(live.data.anomalies) && live.data.anomalies.length ? live.data.anomalies : local.anomalies,
       budgetRecommendations:
@@ -950,15 +870,15 @@ export async function generateSmartFinancialIntelligence(
   }
 
   return {
-    provider: "on_device_deterministic",
+    provider: "on_device",
     source: "on_device",
     ...local,
   };
 }
 
 export interface FinancialReportBrief {
-  provider: AiProviderMode;
-  source: GeminiConnectionSource;
+  provider: AdvisorProviderMode;
+  source: AdvisorConnectionSource;
   model?: string;
   title: string;
   highlights: string[];
@@ -967,14 +887,14 @@ export interface FinancialReportBrief {
   disclaimer: string;
 }
 
-export async function generateFinancialReportWithGemini(
+export async function generateExecutiveFinancialReport(
   state: ReturnType<typeof useFinanceStore.getState> = useFinanceStore.getState(),
   periodLabel = "Current Period"
 ): Promise<FinancialReportBrief> {
   const context = buildMinimizedFinancialContext(state);
   const localIntel = computeLocalSmartIntelligence(state);
 
-  const live = await invokeGeminiTask<{
+  const live = await invokeAdvisorTask<{
     title?: string;
     highlights?: string[];
     risks?: string[];
@@ -988,7 +908,7 @@ export async function generateFinancialReportWithGemini(
 
   if (live?.data && Array.isArray(live.data.highlights) && live.data.highlights.length > 0) {
     return {
-      provider: "gemini_live",
+      provider: "live",
       source: live.source,
       model: live.model,
       title: live.data.title || `${periodLabel} Executive Summary`,
@@ -999,13 +919,14 @@ export async function generateFinancialReportWithGemini(
     };
   }
 
-  const savingsRate = context.thisMonthIncome > 0
-    ? Math.round(((context.thisMonthIncome - context.thisMonthExpense) / context.thisMonthIncome) * 100)
-    : 0;
+  const savingsRate =
+    context.thisMonthIncome > 0
+      ? Math.round(((context.thisMonthIncome - context.thisMonthExpense) / context.thisMonthIncome) * 100)
+      : 0;
   return {
-    provider: "on_device_deterministic",
+    provider: "on_device",
     source: "on_device",
-    title: `${periodLabel} Deterministic Summary`,
+    title: `${periodLabel} Ledger Summary`,
     highlights: [
       localIntel.monthlySummary,
       `Estimated monthly savings rate: ${savingsRate}% · Net worth: ₹${context.netWorth.toLocaleString("en-IN")}.`,
@@ -1019,7 +940,7 @@ export async function generateFinancialReportWithGemini(
   };
 }
 
-export async function parseVoiceTranscriptWithGemini(
+export async function parseVoiceTranscriptSmart(
   transcript: string,
   options?: {
     accounts?: Account[];
@@ -1028,14 +949,14 @@ export async function parseVoiceTranscriptWithGemini(
   }
 ): Promise<{
   items: VoiceTransactionDraft[];
-  provider: AiProviderMode;
-  source: GeminiConnectionSource;
+  provider: AdvisorProviderMode;
+  source: AdvisorConnectionSource;
 }> {
   const localParsed = parseVoiceTranscript(transcript, options);
   const categories = getAllCategories(options?.customCategories ?? []).map((c) => c.name);
   const accountOptions = (options?.accounts ?? []).map((a) => ({ id: a.id, type: a.type, name: a.name }));
 
-  const live = await invokeGeminiTask<{
+  const live = await invokeAdvisorTask<{
     items?: Array<{
       type?: TransactionType;
       amount?: number | null;
@@ -1048,23 +969,20 @@ export async function parseVoiceTranscriptWithGemini(
       date?: string;
       requiresConfirmation?: boolean;
     }>;
-  }>(
-    "voice_parse",
-    transcript,
-    {
-      availableCategories: categories,
-      accountTypes: accountOptions.map((a) => a.type),
-      languageHint: options?.languageHint ?? "auto",
-      todayIso: new Date().toISOString().slice(0, 10),
-    }
-  );
+  }>("voice_parse", transcript, {
+    availableCategories: categories,
+    accountTypes: accountOptions.map((a) => a.type),
+    languageHint: options?.languageHint ?? "auto",
+    todayIso: new Date().toISOString().slice(0, 10),
+  });
 
   if (live?.data && Array.isArray(live.data.items) && live.data.items.length > 0) {
     const defaultAccountId = options?.accounts?.[0]?.id;
     const mapped: VoiceTransactionDraft[] = live.data.items.map((item) => {
-      const amount = typeof item.amount === "number" && Number.isFinite(item.amount) && item.amount > 0
-        ? item.amount
-        : null;
+      const amount =
+        typeof item.amount === "number" && Number.isFinite(item.amount) && item.amount > 0
+          ? item.amount
+          : null;
       const description = (item.description || item.merchant || "Voice Transaction").trim();
       const missingFields: VoiceTransactionDraft["missingFields"] = [];
       if (!amount) missingFields.push("amount");
@@ -1098,21 +1016,21 @@ export async function parseVoiceTranscriptWithGemini(
 
     return {
       items: mapped,
-      provider: "gemini_live",
+      provider: "live",
       source: live.source,
     };
   }
 
   return {
     items: localParsed.items,
-    provider: "on_device_deterministic",
+    provider: "on_device",
     source: "on_device",
   };
 }
 
 export interface ScannedReceiptResult {
-  provider: AiProviderMode;
-  source: GeminiConnectionSource;
+  provider: AdvisorProviderMode;
+  source: AdvisorConnectionSource;
   merchant: string | null;
   amount: number | null;
   date: string | null;
@@ -1123,7 +1041,7 @@ export interface ScannedReceiptResult {
   confidence: number;
 }
 
-export async function scanReceiptWithGemini(
+export async function scanReceiptSmart(
   imageBase64: string,
   mimeType: string,
   customCategories: CustomCategory[] = []
@@ -1135,7 +1053,7 @@ export async function scanReceiptWithGemini(
   }
 
   const allowedCategories = getAllCategories(customCategories).map((c) => c.name);
-  const live = await invokeGeminiTask<{
+  const live = await invokeAdvisorTask<{
     merchant?: string | null;
     amount?: number | null;
     date?: string | null;
@@ -1160,12 +1078,13 @@ export async function scanReceiptWithGemini(
   if (!live?.data) return null;
 
   return {
-    provider: "gemini_live",
+    provider: "live",
     source: live.source,
     merchant: typeof live.data.merchant === "string" && live.data.merchant.trim() ? live.data.merchant.trim() : null,
-    amount: typeof live.data.amount === "number" && Number.isFinite(live.data.amount) && live.data.amount > 0
-      ? live.data.amount
-      : null,
+    amount:
+      typeof live.data.amount === "number" && Number.isFinite(live.data.amount) && live.data.amount > 0
+        ? live.data.amount
+        : null,
     date: typeof live.data.date === "string" && live.data.date.trim() ? live.data.date.trim() : null,
     category: typeof live.data.category === "string" && live.data.category.trim() ? live.data.category.trim() : "Other",
     paymentMethod:
@@ -1175,7 +1094,7 @@ export async function scanReceiptWithGemini(
     itemsSummary:
       typeof live.data.itemsSummary === "string" && live.data.itemsSummary.trim()
         ? live.data.itemsSummary.trim()
-        : "Receipt scanned with Gemini AI",
+        : "Receipt details extracted",
     suggestedTags: Array.isArray(live.data.suggestedTags)
       ? live.data.suggestedTags
           .map((t) => String(t).trim())

@@ -1,4 +1,4 @@
-import { Platform } from "react-native";
+import { NativeModules, Platform } from "react-native";
 import Constants from "expo-constants";
 import * as FileSystem from "expo-file-system";
 import * as IntentLauncher from "expo-intent-launcher";
@@ -203,6 +203,19 @@ export async function downloadAndInstallApk(
           success: false,
           error: "Update manifest checksum format is invalid.",
         };
+      }
+      const nativeCapture = NativeModules?.FinanceNotificationCapture as
+        | { computeFileSha256?: (uri: string) => Promise<string> }
+        | undefined;
+      if (typeof nativeCapture?.computeFileSha256 === "function") {
+        const actualSha256 = (await nativeCapture.computeFileSha256(downloadResult.uri)).trim().toLowerCase();
+        if (!actualSha256 || actualSha256 !== normalizedExpected) {
+          await FileSystem.deleteAsync(downloadResult.uri, { idempotent: true }).catch(() => {});
+          return {
+            success: false,
+            error: "Downloaded APK failed SHA-256 integrity verification and was discarded.",
+          };
+        }
       }
     }
 

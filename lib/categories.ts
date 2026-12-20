@@ -1,3 +1,4 @@
+import { getPrivateStorageKey, getPrivateStorageUserId } from "./privateStorage";
 import { readSecureLedger, writeSecureLedger } from "./secureLedgerStorage";
 import { TransactionType } from "./types";
 
@@ -362,8 +363,12 @@ export function getAllCategories(customCategories: CustomCategory[] = []): Array
 }
 
 export async function getCustomCategories(): Promise<CustomCategory[]> {
+  const key = getPrivateStorageKey(CUSTOM_CATEGORIES_KEY);
   try {
-    const { data } = await readSecureLedger<CustomCategory[]>(CUSTOM_CATEGORIES_KEY);
+    let { data } = await readSecureLedger<CustomCategory[]>(key);
+    if (!Array.isArray(data) && getPrivateStorageUserId() === null) {
+      data = (await readSecureLedger<CustomCategory[]>(CUSTOM_CATEGORIES_KEY)).data;
+    }
     return Array.isArray(data) ? data : [];
   } catch {
     return [];
@@ -394,13 +399,13 @@ export async function addCustomCategory(input: {
       ),
     },
   ];
-  await writeSecureLedger(CUSTOM_CATEGORIES_KEY, next);
+  await writeSecureLedger(getPrivateStorageKey(CUSTOM_CATEGORIES_KEY), next);
   return next;
 }
 
 export async function removeCustomCategory(id: string): Promise<CustomCategory[]> {
   const existing = await getCustomCategories();
   const next = existing.filter((c) => c.id !== id);
-  await writeSecureLedger(CUSTOM_CATEGORIES_KEY, next);
+  await writeSecureLedger(getPrivateStorageKey(CUSTOM_CATEGORIES_KEY), next);
   return next;
 }

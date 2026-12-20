@@ -1,7 +1,6 @@
 import {
   AMBIENT_MOODS,
   resolveTimeOfDay,
-  AmbientMoodId,
 } from "../constants/ambientTheme";
 import { AmbientTimeThemeModal } from "../components/AmbientTimeThemeModal";
 

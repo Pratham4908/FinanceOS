@@ -1,4 +1,5 @@
 import { Platform } from "react-native";
+import { getPrivateStorageKey, getPrivateStorageUserId } from "./privateStorage";
 import { readSecureLedger, writeSecureLedger } from "./secureLedgerStorage";
 import {
   getNativeSenderRules,
@@ -10,6 +11,10 @@ const SYNC_LOGS_STORAGE_KEY = "financeos_sms_sync_logs_v2";
 const FAILED_DIAGNOSTICS_STORAGE_KEY = "financeos_sms_failed_diagnostics_v2";
 const MAX_SYNC_LOGS = 120;
 const MAX_FAILED_DIAGNOSTICS = 100;
+
+function scopedRulesKey(baseKey: string): string {
+  return getPrivateStorageKey(baseKey);
+}
 
 export type SenderTrustLevel =
   | "trusted_bank"
@@ -134,7 +139,13 @@ const DEFAULT_RULES: SmsSenderRules = {
 };
 
 let rulesCache: SmsSenderRules | null = null;
+let rulesCacheUserId: string | null | undefined = undefined;
 const ruleListeners = new Set<(rules: SmsSenderRules) => void>();
+
+export function resetCachedSmsSenderRules(): void {
+  rulesCache = null;
+  rulesCacheUserId = undefined;
+}
 
 export function normalizeSenderIdentifier(sender: string): string {
   const trimmed = (sender || "").trim().toUpperCase();
@@ -174,7 +185,11 @@ export function verifySmsSender(
   const rawSender = (sender || "").trim();
   const normalized = normalizeSenderIdentifier(rawSender);
   const dltEntityCode = extractDltHeaderEntity(rawSender);
-  const rules = options?.rules ?? rulesCache ?? DEFAULT_RULES;
+  const activeUserId = getPrivateStorageUserId();
+  const effectiveRules =
+    options?.rules ??
+    (rulesCache && rulesCacheUserId === activeUserId ? rulesCache : DEFAULT_RULES);
+  const rules = effectiveRules;
   const packageName = options?.packageName;
 
   if (rules.blockedSenders.some((entry) => matchesRuleToken(rawSender, normalized, entry))) {
@@ -294,8 +309,14 @@ export async function syncSenderRulesToNative(rules: SmsSenderRules): Promise<vo
 }
 
 export async function getSmsSenderRules(): Promise<SmsSenderRules> {
+  const activeUserId = getPrivateStorageUserId();
+  const scopedKey = scopedRulesKey(SENDER_RULES_STORAGE_KEY);
   try {
-    const { data } = await readSecureLedger<Partial<SmsSenderRules>>(SENDER_RULES_STORAGE_KEY);
+    let { data } = await readSecureLedger<Partial<SmsSenderRules>>(scopedKey);
+    if (!data && activeUserId === null) {
+      const legacy = await readSecureLedger<Partial<SmsSenderRules>>(SENDER_RULES_STORAGE_KEY);
+      data = legacy.data;
+    }
     if (data) {
       const normalized: SmsSenderRules = {
         trustedSenders: Array.isArray(data.trustedSenders)
@@ -308,6 +329,7 @@ export async function getSmsSenderRules(): Promise<SmsSenderRules> {
         updatedAt: typeof data.updatedAt === "string" ? data.updatedAt : new Date().toISOString(),
       };
       rulesCache = normalized;
+      rulesCacheUserId = activeUserId;
       return normalized;
     }
 
@@ -321,7 +343,8 @@ export async function getSmsSenderRules(): Promise<SmsSenderRules> {
         updatedAt: new Date().toISOString(),
       };
       rulesCache = hydrated;
-      await writeSecureLedger(SENDER_RULES_STORAGE_KEY, hydrated);
+      rulesCacheUserId = activeUserId;
+      await writeSecureLedger(scopedKey, hydrated);
       return hydrated;
     }
   } catch {
@@ -329,11 +352,14 @@ export async function getSmsSenderRules(): Promise<SmsSenderRules> {
   }
 
   rulesCache = { ...DEFAULT_RULES, updatedAt: new Date().toISOString() };
+  rulesCacheUserId = activeUserId;
   return rulesCache;
 }
 
 export function getCachedSmsSenderRules(): SmsSenderRules {
-  return rulesCache ?? DEFAULT_RULES;
+  return rulesCache && rulesCacheUserId === getPrivateStorageUserId()
+    ? rulesCache
+    : DEFAULT_RULES;
 }
 
 export async function saveSmsSenderRules(
@@ -359,7 +385,8 @@ export async function saveSmsSenderRules(
   };
 
   rulesCache = next;
-  await writeSecureLedger(SENDER_RULES_STORAGE_KEY, next);
+  rulesCacheUserId = getPrivateStorageUserId();
+  await writeSecureLedger(scopedRulesKey(SENDER_RULES_STORAGE_KEY), next);
   await syncSenderRulesToNative(next);
   ruleListeners.forEach((listener) => listener(next));
   return next;
@@ -407,13 +434,24 @@ export function subscribeToSmsSenderRules(listener: (rules: SmsSenderRules) => v
 }
 
 export async function getSmsSyncDiagnosticsSnapshot(): Promise<SmsSyncDiagnosticsSnapshot> {
+  const logsKey = scopedRulesKey(SYNC_LOGS_STORAGE_KEY);
+  const failedKey = scopedRulesKey(FAILED_DIAGNOSTICS_STORAGE_KEY);
+  const isLocal = getPrivateStorageUserId() === null;
   try {
     const [logsRes, failedRes] = await Promise.all([
-      readSecureLedger<SmsSyncLogEntry[]>(SYNC_LOGS_STORAGE_KEY),
-      readSecureLedger<SmsFailedDiagnosticEntry[]>(FAILED_DIAGNOSTICS_STORAGE_KEY),
+      readSecureLedger<SmsSyncLogEntry[]>(logsKey),
+      readSecureLedger<SmsFailedDiagnosticEntry[]>(failedKey),
     ]);
-    const logs = Array.isArray(logsRes.data) ? logsRes.data : [];
-    const failedMessages = Array.isArray(failedRes.data) ? failedRes.data : [];
+    let rawLogs = logsRes.data;
+    if (!Array.isArray(rawLogs) && isLocal) {
+      rawLogs = (await readSecureLedger<SmsSyncLogEntry[]>(SYNC_LOGS_STORAGE_KEY)).data;
+    }
+    let rawFailed = failedRes.data;
+    if (!Array.isArray(rawFailed) && isLocal) {
+      rawFailed = (await readSecureLedger<SmsFailedDiagnosticEntry[]>(FAILED_DIAGNOSTICS_STORAGE_KEY)).data;
+    }
+    const logs = Array.isArray(rawLogs) ? rawLogs : [];
+    const failedMessages = Array.isArray(rawFailed) ? rawFailed : [];
     const lastAttemptAt = logs[0]?.timestamp ?? null;
     const lastSuccess = logs.find((entry) => entry.status === "success" || entry.status === "partial");
     return {
@@ -439,9 +477,10 @@ export async function recordSmsSyncLog(entry: Omit<SmsSyncLogEntry, "id" | "time
     timestamp: new Date().toISOString(),
   };
   try {
+    const logsKey = scopedRulesKey(SYNC_LOGS_STORAGE_KEY);
     let current: SmsSyncLogEntry[] = [];
     try {
-      const { data } = await readSecureLedger<SmsSyncLogEntry[]>(SYNC_LOGS_STORAGE_KEY);
+      const { data } = await readSecureLedger<SmsSyncLogEntry[]>(logsKey);
       if (Array.isArray(data)) current = data;
     } catch {
       current = [];
@@ -462,7 +501,7 @@ export async function recordSmsSyncLog(entry: Omit<SmsSyncLogEntry, "id" | "time
     const next = isUnchangedIdleHeartbeat
       ? [{ ...top, timestamp: item.timestamp }, ...current.slice(1)]
       : [item, ...current].slice(0, MAX_SYNC_LOGS);
-    await writeSecureLedger(SYNC_LOGS_STORAGE_KEY, next);
+    await writeSecureLedger(logsKey, next);
   } catch {
     // Diagnostics failure must not break ledger writes.
   }
@@ -473,6 +512,7 @@ export async function recordFailedSmsDiagnostic(
   entry: Omit<SmsFailedDiagnosticEntry, "id" | "timestamp" | "snippet">
 ): Promise<void> {
   try {
+    const failedKey = scopedRulesKey(FAILED_DIAGNOSTICS_STORAGE_KEY);
     const cleanText = entry.rawText.replace(/\s+/g, " ").trim();
     const snippet = cleanText.length > 140 ? `${cleanText.slice(0, 140)}…` : cleanText;
     const item: SmsFailedDiagnosticEntry = {
@@ -483,7 +523,7 @@ export async function recordFailedSmsDiagnostic(
     };
     let current: SmsFailedDiagnosticEntry[] = [];
     try {
-      const { data } = await readSecureLedger<SmsFailedDiagnosticEntry[]>(FAILED_DIAGNOSTICS_STORAGE_KEY);
+      const { data } = await readSecureLedger<SmsFailedDiagnosticEntry[]>(failedKey);
       if (Array.isArray(data)) current = data;
     } catch {
       current = [];
@@ -493,13 +533,17 @@ export async function recordFailedSmsDiagnostic(
       (existing) => !(existing.sender === item.sender && existing.snippet === item.snippet && existing.stage === item.stage)
     );
     const next = [item, ...deduped].slice(0, MAX_FAILED_DIAGNOSTICS);
-    await writeSecureLedger(FAILED_DIAGNOSTICS_STORAGE_KEY, next);
+    await writeSecureLedger(failedKey, next);
   } catch {
     // Non-fatal
   }
 }
 
 export async function clearSmsSyncDiagnostics(): Promise<void> {
-  await writeSecureLedger(SYNC_LOGS_STORAGE_KEY, []);
-  await writeSecureLedger(FAILED_DIAGNOSTICS_STORAGE_KEY, []);
+  await writeSecureLedger(scopedRulesKey(SYNC_LOGS_STORAGE_KEY), []);
+  await writeSecureLedger(scopedRulesKey(FAILED_DIAGNOSTICS_STORAGE_KEY), []);
+  if (getPrivateStorageUserId() === null) {
+    await writeSecureLedger(SYNC_LOGS_STORAGE_KEY, []);
+    await writeSecureLedger(FAILED_DIAGNOSTICS_STORAGE_KEY, []);
+  }
 }

@@ -6,14 +6,13 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   View, RefreshControl} from "react-native";
 import {Ionicons} from "@expo/vector-icons";
 import {router} from "expo-router";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
-import {colors, useTheme, ThemeColors} from "@/constants/theme";
+import {useTheme, ThemeColors} from "@/constants/theme";
 import {formatINR} from "@/lib/finance";
 import {budgetStatus} from "@/lib/budget";
 import {useFinanceStore,Budget} from "@/lib/store";
@@ -41,6 +40,7 @@ export default function Budgets(){
   const {
     budgets,
     transactions,
+    savingsSweeps,
     hideBalances,
     addBudget,
     updateBudget,
@@ -54,13 +54,16 @@ export default function Budgets(){
   const [editing,setEditing]=useState<Budget|null>(null);
   const [category,setCategory]=useState("Food");
   const [limit,setLimit]=useState("");
-  const [rollover,setRollover]=useState(false);
+  const [_rollover,setRollover]=useState(false);
   const [unusedAction,setUnusedAction]=useState<"carry_over"|"transfer_to_savings">("transfer_to_savings");
   const [busy,setBusy]=useState(false);
 
   const statuses = useMemo(
-    () => budgets.map((b) => ({ budget: b, status: budgetStatus(b, transactions) })),
-    [budgets, transactions]
+    () => budgets.map((b) => ({
+      budget: b,
+      status: budgetStatus(b, transactions, new Date(), savingsSweeps),
+    })),
+    [budgets, transactions, savingsSweeps]
   );
 
   const totalLimit=useMemo(
@@ -393,9 +396,12 @@ export default function Budgets(){
         {budgets.map(b=>{
 
           const x=
+            statuses.find((item) => item.budget.id === b.id)?.status ??
             budgetStatus(
               b,
-              transactions
+              transactions,
+              new Date(),
+              savingsSweeps
             );
 
           return(

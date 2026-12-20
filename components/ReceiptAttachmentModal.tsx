@@ -23,7 +23,7 @@ import { formatINR } from "@/lib/finance";
 import { createId } from "@/lib/id";
 import { Transaction } from "../lib/types";
 import { getTransactionDisplaySign } from "../lib/transactionFilters";
-import { scanReceiptWithGemini, ScannedReceiptResult } from "../lib/geminiService";
+import { scanReceiptSmart, ScannedReceiptResult } from "../lib/advisorService";
 import { useFinanceStore } from "../lib/store";
 
 interface ReceiptAttachmentModalProps {
@@ -176,7 +176,7 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
     }).start();
   };
 
-  const handleScanReceiptWithGemini = async () => {
+  const handleScanReceiptSmart = async () => {
     if (!receiptUri || scanningReceipt) return;
     if (
       receiptUri.startsWith("ref-note:") ||
@@ -184,7 +184,7 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
       receiptUri.toLowerCase().endsWith(".pdf") ||
       receiptUri.startsWith("data:application/pdf")
     ) {
-      showAlert("Image Required", "Attach a receipt photo (JPEG, PNG, or WebP) to scan with Gemini AI.");
+      showAlert("Image Required", "Attach a receipt photo (JPEG, PNG, or WebP) to scan.");
       return;
     }
 
@@ -221,11 +221,11 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
         return;
       }
 
-      const scanned = await scanReceiptWithGemini(base64Data, mimeType);
+      const scanned = await scanReceiptSmart(base64Data, mimeType);
       if (!scanned) {
         showAlert(
-          "Gemini Not Connected",
-          "Connect a Google Gemini API key in Settings (or sign in to your configured Supabase Edge Function) to scan receipts."
+          "Scan Unavailable",
+          "Could not extract receipt details right now. You can still attach the image and save details manually."
         );
         return;
       }
@@ -241,7 +241,7 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
     } catch (error) {
       showAlert(
         "Receipt Scan Failed",
-        error instanceof Error ? error.message : "Could not analyze this receipt with Gemini AI."
+        error instanceof Error ? error.message : "Could not analyze this receipt photo."
       );
     } finally {
       setScanningReceipt(false);
@@ -414,13 +414,13 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
                       <Pressable
                         style={[styles.generateVoucherBtn, { marginRight: 8, opacity: scanningReceipt ? 0.65 : 1 }]}
                         disabled={scanningReceipt}
-                        onPress={() => void handleScanReceiptWithGemini()}
+                        onPress={() => void handleScanReceiptSmart()}
                         accessibilityRole="button"
-                        accessibilityLabel="Scan receipt with Gemini AI"
+                        accessibilityLabel="Scan receipt photo"
                       >
-                        <Ionicons name="sparkles-outline" size={14} color={colors.primary} />
+                        <Ionicons name="scan-outline" size={14} color={colors.primary} />
                         <Text style={[styles.generateVoucherText, { color: colors.primary }]}>
-                          {scanningReceipt ? "Scanning…" : "Scan with Gemini"}
+                          {scanningReceipt ? "Scanning…" : "Smart Scan"}
                         </Text>
                       </Pressable>
                     )}
@@ -441,8 +441,8 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
                 {scanResult && (
                   <View style={[styles.digitalVoucherBox, { marginTop: 10 }]}>
                     <View style={styles.voucherHeader}>
-                      <Ionicons name="sparkles" size={16} color={colors.primary} />
-                      <Text style={styles.voucherTitle}>GEMINI RECEIPT EXTRACTION</Text>
+                      <Ionicons name="document-text-outline" size={16} color={colors.primary} />
+                      <Text style={styles.voucherTitle}>EXTRACTED RECEIPT DETAILS</Text>
                     </View>
                     <Text style={styles.voucherLabel}>
                       {scanResult.merchant || "Detected Receipt"} · {scanResult.category}
@@ -460,7 +460,7 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
                           note: scanResult.itemsSummary || note,
                           tags: Array.from(new Set([...tags, ...scanResult.suggestedTags])),
                         });
-                        showAlert("Applied Receipt Details", "Transaction updated with Gemini's scanned receipt fields.");
+                        showAlert("Applied Receipt Details", "Transaction updated from extracted receipt details.");
                       }}
                     >
                       <Ionicons name="checkmark-circle-outline" size={14} color={colors.green} />

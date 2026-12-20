@@ -13,4 +13,11 @@ create table if not exists public.financial_connections (
  unique(user_id,provider,provider_connection_id)
 );
 alter table public.financial_connections enable row level security;
-create policy "own financial connections" on public.financial_connections for all using(auth.uid()=user_id) with check(auth.uid()=user_id);
+drop policy if exists "own financial connections" on public.financial_connections;
+drop policy if exists "financial_connections_owner_all" on public.financial_connections;
+create policy "financial_connections_owner_all"
+ on public.financial_connections
+ for all
+ to authenticated
+ using ((select auth.uid()) = user_id)
+ with check ((select auth.uid()) = user_id);

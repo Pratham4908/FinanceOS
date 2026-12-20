@@ -1,9 +1,9 @@
 import { logger } from "./logger";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import {create} from "zustand";
-import {Account,Asset,Goal,Liability,Transaction,FixedDeposit,MonthlySavingsSweep} from "./types";
-import {applyTransactionToAccounts} from "./finance";
-import {calculateSavingsSweepBreakdown} from "./budget";
+import { create } from "zustand";
+import { Account, Asset, Goal, Liability, Transaction, FixedDeposit, MonthlySavingsSweep } from "./types";
+import { applyTransactionToAccounts, round2 } from "./finance";
+import { calculateSavingsSweepBreakdown } from "./budget";
 import {
   saveAccount,
   saveTransaction,
@@ -33,7 +33,7 @@ import {
   pullAll,
   rememberCloudAccountId,
   resolveCloudAccountId,
-  setCloudUserScope
+  setCloudUserScope,
 } from "./cloud";
 import {
   getPrivateStorageKey,
@@ -43,14 +43,18 @@ import {
   readSecureLedger,
   writeSecureLedger,
 } from "./secureLedgerStorage";
-import {createId} from "./id";
-import {Snapshot} from "./networth";
-import {InvestmentTxn} from "./investmentLedger";
-import {FinanceDocument} from "./documents";
-import {buildAlerts,AlertItem,AlertPreferences} from "./alerts";
-import {createDailySnapshot,executeDueRecurring} from "./automation";
-import {csvToTransactions,validateBackup} from "./io";
-import {reconcileAccounts,reconcileTransactions} from "./reconcile";
+import { createId } from "./id";
+import { Snapshot } from "./networth";
+import { InvestmentTxn } from "./investmentLedger";
+import { FinanceDocument } from "./documents";
+import { buildAlerts, AlertItem, AlertPreferences } from "./alerts";
+import { createDailySnapshot, executeDueRecurring } from "./automation";
+import { transactionsToCSV, validateBackup } from "./io";
+import {
+  buildCloudToLocalAccountIdMap,
+  reconcileAccounts,
+  reconcileTransactions,
+} from "./reconcile";
 import {
   normalizeAccount,
   normalizeAsset,
@@ -65,7 +69,7 @@ import {
   normalizeSavingsSweep,
   normalizeTransaction,
 } from "./normalize";
-import {applyTheme, ThemeMode, THEME_STORAGE_KEY, getInitialTheme} from "@/constants/theme";
+import { applyTheme, ThemeMode, THEME_STORAGE_KEY, getInitialTheme } from "@/constants/theme";
 import { enqueueSync } from "./syncQueue";
 
 export type Budget={id:string;category:string;monthlyLimit:number;rollover:boolean;unusedAction?:"carry_over"|"transfer_to_savings"};
@@ -122,7 +126,7 @@ export type State = {
  isAutoSyncing:boolean;
  triggerFullFinancialSync:()=>Promise<FullFinancialSyncResult>;
  hydrate:(userId?:string)=>Promise<void>;syncFromCloud:(cloud:any)=>Promise<boolean>;
- addTransaction:(t:Transaction)=>Promise<void>;
+ addTransaction:(t:Transaction)=>Promise<boolean>;
   updateTransaction:(id:string,p:Partial<Transaction>)=>void;
   deleteTransaction:(id:string)=>void;
   refreshTransactions:()=>Promise<void>;
@@ -185,7 +189,11 @@ function enqueueOfflineSync(
 
 async function readAlertPrefs(): Promise<AlertPreferences | undefined> {
   try {
-    const { data } = await readSecureLedger<Record<string, boolean>>("financeos_alert_prefs_v1");
+    const scopedKey = getPrivateStorageKey("financeos_alert_prefs_v1");
+    let { data } = await readSecureLedger<Record<string, boolean>>(scopedKey);
+    if (!data && activeUserId === null) {
+      data = (await readSecureLedger<Record<string, boolean>>("financeos_alert_prefs_v1")).data;
+    }
     if (!data || typeof data !== "object") return undefined;
     return {
       budget: data.budgetAlerts !== false,
@@ -199,6 +207,9 @@ async function readAlertPrefs(): Promise<AlertPreferences | undefined> {
     return undefined;
   }
 }
+
+let automationsMutex: Promise<void> | null = null;
+const skippedZeroSweepCache = new Set<string>();
 
 function enqueueOfflineUpsertIfActive<
   K extends
@@ -320,7 +331,10 @@ hydrate:async(userId?:string)=>{
 
   const themeMode: ThemeMode = (savedThemeKey as ThemeMode) || (d.themeMode as ThemeMode) || getInitialTheme();
   applyTheme(themeMode);
-  const savedHide = await AsyncStorage.getItem("financeos_hide_balances");
+  const scopedHideKey = getPrivateStorageKey("financeos_hide_balances");
+  const savedHide =
+    (await AsyncStorage.getItem(scopedHideKey)) ??
+    (activeUserId === null ? await AsyncStorage.getItem("financeos_hide_balances") : null);
   const hideBalances = savedHide !== null ? savedHide === "true" : (d.hideBalances ?? false);
   let hiddenAccountBalanceIds:string[]=[];
   try{
@@ -330,9 +344,9 @@ hydrate:async(userId?:string)=>{
   }catch{}
 
   set({
+   ...d,
    hideBalances,
    hiddenAccountBalanceIds,
-   ...d,
    accounts,
    archivedAccounts,
    transactions,
@@ -416,8 +430,6 @@ hydrate:async(userId?:string)=>{
 
 syncFromCloud:async cloud=>{
 
- const syncStartedAt=Date.now();
-
  logger.info("FINANCE SYNCFROMCLOUD ENTERED");
 
  if(!cloud){
@@ -427,6 +439,7 @@ syncFromCloud:async cloud=>{
    return false;
  }
 
+ const syncStartUserId = activeUserId;
  const c=get();
 
  logger.info("FINANCE SYNCFROMCLOUD LOCAL COUNTS");
@@ -473,27 +486,58 @@ syncFromCloud:async cloud=>{
 
  logger.info("FINANCE SYNCFROMCLOUD BEFORE TRANSACTION RECONCILIATION");
 
+ const allCloudTxNormalized = (cloud.transactions || []).map(normalizeTransaction);
+ const deletedCloudTxIds = new Set(
+   allCloudTxNormalized.filter((item: any) => item.isDeleted).map((item: any) => String(item.id))
+ );
+ const localTxsWithoutCloudTombstones: Transaction[] = [];
+ let accountsAdjustedForRemoteDeletes = c.accounts;
+ let archivedAdjustedForRemoteDeletes = c.archivedAccounts || [];
+
+ for (const localTx of c.transactions) {
+   if (deletedCloudTxIds.has(String(localTx.id))) {
+     accountsAdjustedForRemoteDeletes = applyTransactionToAccounts(
+       accountsAdjustedForRemoteDeletes,
+       localTx,
+       -1
+     );
+     archivedAdjustedForRemoteDeletes = applyTransactionToAccounts(
+       archivedAdjustedForRemoteDeletes,
+       localTx,
+       -1
+     );
+   } else {
+     localTxsWithoutCloudTombstones.push(localTx);
+   }
+ }
+
  const cloudTransactions=
-   (cloud.transactions||[])
-     .map(normalizeTransaction)
-     .filter((item:any)=>!item.isDeleted);
+   allCloudTxNormalized.filter((item:any)=>!item.isDeleted);
 
  logger.info("FINANCE SYNCFROMCLOUD AFTER TRANSACTION NORMALIZATION");
 
+ const cloudAccountsNormalized=(cloud.accounts||[])
+   .map(normalizeAccount)
+   .filter((a:any)=>!a.isDeleted);
+ const cloudToLocalAccountId = buildCloudToLocalAccountIdMap(
+   [...accountsAdjustedForRemoteDeletes, ...archivedAdjustedForRemoteDeletes],
+   cloudAccountsNormalized
+ );
+
  const tx=reconcileTransactions(
-   c.transactions,
-   cloudTransactions
+   localTxsWithoutCloudTombstones,
+   cloudTransactions,
+   cloudToLocalAccountId
  );
 
  logger.info("FINANCE SYNCFROMCLOUD AFTER TRANSACTION RECONCILIATION");
 
  logger.info("RECONCILIATION DETAILS");
 
- const cloudAccountsNormalized=(cloud.accounts||[]).map(normalizeAccount);
  const archivedFromCloud=cloudAccountsNormalized.filter((a:any)=>a.archived);
  const activeFromCloud=cloudAccountsNormalized.filter((a:any)=>!a.archived);
  const nextArchivedAccounts=[
-   ...(c.archivedAccounts||[]).filter(localAcc=>!activeFromCloud.some((ca:any)=>String(ca.id)===String(localAcc.id))),
+   ...archivedAdjustedForRemoteDeletes.filter(localAcc=>!activeFromCloud.some((ca:any)=>String(ca.id)===String(localAcc.id))),
  ];
  for(const ca of archivedFromCloud){
    if(!nextArchivedAccounts.some(x=>String(x.id)===String(ca.id))){
@@ -501,9 +545,16 @@ syncFromCloud:async cloud=>{
    }
  }
 
+ const preserveBalanceIds = new Set<string>();
+ for (const localTx of tx.localOnly) {
+   if (localTx.accountId) preserveBalanceIds.add(String(localTx.accountId));
+   if (localTx.destinationAccountId) preserveBalanceIds.add(String(localTx.destinationAccountId));
+ }
+
  const ac=reconcileAccounts(
-   c.accounts,
-    withoutArchivedCloudAccounts(activeFromCloud,nextArchivedAccounts)
+   accountsAdjustedForRemoteDeletes,
+    withoutArchivedCloudAccounts(activeFromCloud,nextArchivedAccounts),
+   { preserveBalanceIds }
  );
 
  logger.info("FINANCE SYNCFROMCLOUD AFTER ACCOUNT RECONCILIATION");
@@ -534,31 +585,27 @@ syncFromCloud:async cloud=>{
   }
 
   for(const item of local||[]){
-    if(item?.id && !map.has(String(item.id))){
+    if(item?.id && !map.has(String(item.id)) && !item.isDeleted){
       map.set(String(item.id),item);
     }
   }
 
-  return [...map.values()];
+  return [...map.values()].filter((item:any)=>!item?.isDeleted);
  };
 
  logger.info("FINANCE SYNCFROMCLOUD BEFORE FINAL STATE BUILD");
 
- const localBudgetMap=new Map((c.budgets||[]).map(b=>[String(b.id),b]));
- const cloudBudgets=(cloud.budgets||[]).map((raw:any)=>{
-  const norm=normalizeBudget(raw);
-  const existing=localBudgetMap.get(String(norm.id));
-  if(existing?.unusedAction){
-   return {...norm,unusedAction:existing.unusedAction};
-  }
-  return norm;
- });
+ const cloudBudgets=(cloud.budgets||[]).map((raw:any)=>normalizeBudget(raw));
  const cloudHoldings=(cloud.holdings||[]).map(normalizeHolding);
  const cloudRecurring=(cloud.recurring||[]).map(normalizeRecurring);
  const cloudInvestmentTxns=(cloud.investmentTransactions||[]).map(normalizeInvestmentTransaction);
  const cloudFixedDeposits=(cloud.fixedDeposits||[]).map(normalizeFixedDeposit);
  const cloudSavingsSweeps=(cloud.savingsSweeps||[]).map(normalizeSavingsSweep);
  const cloudDocuments=(cloud.documents||[]).map(normalizeDocument);
+
+ if (activeUserId !== syncStartUserId) {
+   return false;
+ }
 
  const n={
   ...c,
@@ -580,7 +627,10 @@ syncFromCloud:async cloud=>{
   investmentTransactions:mergeById(c.investmentTransactions||[],cloudInvestmentTxns),
   fixedDeposits:mergeById(c.fixedDeposits||[],cloudFixedDeposits),
   savingsSweeps:mergeById(c.savingsSweeps||[],cloudSavingsSweeps),
-  documents:mergeById(c.documents||[],cloudDocuments)
+  documents:mergeById(c.documents||[],cloudDocuments),
+  ...(typeof cloud.userPreferences?.hide_balances === "boolean"
+    ? { hideBalances: cloud.userPreferences.hide_balances }
+    : {}),
  };
 
  logger.info("FINANCE SYNCFROMCLOUD AFTER FINAL STATE BUILD");
@@ -602,16 +652,6 @@ syncFromCloud:async cloud=>{
 
  logger.info("FINANCE SYNCFROMCLOUD AFTER PERSIST INVOCATION");
 
- /*
-  * Retry local-only transactions that have never reached
-  * cloud successfully.
-  *
-  * This is especially important for provider/import records
-  * created before their cloud account UUID was resolved.
-  *
-  * saveTransaction() performs the final account UUID guard,
-  * so an invalid/orphan transaction can never be persisted.
-  */
  for(const localOnlyTransaction of tx.localOnly){
 
    logger.info("FINANCE LOCAL ONLY TRANSACTION BEFORE UPLOAD");
@@ -630,7 +670,7 @@ syncFromCloud:async cloud=>{
      }
      logger.info("LOCAL ONLY TRANSACTION UPLOADED");
 
-   }).catch(error=>{
+   }).catch(_error=>{
 
      logger.warn("LOCAL ONLY TRANSACTION UPLOAD FAILED");
      enqueueOfflineUpsertIfActive("transactions",localOnlyTransaction.id,localOnlyTransaction);
@@ -650,61 +690,57 @@ addTransaction:async t=>{
 
  if(!t?.accountId || !Number.isFinite(t.amount) || t.amount < 0){
   logger.error("ADD TRANSACTION REJECTED: INVALID INPUT OR MISSING ACCOUNT");
-  return;
+  return false;
  }
 
- /*
-  * Recurring transactions have a deterministic externalId:
-  *
-  * recurring:<ruleId>:<occurrenceDate>
-  *
-  * Reject an already-materialized occurrence BEFORE any
-  * account balance mutation, local insertion, persistence,
-  * or cloud upload.
-  */
+ const normalizedTx: Transaction = {
+  ...t,
+  amount: round2(t.amount),
+ };
+
  if(
-  t.source==="recurring" &&
-  t.externalId
+  normalizedTx.source==="recurring" &&
+  normalizedTx.externalId
  ){
   const recurringAlreadyExists=
    c.transactions.some(
     x=>
      x.source==="recurring" &&
-     x.externalId===t.externalId
+     x.externalId===normalizedTx.externalId
    );
 
   if(recurringAlreadyExists){
    logger.info("RECURRING TRANSACTION DUPLICATE SKIPPED");
-   return;
+   return false;
   }
  }
 
- const duplicate=t.externalId
-  ? c.transactions.some(x=>x.externalId===t.externalId)
+ const duplicate=normalizedTx.externalId
+  ? c.transactions.some(x=>x.externalId===normalizedTx.externalId)
   : c.transactions.some(
     x=>
      !x.externalId &&
-     x.accountId===t.accountId &&
-     x.amount===t.amount &&
-     x.type===t.type &&
-     x.category===t.category &&
-     Math.abs(+new Date(x.date)-+new Date(t.date))<120000 &&
-     (x.merchant||"").toLowerCase()===(t.merchant||"").toLowerCase()
+     x.accountId===normalizedTx.accountId &&
+     x.amount===normalizedTx.amount &&
+     x.type===normalizedTx.type &&
+     x.category===normalizedTx.category &&
+     Math.abs(+new Date(x.date)-+new Date(normalizedTx.date))<120000 &&
+     (x.merchant||"").toLowerCase()===(normalizedTx.merchant||"").toLowerCase()
    );
 
- if(duplicate)return;
+ if(duplicate)return false;
 
  logger.info("FINANCE ADD TRANSACTION BEFORE LOCAL STATE");
 
  const accountsNext=applyTransactionToAccounts(
    c.accounts,
-   t
+   normalizedTx
  );
 
  const n={
    ...c,
    accounts:accountsNext,
-   transactions:[t,...c.transactions]
+   transactions:[normalizedTx,...c.transactions]
  };
 
  set(n);
@@ -715,11 +751,11 @@ addTransaction:async t=>{
 
     logger.info("FINANCE ADD TRANSACTION BEFORE SAVE TRANSACTION");
 
-    const saved = await saveTransaction(t);
-    if(saved?.cloudId && saved.cloudId !== t.id){
+    const saved = await saveTransaction(normalizedTx);
+    if(saved?.cloudId && saved.cloudId !== normalizedTx.id){
       const current = get();
       const reconciledTx = current.transactions.map((item) =>
-        item.id === t.id ? { ...item, id: String(saved.cloudId) } : item
+        item.id === normalizedTx.id ? { ...item, id: String(saved.cloudId) } : item
       );
       const reconciledState = { ...current, transactions: reconciledTx };
       set(reconciledState);
@@ -728,16 +764,17 @@ addTransaction:async t=>{
 
     logger.info("FINANCE ADD TRANSACTION AFTER SAVE TRANSACTION");
 
-  }catch(error){
+  }catch(_error){
     logger.error("SAVE TRANSACTION FAILED (ENQUEUING FOR SYNC)");
     try {
-      if (get().transactions.some((item) => item.id === t.id)) {
-        await enqueueSync("transactions", t.id, "upsert", t);
+      if (get().transactions.some((item) => item.id === normalizedTx.id)) {
+        await enqueueSync("transactions", normalizedTx.id, "upsert", normalizedTx);
       }
     } catch {
       // offline-safe fallback
     }
   }
+ return true;
 },
 
 updateTransaction:(id,p)=>{
@@ -747,77 +784,71 @@ updateTransaction:(id,p)=>{
 
   if(!old)return;
 
+  if(p.amount!==undefined && (!Number.isFinite(p.amount) || p.amount<0)){
+    return;
+  }
+
   const updated:Transaction={
     ...old,
     ...p,
+    amount:p.amount!==undefined?round2(p.amount):old.amount,
     id:old.id
   };
 
-  /*
-   * First reverse the original transaction.
-   * applyTransactionToAccounts uses absolute amounts,
-   * so we reverse by using the opposite transaction type.
-   */
-  const reverseType=(t:Transaction):Transaction['type']=>{
-    switch(t.type){
-      case "income":
-      case "refund":
-      case "investment_sell":
-        return "expense";
+  if(!updated.accountId)return;
 
-      case "expense":
-      case "fee":
-      case "investment_buy":
-      case "liability_payment":
-        return "income";
+  let accountsNext=applyTransactionToAccounts(c.accounts,old,-1);
+  let archivedNext=applyTransactionToAccounts(c.archivedAccounts||[],old,-1);
 
-      case "transfer":
-        return "transfer";
+  accountsNext=applyTransactionToAccounts(accountsNext,updated,1);
+  archivedNext=applyTransactionToAccounts(archivedNext,updated,1);
 
-      default:
-        return "expense";
+  let liabilitiesNext=c.liabilities;
+  const changedLiabilities: Liability[] = [];
+  if(old.type==="liability_payment"){
+    const targetLiability=liabilitiesNext.find(
+      l=>l.name===old.merchant || old.note===`Payment toward ${l.name}`
+    );
+    if(targetLiability){
+      const cap=targetLiability.originalAmount>0?targetLiability.originalAmount:Number.MAX_SAFE_INTEGER;
+      const restoredAmount=Math.min(cap,round2(targetLiability.outstandingAmount+old.amount));
+      liabilitiesNext=patch(liabilitiesNext,targetLiability.id,{outstandingAmount:restoredAmount});
+      const restoredItem=liabilitiesNext.find(x=>x.id===targetLiability.id);
+      if(restoredItem)changedLiabilities.push(restoredItem);
     }
-  };
-
-  let accountsNext=c.accounts;
-
-  if(old.type==="transfer"){
-    accountsNext=applyTransactionToAccounts(
-      accountsNext,
-      {
-        ...old,
-        accountId:old.destinationAccountId || old.accountId,
-        destinationAccountId:old.accountId,
-        type:"transfer"
-      }
-    );
-  }else{
-    accountsNext=applyTransactionToAccounts(
-      accountsNext,
-      {
-        ...old,
-        type:reverseType(old)
-      }
-    );
   }
-
-  accountsNext=applyTransactionToAccounts(
-    accountsNext,
-    updated
-  );
+  if(updated.type==="liability_payment"){
+    const targetLiability=liabilitiesNext.find(
+      l=>l.name===updated.merchant || updated.note===`Payment toward ${l.name}`
+    );
+    if(targetLiability){
+      const reducedAmount=Math.max(0,round2(targetLiability.outstandingAmount-updated.amount));
+      liabilitiesNext=patch(liabilitiesNext,targetLiability.id,{outstandingAmount:reducedAmount});
+      const reducedItem=liabilitiesNext.find(x=>x.id===targetLiability.id);
+      if(reducedItem){
+        const idx=changedLiabilities.findIndex(x=>x.id===reducedItem.id);
+        if(idx>=0)changedLiabilities[idx]=reducedItem;
+        else changedLiabilities.push(reducedItem);
+      }
+    }
+  }
 
   const n={
     ...c,
     accounts:accountsNext,
-    transactions:[
-      updated,
-      ...c.transactions.filter(t=>t.id!==id)
-    ]
+    archivedAccounts:archivedNext,
+    liabilities:liabilitiesNext,
+    transactions:c.transactions.map(t=>t.id===id?updated:t)
   };
 
   set(n);
   void persist(n);
-  saveChangedAccounts(c.accounts,accountsNext);
+  saveChangedAccounts([...c.accounts,...(c.archivedAccounts||[])],[...accountsNext,...archivedNext]);
+  for(const liab of changedLiabilities){
+    void saveLiability(liab).catch(()=>{
+      enqueueOfflineUpsertIfActive("liabilities",liab.id,liab);
+    });
+  }
   void saveTransaction(updated).catch(()=>{
     enqueueOfflineUpsertIfActive("transactions",updated.id,updated);
   });
@@ -830,49 +861,8 @@ deleteTransaction:id=>{
 
   if(!old)return;
 
-  let accountsNext=c.accounts;
-
-  if(old.type==="transfer"){
-    accountsNext=applyTransactionToAccounts(
-      accountsNext,
-      {
-        ...old,
-        accountId:old.destinationAccountId || old.accountId,
-        destinationAccountId:old.accountId,
-        type:"transfer"
-      }
-    );
-  }else{
-
-    const reverseType=(
-      t:Transaction
-    ):Transaction['type']=>{
-
-      switch(t.type){
-        case "income":
-        case "refund":
-        case "investment_sell":
-          return "expense";
-
-        case "expense":
-        case "fee":
-        case "investment_buy":
-        case "liability_payment":
-          return "income";
-
-        default:
-          return "expense";
-      }
-    };
-
-    accountsNext=applyTransactionToAccounts(
-      accountsNext,
-      {
-        ...old,
-        type:reverseType(old)
-      }
-    );
-  }
+  const accountsNext=applyTransactionToAccounts(c.accounts,old,-1);
+  const archivedNext=applyTransactionToAccounts(c.archivedAccounts||[],old,-1);
 
   let liabilitiesNext=c.liabilities;
   let restoredLiability:Liability|undefined;
@@ -882,16 +872,27 @@ deleteTransaction:id=>{
     );
     if(targetLiability){
       const cap=targetLiability.originalAmount>0?targetLiability.originalAmount:Number.MAX_SAFE_INTEGER;
-      const restoredAmount=Math.min(cap,targetLiability.outstandingAmount+old.amount);
+      const restoredAmount=Math.min(cap,round2(targetLiability.outstandingAmount+old.amount));
       liabilitiesNext=patch(c.liabilities,targetLiability.id,{outstandingAmount:restoredAmount});
       restoredLiability=liabilitiesNext.find(x=>x.id===targetLiability.id);
+    }
+  }
+
+  let savingsSweepsNext = c.savingsSweeps || [];
+  if (old.type === "transfer" && old.category === "Savings Sweep") {
+    const sweepMonthSource = `${old.note || ""} ${old.merchant || ""}`;
+    const match = sweepMonthSource.match(/(?:\bfor\s+|\()(\d{4}-\d{2})\)?/);
+    if (match?.[1]) {
+      savingsSweepsNext = savingsSweepsNext.filter((s) => s.month !== match[1]);
     }
   }
 
   const n={
     ...c,
     accounts:accountsNext,
+    archivedAccounts:archivedNext,
     liabilities:liabilitiesNext,
+    savingsSweeps:savingsSweepsNext,
     transactions:c.transactions.filter(
       t=>t.id!==id
     )
@@ -901,7 +902,7 @@ deleteTransaction:id=>{
 
   void persist(n);
 
-  saveChangedAccounts(c.accounts,accountsNext);
+  saveChangedAccounts([...c.accounts,...(c.archivedAccounts||[])],[...accountsNext,...archivedNext]);
   if(restoredLiability){
     void saveLiability(restoredLiability).catch(()=>{
       enqueueOfflineUpsertIfActive("liabilities",restoredLiability!.id,restoredLiability);
@@ -931,8 +932,6 @@ refreshTransactions:async()=>{
     }
 
     logger.info("FINANCE REFRESH BEFORE GET SESSION");
-
-    const sessionStartedAt = Date.now();
 
     let sessionResult;
 
@@ -1000,7 +999,7 @@ refreshTransactions:async()=>{
 
     await get().syncFromCloud(cloud);
 
-  }catch(error){
+  }catch(_error){
     logger.error("TRANSACTION REFRESH FAILED");
   }
 },
@@ -1020,7 +1019,10 @@ refreshAccounts:async()=>{
 
     const cloudAccounts=
       Array.isArray(cloud.accounts)
-        ? withoutArchivedCloudAccounts(cloud.accounts,current.archivedAccounts||[])
+        ? withoutArchivedCloudAccounts(
+            cloud.accounts.map(normalizeAccount).filter((a:any)=>!a.isDeleted && !a.archived),
+            current.archivedAccounts||[]
+          )
         : [];
 
     const mergedAccounts=
@@ -1037,7 +1039,7 @@ refreshAccounts:async()=>{
     set(n);
     void persist(n);
 
-  }catch(error){
+  }catch(_error){
     logger.warn("Account refresh failed");
   }
 },
@@ -1080,7 +1082,7 @@ addAccount:a=>{
 
       logger.info("ACCOUNT CLOUD ID RECONCILED");
     })
-    .catch(error=>{
+    .catch(_error=>{
       logger.warn("Cloud account save failed");
       enqueueOfflineUpsertIfActive("accounts",a.id,a);
     });
@@ -1133,7 +1135,7 @@ updateAccount:(id,p)=>{
 
       logger.info("ACCOUNT CLOUD ID RECONCILED");
     })
-    .catch(error=>{
+    .catch(_error=>{
       logger.warn("Cloud account update failed");
       enqueueOfflineUpsertIfActive("accounts",updated.id,updated);
     });
@@ -1166,7 +1168,7 @@ deleteAccount:id=>{
     .then(cloudId=>{
       return deleteCloudAccount(cloudId);
     })
-    .catch(error=>{
+    .catch(_error=>{
       logger.warn("Cloud account delete failed");
       enqueueOfflineSync("accounts",id,"delete",{id});
     });
@@ -1246,7 +1248,7 @@ addAsset:a=>{
 
       logger.info("ASSET CLOUD ID RECONCILED");
     })
-    .catch(error=>{
+    .catch(_error=>{
       logger.warn("Cloud asset save failed");
       enqueueOfflineUpsertIfActive("assets",a.id,a);
     });
@@ -1298,7 +1300,7 @@ updateAsset:(id,p)=>{
 
       logger.info("ASSET CLOUD ID RECONCILED");
     })
-    .catch(error=>{
+    .catch(_error=>{
       logger.warn("Cloud asset update failed");
       enqueueOfflineUpsertIfActive("assets",updated.id,updated);
     });
@@ -1322,7 +1324,7 @@ deleteAsset:id=>{
   set(n);
   void persist(n);
 
-  void deleteCloudAsset(id).catch(error=>{
+  void deleteCloudAsset(id).catch(_error=>{
     logger.warn("Cloud asset delete failed");
     enqueueOfflineSync("assets",id,"delete",{id});
   });
@@ -1358,7 +1360,7 @@ addLiability:a=>{
 
       logger.info("LIABILITY CLOUD ID RECONCILED");
     })
-    .catch(error=>{
+    .catch(_error=>{
       logger.warn("Cloud liability save failed");
       enqueueOfflineUpsertIfActive("liabilities",a.id,a);
     });
@@ -1404,7 +1406,7 @@ updateLiability:(id,p)=>{
 
       logger.info("LIABILITY CLOUD ID RECONCILED");
     })
-    .catch(error=>{
+    .catch(_error=>{
       logger.warn("Cloud liability update failed");
       enqueueOfflineUpsertIfActive("liabilities",updated.id,updated);
     });
@@ -1424,7 +1426,7 @@ deleteLiability:id=>{
   set(n);
   void persist(n);
 
-  void deleteCloudLiability(id).catch(error=>{
+  void deleteCloudLiability(id).catch(_error=>{
     logger.warn("Cloud liability delete failed");
     enqueueOfflineSync("liabilities",id,"delete",{id});
   });
@@ -1459,7 +1461,7 @@ addGoal:a=>{
 
       logger.info("GOAL CLOUD ID RECONCILED");
     })
-    .catch(error=>{
+    .catch(_error=>{
       logger.warn("Cloud goal save failed");
       enqueueOfflineUpsertIfActive("goals",a.id,a);
     });
@@ -1505,7 +1507,7 @@ updateGoal:(id,p)=>{
 
       logger.info("GOAL CLOUD ID RECONCILED");
     })
-    .catch(error=>{
+    .catch(_error=>{
       logger.warn("Cloud goal update failed");
       enqueueOfflineUpsertIfActive("goals",updated.id,updated);
     });
@@ -1525,7 +1527,7 @@ deleteGoal:id=>{
   set(n);
   void persist(n);
 
-  void deleteCloudGoal(id).catch(error=>{
+  void deleteCloudGoal(id).catch(_error=>{
     logger.warn("Cloud goal delete failed");
     enqueueOfflineSync("goals",id,"delete",{id});
   });
@@ -1568,7 +1570,7 @@ addBudget:b=>{
 
       logger.info("BUDGET CLOUD ID RECONCILED");
     })
-    .catch(error=>{
+    .catch(_error=>{
       logger.warn("Cloud budget save failed");
       enqueueOfflineUpsertIfActive("budgets",b.id,b);
     });
@@ -1621,7 +1623,7 @@ updateBudget:(id,p)=>{
 
       logger.info("BUDGET CLOUD ID RECONCILED");
     })
-    .catch(error=>{
+    .catch(_error=>{
       logger.warn("Cloud budget update failed");
       enqueueOfflineUpsertIfActive("budgets",updated.id,updated);
     });
@@ -1643,7 +1645,7 @@ deleteBudget:id=>{
   set(n);
   void persist(n);
 
-  void deleteCloudBudget(id).catch(error=>{
+  void deleteCloudBudget(id).catch(_error=>{
     logger.warn("Cloud budget delete failed");
     enqueueOfflineSync("budgets",id,"delete",{id});
   });
@@ -1679,7 +1681,7 @@ addHolding:h=>{
 
       logger.info("HOLDING CLOUD ID RECONCILED");
     })
-    .catch(error=>{
+    .catch(_error=>{
       logger.warn("Cloud holding save failed");
       enqueueOfflineUpsertIfActive("holdings",h.id,h);
     });
@@ -1725,7 +1727,7 @@ updateHolding:(id,p)=>{
 
       logger.info("HOLDING CLOUD ID RECONCILED");
     })
-    .catch(error=>{
+    .catch(_error=>{
       logger.warn("Cloud holding update failed");
       enqueueOfflineUpsertIfActive("holdings",updated.id,updated);
     });
@@ -1733,18 +1735,28 @@ updateHolding:(id,p)=>{
 
 deleteHolding:id=>{
   const c=get();
+  const orphanedTxns=(c.investmentTransactions||[]).filter(t=>t.holdingId===id);
 
   const n={
     ...c,
     holdings:c.holdings.filter(
       x=>x.id!==id
-    )
+    ),
+    investmentTransactions:(c.investmentTransactions||[]).filter(
+      t=>t.holdingId!==id
+    ),
   };
 
   set(n);
   void persist(n);
 
-  void deleteCloudHolding(id).catch(error=>{
+  for(const tx of orphanedTxns){
+    void deleteCloudInvestmentTransaction(tx.id).catch(()=>{
+      enqueueOfflineSync("investmentTransactions",tx.id,"delete",{id:tx.id});
+    });
+  }
+
+  void deleteCloudHolding(id).catch(_error=>{
     logger.warn("Cloud holding delete failed");
     enqueueOfflineSync("holdings",id,"delete",{id});
   });
@@ -1920,7 +1932,7 @@ sweepBudgetToSavings:async(monthDate=new Date(),targetAccountId?:string,sourceAc
   };
 },
 exportJSON:()=>JSON.stringify({schemaVersion:2,exportedAt:new Date().toISOString(),accounts:get().accounts,archivedAccounts:get().archivedAccounts,transactions:get().transactions,assets:get().assets,liabilities:get().liabilities,goals:get().goals,budgets:get().budgets,holdings:get().holdings,recurring:get().recurring,snapshots:get().snapshots,investmentTransactions:get().investmentTransactions,documents:get().documents,alerts:get().alerts,fixedDeposits:get().fixedDeposits,savingsSweeps:get().savingsSweeps,savingsSweepSourceAccountId:get().savingsSweepSourceAccountId,savingsSweepDestinationAccountId:get().savingsSweepDestinationAccountId,savingsSweepEnabledFromMonth:get().savingsSweepEnabledFromMonth}),
-exportCSV:()=>{const t=get().transactions;const esc=(v:any)=>`"${String(v??"").replace(/"/g,'""')}"`;return ["id,date,type,amount,category,merchant,accountId,paymentMethod,note,externalId",...t.map(x=>[x.id,x.date,x.type,x.amount,x.category,x.merchant,x.accountId,x.paymentMethod,x.note,x.externalId].map(esc).join(","))].join("\n");},
+exportCSV:()=>transactionsToCSV(get().transactions),
 addDocument:d=>{
   const c=get();
 
@@ -2025,7 +2037,7 @@ addRecurring:r=>{
 
       logger.info("RECURRING CLOUD ID RECONCILED");
     })
-    .catch(error=>{
+    .catch(_error=>{
       logger.warn("Cloud recurring save failed");
       enqueueOfflineUpsertIfActive("recurring",r.id,r);
     });
@@ -2078,7 +2090,7 @@ updateRecurring:(id,p)=>{
 
       logger.info("RECURRING CLOUD ID RECONCILED");
     })
-    .catch(error=>{
+    .catch(_error=>{
       logger.warn("Cloud recurring update failed");
       enqueueOfflineUpsertIfActive("recurring",updated.id,updated);
     });
@@ -2097,7 +2109,7 @@ deleteRecurring:id=>{
   set(n);
   void persist(n);
 
-  void deleteCloudRecurring(id).catch(error=>{
+  void deleteCloudRecurring(id).catch(_error=>{
     logger.warn("Cloud recurring delete failed");
     enqueueOfflineSync("recurring",id,"delete",{id});
   });
@@ -2140,7 +2152,7 @@ addInvestmentTransaction:t=>{
 
       logger.info("INVESTMENT TRANSACTION CLOUD ID RECONCILED");
     })
-    .catch(error=>{
+    .catch(_error=>{
       logger.warn("Cloud investment transaction save failed");
       enqueueOfflineUpsertIfActive("investmentTransactions",t.id,t);
     });
@@ -2197,7 +2209,7 @@ updateInvestmentTransaction:(id,p)=>{
 
       logger.info("INVESTMENT TRANSACTION CLOUD ID RECONCILED");
     })
-    .catch(error=>{
+    .catch(_error=>{
       logger.warn("Cloud investment transaction update failed");
       enqueueOfflineUpsertIfActive("investmentTransactions",updated.id,updated);
     });
@@ -2217,7 +2229,7 @@ deleteInvestmentTransaction:id=>{
   set(n);
   void persist(n);
 
-  void deleteCloudInvestmentTransaction(id).catch(error=>{
+  void deleteCloudInvestmentTransaction(id).catch(_error=>{
     logger.warn("Cloud investment transaction delete failed");
     enqueueOfflineSync("investmentTransactions",id,"delete",{id});
   });
@@ -2231,7 +2243,7 @@ refreshGoals:async()=>{
 
   await get().syncFromCloud(cloud);
 
- }catch(error){
+ }catch(_error){
   logger.error("GOAL REFRESH FAILED");
  }
 },
@@ -2246,6 +2258,7 @@ refreshAlerts:async()=>{
 
   const latest=get();
   const prefs=await readAlertPrefs();
+  const readIds=new Set((latest.alerts||[]).filter(a=>a.read).map(a=>a.id));
   const nextAlerts=buildAlerts(
    latest.transactions,
    latest.budgets,
@@ -2253,86 +2266,71 @@ refreshAlerts:async()=>{
    latest.goals,
    latest.recurring,
    prefs
-  );
+  ).map(a=>readIds.has(a.id)?{...a,read:true}:a);
   const nextState={...latest,alerts:nextAlerts};
   set(nextState);
   void persist(nextState);
 
- }catch(error){
+ }catch(_error){
   logger.error("ALERT REFRESH FAILED");
  }
 },
 runAutomations:async()=>{
+ if(automationsMutex) return automationsMutex;
+ const run = (async()=>{
  const c=get();
 
- /*
-  * Daily snapshot is calculated from the current financial state
-  * before recurring transactions are materialized.
-  */
  const snap=createDailySnapshot(
    c.accounts,
    c.assets,
    c.liabilities,
-   c.snapshots
+   c.snapshots,
+   new Date(),
+   c.holdings,
+   c.fixedDeposits
  );
 
- /*
-  * Recurring engine determines:
-  *
-  *   1. which transactions are due
-  *   2. the updated recurring-rule schedule
-  */
  const rr=executeDueRecurring(
    c.recurring,
    new Date()
  );
 
- /*
-  * IMPORTANT:
-  *
-  * Recurring transactions MUST go through the same canonical
-  * addTransaction() pipeline as manually-created transactions.
-  *
-  * This guarantees:
-  *
-  *   duplicate protection
-  *   account balance updates
-  *   local persistence
-  *   changed-account persistence
-  *   cloud transaction save
-  *   cloud UUID reconciliation
-  */
  for(const t of rr.transactions){
    await get().addTransaction(t);
  }
 
- /*
-  * addTransaction() updates the Zustand state asynchronously
-  * through the store's set() call. Read the latest state after
-  * all generated transactions have passed through that pipeline.
-  */
+ const alertPrefs=await readAlertPrefs();
  const latest=get();
+ const readIds=new Set((latest.alerts||[]).filter(a=>a.read).map(a=>a.id));
 
  const n:any={
    ...latest,
    recurring:rr.rules,
    snapshots:snap
      ? [...latest.snapshots,snap]
-     : latest.snapshots
+     : latest.snapshots,
+   alerts:buildAlerts(
+     latest.transactions,
+     latest.budgets,
+     latest.accounts,
+     latest.goals,
+     rr.rules,
+     alertPrefs
+   ).map(a=>readIds.has(a.id)?{...a,read:true}:a),
  };
-
- const alertPrefs=await readAlertPrefs();
- n.alerts=buildAlerts(
-   n.transactions,
-   n.budgets,
-   n.accounts,
-   n.goals,
-   n.recurring,
-   alertPrefs
- );
 
  set(n);
  await persist(n);
+
+ const previousById=new Map(c.recurring.map(r=>[r.id,r]));
+ for(const updatedRule of rr.rules){
+   const prev=previousById.get(updatedRule.id);
+   if(prev && (prev.nextRun!==updatedRule.nextRun || prev.active!==updatedRule.active)){
+     void saveRecurring(updatedRule).catch(()=>{
+       enqueueOfflineUpsertIfActive("recurring",updatedRule.id,updatedRule);
+     });
+   }
+ }
 
  const sweepCheckDate = new Date();
  const daysInCurrentMonth = new Date(sweepCheckDate.getFullYear(), sweepCheckDate.getMonth() + 1, 0).getDate();
@@ -2340,8 +2338,6 @@ runAutomations:async()=>{
  const stateAfterAutomation = get();
  const enabledFrom = stateAfterAutomation.savingsSweepEnabledFromMonth;
  if (enabledFrom && (stateAfterAutomation.savingsSweepSourceAccountId && stateAfterAutomation.savingsSweepDestinationAccountId)) {
-   // Android background jobs are inexact. Catch up the most recently completed month
-   // the next time the OS grants runtime, while never sweeping before setup was enabled.
    const latestDueMonth = monthEndAutomationDue
      ? new Date(sweepCheckDate.getFullYear(), sweepCheckDate.getMonth() + 1, 0)
      : new Date(sweepCheckDate.getFullYear(), sweepCheckDate.getMonth(), 0);
@@ -2358,9 +2354,13 @@ runAutomations:async()=>{
    ) {
      const monthEnd = new Date(monthCursor.getFullYear(), monthCursor.getMonth() + 1, 0);
      const monthKey = `${monthCursor.getFullYear()}-${String(monthCursor.getMonth() + 1).padStart(2, "0")}`;
-     if (!(get().savingsSweeps || []).some(s => s.month === monthKey)) {
+     const skipKey = `${activeUserId || "local"}:${monthKey}:${stateAfterAutomation.budgets.length}:${stateAfterAutomation.transactions.length}`;
+     if (!(get().savingsSweeps || []).some(s => s.month === monthKey) && !skippedZeroSweepCache.has(skipKey)) {
        try {
-         await get().sweepBudgetToSavings(monthEnd);
+         const sweepRes = await get().sweepBudgetToSavings(monthEnd);
+         if (!sweepRes.success) {
+           skippedZeroSweepCache.add(skipKey);
+         }
        } catch {
          logger.warn("Month-end automated savings transfer failed");
        }
@@ -2369,6 +2369,11 @@ runAutomations:async()=>{
      catchUpCount += 1;
    }
  }
+ })();
+ automationsMutex = run.finally(()=>{
+  automationsMutex = null;
+ });
+ return automationsMutex;
 },
 importTransactions:rows=>{
  const c=get();let count=0,accountsNext=c.accounts,txNext=c.transactions;
@@ -2401,7 +2406,32 @@ importTransactions:rows=>{
 },
 importBackup:data=>{
  if(!validateBackup(data))return false;
- const c=get();const n:any={...c,accounts:data.accounts||c.accounts,archivedAccounts:data.archivedAccounts||c.archivedAccounts,transactions:data.transactions||c.transactions,assets:data.assets||c.assets,liabilities:data.liabilities||c.liabilities,goals:data.goals||c.goals,budgets:data.budgets||c.budgets,holdings:data.holdings||c.holdings,recurring:data.recurring||c.recurring,snapshots:data.snapshots||c.snapshots,investmentTransactions:data.investmentTransactions||c.investmentTransactions,documents:data.documents||c.documents,alerts:data.alerts||c.alerts,fixedDeposits:data.fixedDeposits||c.fixedDeposits,savingsSweeps:data.savingsSweeps||c.savingsSweeps,savingsSweepSourceAccountId:data.savingsSweepSourceAccountId??c.savingsSweepSourceAccountId,savingsSweepDestinationAccountId:data.savingsSweepDestinationAccountId??c.savingsSweepDestinationAccountId,savingsSweepEnabledFromMonth:data.savingsSweepEnabledFromMonth??c.savingsSweepEnabledFromMonth};
+ const c=get();
+ const accounts = Array.isArray(data.accounts) ? data.accounts.map(normalizeAccount).filter((a: any) => !a.archived) : [];
+ const archivedAccounts = Array.isArray(data.archivedAccounts)
+   ? data.archivedAccounts.map(normalizeAccount)
+   : (Array.isArray(data.accounts) ? data.accounts.map(normalizeAccount).filter((a: any) => a.archived) : []);
+ const n:any={
+   ...c,
+   accounts,
+   archivedAccounts,
+   transactions: Array.isArray(data.transactions) ? data.transactions.map(normalizeTransaction) : [],
+   assets: Array.isArray(data.assets) ? data.assets.map(normalizeAsset) : [],
+   liabilities: Array.isArray(data.liabilities) ? data.liabilities.map(normalizeLiability) : [],
+   goals: Array.isArray(data.goals) ? data.goals.map(normalizeGoal) : [],
+   budgets: Array.isArray(data.budgets) ? data.budgets.map(normalizeBudget) : [],
+   holdings: Array.isArray(data.holdings) ? data.holdings.map(normalizeHolding) : [],
+   recurring: Array.isArray(data.recurring) ? data.recurring.map(normalizeRecurring) : [],
+   snapshots: Array.isArray(data.snapshots) ? data.snapshots : [],
+   investmentTransactions: Array.isArray(data.investmentTransactions) ? data.investmentTransactions.map(normalizeInvestmentTransaction) : [],
+   documents: Array.isArray(data.documents) ? data.documents.map(normalizeDocument) : [],
+   alerts: Array.isArray(data.alerts) ? data.alerts : [],
+   fixedDeposits: Array.isArray(data.fixedDeposits) ? data.fixedDeposits.map(normalizeFixedDeposit) : [],
+   savingsSweeps: Array.isArray(data.savingsSweeps) ? data.savingsSweeps.map(normalizeSavingsSweep) : [],
+   savingsSweepSourceAccountId: data.savingsSweepSourceAccountId ?? null,
+   savingsSweepDestinationAccountId: data.savingsSweepDestinationAccountId ?? null,
+   savingsSweepEnabledFromMonth: data.savingsSweepEnabledFromMonth ?? null,
+ };
  set(n);void persist(n);
  void replaceCloudSnapshot(n).catch(()=>{
   logger.warn("Cloud backup sync queued for retry");
@@ -2409,8 +2439,8 @@ importBackup:data=>{
  return true;
 },
 
-addIncome:async(id,n,c,m,p)=>await get().addTransaction({id:createId(),accountId:id,amount:n,type:"income",category:c,merchant:m,paymentMethod:p,date:new Date().toISOString(),source:"manual"}),
-addExpense:async(id,n,c,m,p)=>await get().addTransaction({id:createId(),accountId:id,amount:n,type:"expense",category:c,merchant:m,paymentMethod:p,date:new Date().toISOString(),source:"manual"}),
+addIncome:async(id,n,c,m,p)=>{await get().addTransaction({id:createId(),accountId:id,amount:n,type:"income",category:c,merchant:m,paymentMethod:p,date:new Date().toISOString(),source:"manual"});},
+addExpense:async(id,n,c,m,p)=>{await get().addTransaction({id:createId(),accountId:id,amount:n,type:"expense",category:c,merchant:m,paymentMethod:p,date:new Date().toISOString(),source:"manual"});},
 addTransfer:async(from,to,n,note)=>{
  const state=get();
  const source=state.accounts.find(account=>account.id===from);
@@ -2425,10 +2455,13 @@ addTransfer:async(from,to,n,note)=>{
 },
 payLiability:(liabilityId,accountId,amount)=>{
  const c=get(),l=c.liabilities.find(x=>x.id===liabilityId);
- if(!l||!accountId||!Number.isFinite(amount)||amount<=0||amount>l.outstandingAmount)return;
- const nextL=patch(c.liabilities,liabilityId,{outstandingAmount:l.outstandingAmount-amount});
- const t:Transaction={id:createId(),accountId,amount,type:"liability_payment",category:"Debt Payment",merchant:l.name,note:`Payment toward ${l.name}`,date:new Date().toISOString(),source:"manual"};
- const n={...c,liabilities:nextL,accounts:applyTransactionToAccounts(c.accounts,{...t,type:"expense"}) ,transactions:[t,...c.transactions]};
+ const acc=c.accounts.find(x=>x.id===accountId);
+ const cleanAmount=round2(amount);
+ if(!l||!acc||!Number.isFinite(cleanAmount)||cleanAmount<=0||cleanAmount>l.outstandingAmount)return;
+ const nextOutstanding=round2(Math.max(0,l.outstandingAmount-cleanAmount));
+ const nextL=patch(c.liabilities,liabilityId,{outstandingAmount:nextOutstanding});
+ const t:Transaction={id:createId(),accountId,amount:cleanAmount,type:"liability_payment",category:"Debt Payment",merchant:l.name,note:`Payment toward ${l.name}`,date:new Date().toISOString(),source:"manual"};
+ const n={...c,liabilities:nextL,accounts:applyTransactionToAccounts(c.accounts,t),transactions:[t,...c.transactions]};
  set(n);void persist(n);saveChangedAccounts(c.accounts,n.accounts);
  void saveTransaction(t).catch(()=>{enqueueOfflineSync("transactions",t.id,"upsert",t);});
  const updatedLiability=nextL.find(x=>x.id===liabilityId);
@@ -2452,6 +2485,7 @@ toggleHideBalances: () => {
   const next = !get().hideBalances;
   set({ hideBalances: next });
   try {
+    void AsyncStorage.setItem(getPrivateStorageKey("financeos_hide_balances"), next ? "true" : "false");
     void AsyncStorage.setItem("financeos_hide_balances", next ? "true" : "false");
     void AsyncStorage.setItem("finance-os-security", JSON.stringify({privacyMode:next}));
   } catch {}
@@ -2462,6 +2496,7 @@ toggleHideBalances: () => {
 setHideBalances: (hide: boolean) => {
   set({ hideBalances: hide });
   try {
+    void AsyncStorage.setItem(getPrivateStorageKey("financeos_hide_balances"), hide ? "true" : "false");
     void AsyncStorage.setItem("financeos_hide_balances", hide ? "true" : "false");
     void AsyncStorage.setItem("finance-os-security", JSON.stringify({privacyMode:hide}));
   } catch {}
@@ -2476,6 +2511,7 @@ setAccountBalanceHidden:(accountId,hidden)=>{
     : current.filter(id=>id!==accountId);
   set({hiddenAccountBalanceIds:next});
   void AsyncStorage.setItem(getHiddenAccountBalancesKey(),JSON.stringify(next)).catch(()=>{});
+  void persist(get());
 },
 completeOnboarding:async()=>{
  set({hasCompletedOnboarding:true});
@@ -2523,10 +2559,12 @@ triggerFullFinancialSync:async()=>{
 },
 clearUserData:()=>{
  setActiveUserId(null);
+ skippedZeroSweepCache.clear();
  set({
    accounts:[],archivedAccounts:[],transactions:[],assets:[],liabilities:[],goals:[],
   budgets:[],snapshots:[],holdings:[],recurring:[],investmentTransactions:[],
-  documents:[],alerts:[],fixedDeposits:[],savingsSweeps:[],savingsSweepSourceAccountId:null,savingsSweepDestinationAccountId:null,savingsSweepEnabledFromMonth:null,hydrated:true
+  documents:[],alerts:[],fixedDeposits:[],savingsSweeps:[],savingsSweepSourceAccountId:null,savingsSweepDestinationAccountId:null,savingsSweepEnabledFromMonth:null,
+  hideBalances:false,hiddenAccountBalanceIds:[],hasCompletedOnboarding:false,isPremium:false,subscriptionTier:"free",subscriptionExpiry:null,lastAutoSyncTime:null,isAutoSyncing:false,hydrated:true
  });
 },
 loadDemoSandboxData:async()=>{

@@ -3,8 +3,7 @@ import{Platform,Pressable,ScrollView,StyleSheet,Text,View}from"react-native";
 import{Ionicons}from"@expo/vector-icons";
 import{useSafeAreaInsets}from"react-native-safe-area-context";
 import{ useTheme, ThemeColors }from"@/constants/theme";
-import{formatINR, isIncomeCashflowTransaction}from"@/lib/finance";
-import{transactionCashFlowDirection}from"@/lib/transactionFilters";
+import{formatINR, isExpenseCashflowTransaction, isIncomeCashflowTransaction, parseLedgerDate}from"@/lib/finance";
 import{safeGoBack}from"@/lib/navigationBack";
 import{
   compareMonths,
@@ -13,7 +12,7 @@ import{
   shiftMonth
 }from"@/lib/reports";
 import{useFinanceStore}from"@/lib/store";
-import{FinancialReportBrief, generateFinancialReportWithGemini}from"@/lib/geminiService";
+import{FinancialReportBrief, generateExecutiveFinancialReport}from"@/lib/advisorService";
 
 export default function Reports(){
   const { colors, isLight } = useTheme();
@@ -42,15 +41,15 @@ export default function Reports(){
     if(period==="weekly") start.setDate(start.getDate()-6);
     if(period==="annual") start.setMonth(0,1);
     const matching=transactions.filter((t)=>{
-      const d=new Date(t.date);
-      if(Number.isNaN(d.getTime()))return false;
+      const d=parseLedgerDate(t.date);
+      if(!d)return false;
       if(period==="monthly"){
         return d.getFullYear()===month.getFullYear()&&d.getMonth()===month.getMonth();
       }
       return d.getTime()>=start.getTime()&&d.getTime()<=end.getTime();
     });
     const incomeTxs=matching.filter((t)=>isIncomeCashflowTransaction(t));
-    const expenseTxs=matching.filter((t)=>transactionCashFlowDirection(t)==="expense");
+    const expenseTxs=matching.filter((t)=>isExpenseCashflowTransaction(t));
     const income=incomeTxs.reduce((s,t)=>s+t.amount,0);
     const expenses=expenseTxs.reduce((s,t)=>s+t.amount,0);
     const savings=income-expenses;
@@ -432,9 +431,9 @@ export default function Reports(){
         <View style={[s.accountCard, { flexDirection: "column", alignItems: "stretch", marginTop: 14, padding: 16 }]}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
             <View style={{ flex: 1 }}>
-              <Text style={s.accountName}>Gemini AI Financial Brief</Text>
+              <Text style={s.accountName}>Executive Financial Brief</Text>
               <Text style={{ fontSize: 11, color: colors.secondary, marginTop: 2 }}>
-                Opt-in executive summary using minimized aggregate totals only
+                Generate a concise summary using anonymized aggregate totals
               </Text>
             </View>
             <Pressable
@@ -456,7 +455,7 @@ export default function Reports(){
                     : period === "weekly"
                     ? "Past 7 Days"
                     : `${month.getFullYear()} Annual`;
-                void generateFinancialReportWithGemini(useFinanceStore.getState(), periodText)
+                void generateExecutiveFinancialReport(useFinanceStore.getState(), periodText)
                   .then((brief) => setAiBrief(brief))
                   .finally(() => setAiLoading(false));
               }}
@@ -470,7 +469,7 @@ export default function Reports(){
           {aiBrief ? (
             <View style={{ marginTop: 12, gap: 8 }}>
               <Text style={{ fontSize: 12, fontWeight: "900", color: colors.primary }}>
-                {aiBrief.title} · {aiBrief.provider === "gemini_live" ? "Gemini Live" : "On-Device"}
+                {aiBrief.title} · {aiBrief.provider === "live" ? "Live Brief" : "On-Device"}
               </Text>
               {aiBrief.highlights.map((h, i) => (
                 <Text key={`h-${i}`} style={{ fontSize: 12, color: colors.text, lineHeight: 17 }}>

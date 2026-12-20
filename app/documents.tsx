@@ -79,6 +79,19 @@ export default function Documents(){
 
       if(!selectedFile)return;
 
+      const maxFileSizeBytes = 25 * 1024 * 1024;
+      const fileExt = (selectedFile.name || "").split(".").pop()?.toLowerCase() || "";
+      const forbiddenExt = new Set(["html", "htm", "svg", "js", "mjs", "exe", "apk", "bat", "sh", "cmd", "msi"]);
+      const mime = (selectedFile.mimeType || "").toLowerCase();
+      if (typeof selectedFile.size === "number" && selectedFile.size > maxFileSizeBytes) {
+        showAlert("File Too Large", "Please choose a document smaller than 25 MB.");
+        return;
+      }
+      if (forbiddenExt.has(fileExt) || mime.includes("svg") || mime.includes("html") || mime.includes("javascript")) {
+        showAlert("Unsupported File Type", "Upload a PDF, image, CSV, spreadsheet, or text receipt.");
+        return;
+      }
+
       setFile(selectedFile);
 
       if(!name.trim()){
@@ -187,6 +200,14 @@ export default function Documents(){
         showAlert(
           "File unavailable",
           "This document does not have a local file."
+        );
+        return;
+      }
+
+      if (!/^(?:file:|content:|https:)/i.test(d.fileUri)) {
+        showAlert(
+          "Blocked URI",
+          "This document points to an unsupported file location."
         );
         return;
       }

@@ -10,40 +10,42 @@ serve(async (req) => {
   const preflight = handleCorsPreflight(req);
   if (preflight) return preflight;
 
-  if (req.method !== "POST") {
-    return jsonResponse({ ok: false, error: "Method not allowed" }, 405);
-  }
-
-  try {
-    const authorization = req.headers.get("Authorization");
-    if (!authorization) return jsonResponse({ ok: false, error: "Unauthorized" }, 401);
-
-    const url = Deno.env.get("SUPABASE_URL");
-    const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
-    if (!url || !anonKey) return jsonResponse({ ok: false, error: "Server configuration missing" }, 500);
-
-    const supabase = createClient(url, anonKey, {
-      global: { headers: { Authorization: authorization } },
-    });
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-    if (authError || !user) return jsonResponse({ ok: false, error: "Unauthorized" }, 401);
-
-    const body = await req.json().catch(() => null);
-    if (!body || !["status", "disconnect", "sync"].includes(body.action)) {
-      return jsonResponse({ ok: false, error: "Unsupported action" }, 400);
+    if (req.method !== "POST") {
+      return jsonResponse({ ok: false, error: "Method not allowed" }, 405, req);
     }
 
-    return jsonResponse(
-      {
-        ok: false,
-        error: "Financial provider integration is not configured.",
-      },
-      503,
-    );
-  } catch {
-    return jsonResponse({ ok: false, error: "Internal provider gateway error" }, 500);
-  }
+    try {
+      const authorization = req.headers.get("Authorization");
+      if (!authorization) return jsonResponse({ ok: false, error: "Unauthorized" }, 401, req);
+
+      const url = Deno.env.get("SUPABASE_URL");
+      const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+      if (!url || !anonKey) return jsonResponse({ ok: false, error: "Server configuration missing" }, 500, req);
+
+      const supabase = createClient(url, anonKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+        global: { headers: { Authorization: authorization } },
+      });
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
+      if (authError || !user) return jsonResponse({ ok: false, error: "Unauthorized" }, 401, req);
+
+      const body = await req.json().catch(() => null);
+      if (!body || !["status", "disconnect", "sync"].includes(body.action)) {
+        return jsonResponse({ ok: false, error: "Unsupported action" }, 400, req);
+      }
+
+      return jsonResponse(
+        {
+          ok: false,
+          error: "Financial provider integration is not configured.",
+        },
+        503,
+        req,
+      );
+    } catch {
+      return jsonResponse({ ok: false, error: "Internal provider gateway error" }, 500, req);
+    }
 });

@@ -66,13 +66,13 @@ class FinanceVoiceForegroundService : Service() {
             paused = false,
             error = "Background continuous VAD requires Android 13 or newer. Use Foreground Voice Entry on this device."
           )
-          stopSelf()
+          failForegroundGracefully()
           return START_NOT_STICKY
         }
         if (!hasAudioPermission()) {
           setShouldRunInBackground(this, false)
           updateState(this, running = false, paused = false, error = "Microphone permission not granted.")
-          stopSelf()
+          failForegroundGracefully()
           return START_NOT_STICKY
         }
         isPausedState = false
@@ -89,6 +89,15 @@ class FinanceVoiceForegroundService : Service() {
       }
     }
     return START_NOT_STICKY
+  }
+
+  private fun failForegroundGracefully() {
+    try {
+      ensureForegroundNotification()
+      ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+    } catch (_: Exception) {
+    }
+    stopSelf()
   }
 
   private fun hasAudioPermission(): Boolean =
@@ -111,9 +120,10 @@ class FinanceVoiceForegroundService : Service() {
   }
 
   private fun buildOngoingNotification(): Notification {
-    val openIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
-      addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-    } ?: Intent(this, MainActivity::class.java)
+    val openIntent = (packageManager.getLaunchIntentForPackage(packageName)
+      ?: Intent(this, MainActivity::class.java)).apply {
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    }
     val openPending = PendingIntent.getActivity(
       this,
       100,
@@ -154,7 +164,7 @@ class FinanceVoiceForegroundService : Service() {
     return NotificationCompat.Builder(this, CHANNEL_ID)
       .setContentTitle(statusTitle)
       .setContentText(statusBody)
-      .setSmallIcon(R.mipmap.ic_launcher)
+      .setSmallIcon(R.drawable.ic_stat_financeos_mic)
       .setOngoing(true)
       .setOnlyAlertOnce(true)
       .setSilent(true)
@@ -333,7 +343,7 @@ class FinanceVoiceForegroundService : Service() {
       val now = System.currentTimeMillis()
       current.put(
         JSONObject()
-          .put("id", "bg-$now-${current.length()}")
+          .put("id", "bg-${java.util.UUID.randomUUID()}")
           .put("text", text)
           .put("locale", locale)
           .put("capturedAt", now)

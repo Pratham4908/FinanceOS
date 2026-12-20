@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useRef, useMemo, useCallback } from "react";
 import {
   View,
   Text,
@@ -12,20 +12,19 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors as defaultColors, useTheme, ThemeColors } from "@/constants/theme";
+import { useTheme, ThemeColors } from "@/constants/theme";
 import { useFinanceStore } from "@/lib/store";
 import {
-  CopilotMessage,
-  CopilotActionCard,
+  AdvisorActionCard,
+  AdvisorMessage,
 } from "@/lib/copilotEngine";
 import {
-  AiProviderMode,
-  GeminiConnectionSource,
-  askGeminiFinancialCopilot,
+  AdvisorProviderMode,
+  askWealthAdvisor,
   generateSmartFinancialIntelligence,
-  getActiveGeminiStatus,
+  getActiveAdvisorStatus,
   searchTransactionsNaturalLanguage,
-} from "@/lib/geminiService";
+} from "@/lib/advisorService";
 import { safeGoBack } from "@/lib/navigationBack";
 import { formatINR } from "@/lib/finance";
 import { createId } from "@/lib/id";
@@ -36,12 +35,12 @@ const QUICK_PROMPTS = [
   { label: "💳 Saved this week?", query: "How much did I save this week?" },
   { label: "📅 Compare months", query: "Compare this month with last month." },
   { label: "🔍 Find Swiggy / UPI", query: "Find all food expenses this month" },
-  { label: "🧠 AI Smart Insights", query: "__SMART_INSIGHTS__" },
+  { label: "💡 Smart Insights", query: "__SMART_INSIGHTS__" },
   { label: "📈 Portfolio check", query: "How is my investment portfolio performing?" },
   { label: "💰 Reduce expenses", query: "Which expenses can I reduce?" },
 ];
 
-export default function CopilotScreen() {
+export default function WealthAdvisorScreen() {
   const { colors, isLight } = useTheme();
   const s = useMemo(() => createStyles(colors), [colors, isLight]);
   const insets = useSafeAreaInsets();
@@ -52,32 +51,23 @@ export default function CopilotScreen() {
 
   const [input, setInput] = useState("");
   const [thinking, setThinking] = useState(false);
-  const [providerMode, setProviderMode] = useState<AiProviderMode>("on_device_deterministic");
-  const [geminiSource, setGeminiSource] = useState<GeminiConnectionSource>("on_device");
-  const [activeModel, setActiveModel] = useState<string>("gemini-4-hydrogen");
+  const [providerMode, setProviderMode] = useState<AdvisorProviderMode>("on_device");
 
   useFocusEffect(
     useCallback(() => {
-      let active = true;
-      void getActiveGeminiStatus().then((status) => {
-        if (!active) return;
-        setGeminiSource(status.source);
-        setActiveModel(status.model);
-        if (status.configured) {
-          setProviderMode("gemini_live");
-        }
-      });
-      return () => {
-        active = false;
-      };
+      const status = getActiveAdvisorStatus();
+      if (status.configured || status.source === "web_proxy") {
+        setProviderMode("live");
+      }
+      return undefined;
     }, [])
   );
-  const [messages, setMessages] = useState<CopilotMessage[]>([
+  const [messages, setMessages] = useState<AdvisorMessage[]>([
     {
       id: "initial_greeting",
-      sender: "copilot",
+      sender: "advisor",
       timestamp: new Date().toISOString(),
-      text: "Hi, I'm FinanceOS Copilot. Ask me anything about your spending, weekly savings, month-over-month trends, upcoming recurring bills, or search transactions in natural language.\n\nAll numbers come strictly from your FinanceOS records — zero invented figures.",
+      text: "Hi, I'm your FinanceOS Wealth Advisor. Ask me anything about your spending, weekly savings, month-over-month trends, upcoming recurring bills, or search transactions in natural language.\n\nAll numbers come strictly from your FinanceOS records — zero invented figures.",
       followUps: [
         "Where did my money go this month?",
         "Compare this month with last month.",
@@ -91,9 +81,9 @@ export default function CopilotScreen() {
     const text = (queryToSend ?? inputValue.current).trim();
     if (!text || thinking) return;
 
-    const displayLabel = text === "__SMART_INSIGHTS__" ? "Run Smart AI Insights & Anomaly Check" : text;
+    const displayLabel = text === "__SMART_INSIGHTS__" ? "Run Smart Insights & Anomaly Check" : text;
     const mask = (v: number) => (store.hideBalances ? "••••••" : formatINR(v));
-    const userMsg: CopilotMessage = {
+    const userMsg: AdvisorMessage = {
       id: createId(),
       sender: "user",
       timestamp: new Date().toISOString(),
@@ -105,7 +95,7 @@ export default function CopilotScreen() {
     setInput("");
     setThinking(true);
 
-    let copilotMsg: CopilotMessage;
+    let advisorMsg: AdvisorMessage;
     try {
       if (text === "__SMART_INSIGHTS__") {
         const intel = await generateSmartFinancialIntelligence(store);
@@ -119,9 +109,9 @@ export default function CopilotScreen() {
         const recCandidates = intel.recurringCandidates.length
           ? `\n\n**Recurring Candidates Detected:**\n${intel.recurringCandidates.map((c) => `• ${c.merchant}: ~${mask(c.averageAmount)} (${c.occurrences}x)`).join("\n")}`
           : "";
-        copilotMsg = {
+        advisorMsg = {
           id: createId(),
-          sender: "copilot",
+          sender: "advisor",
           timestamp: new Date().toISOString(),
           text: `${intel.monthlySummary}\n\n**Anomalies:**\n${anomalyLines}\n\n**Budget Guidance:**\n${recLines}${recCandidates}\n\n${intel.disclaimer}`,
           followUps: ["Compare this month with last month.", "Which expenses can I reduce?"],
@@ -133,9 +123,9 @@ export default function CopilotScreen() {
           .map((t) => `• ${t.merchant || t.category}: ${mask(t.amount)} (${new Date(t.date).toLocaleDateString()})`)
           .join("\n");
         const totalAmt = searchRes.matches.reduce((s, t) => s + t.amount, 0);
-        copilotMsg = {
+        advisorMsg = {
           id: createId(),
-          sender: "copilot",
+          sender: "advisor",
           timestamp: new Date().toISOString(),
           text: `${searchRes.explanation}${searchRes.matches.length ? `\n\n${topMatches}` : ""}`,
           metrics: [
@@ -151,20 +141,19 @@ export default function CopilotScreen() {
           },
         };
       } else {
-        const result = await askGeminiFinancialCopilot(text, store, {
+        const result = await askWealthAdvisor(text, store, {
           previousInteractionId: lastInteractionIdRef.current ?? undefined,
         });
         setProviderMode(result.provider);
-        setGeminiSource(result.source);
         if (result.interactionId) {
           lastInteractionIdRef.current = result.interactionId;
         }
-        copilotMsg = result.message;
+        advisorMsg = result.message;
       }
     } catch {
-      copilotMsg = {
+      advisorMsg = {
         id: createId(),
-        sender: "copilot",
+        sender: "advisor",
         timestamp: new Date().toISOString(),
         text: "I couldn't calculate that from the saved records just now. Your data was not changed. Try again or open the related section to review it.",
         followUps: ["Where did my money go this month?", "How much money is available?"],
@@ -173,14 +162,14 @@ export default function CopilotScreen() {
       setThinking(false);
     }
 
-    setMessages((prev) => [...prev, copilotMsg]);
+    setMessages((prev) => [...prev, advisorMsg]);
 
     setTimeout(() => {
       scrollViewRef.current?.scrollToEnd({ animated: true });
     }, 120);
   };
 
-  const handleAction = (card: CopilotActionCard) => {
+  const handleAction = (card: AdvisorActionCard) => {
     if (card.route) {
       router.push(card.route as any);
     }
@@ -208,28 +197,21 @@ export default function CopilotScreen() {
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <View style={s.titleRow}>
-              <Text style={s.headerTitle} numberOfLines={1}>Money Coach</Text>
-              <Pressable
-                style={s.localBadge}
-                onPress={() => router.push("/settings" as any)}
-                accessibilityRole="button"
-                accessibilityLabel="Configure Gemini AI settings"
-              >
+              <Text style={s.headerTitle} numberOfLines={1}>Wealth Advisor</Text>
+              <View style={s.localBadge}>
                 <Text style={s.localBadgeText}>
                   {thinking
                     ? "THINKING..."
-                    : providerMode === "gemini_live"
-                    ? geminiSource === "personal_key"
-                      ? "GEMINI KEY"
-                      : "GEMINI CLOUD"
+                    : providerMode === "live"
+                    ? "LIVE"
                     : "ON-DEVICE"}
                 </Text>
-              </Pressable>
+              </View>
             </View>
             <Text style={s.headerSubtitle} numberOfLines={1}>
-              {providerMode === "gemini_live"
-                ? `${activeModel} · Minimized context`
-                : "Verified local ledger · Tap badge to connect Gemini"}
+              {providerMode === "live"
+                ? "Smart ledger analysis · Active"
+                : "Verified local ledger"}
             </Text>
           </View>
         </View>
@@ -241,7 +223,7 @@ export default function CopilotScreen() {
             setMessages([
               {
                 id: createId(),
-                sender: "copilot",
+                sender: "advisor",
                 timestamp: new Date().toISOString(),
                 text: "Chat cleared. What financial question can I help you calculate?",
                 followUps: [
@@ -266,7 +248,7 @@ export default function CopilotScreen() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={s.quickPromptsScroll}
         >
-          {QUICK_PROMPTS.map((p, idx) => (
+          {QUICK_PROMPTS.map((p) => (
             <Pressable
               key={p.query}
               style={s.promptPill}
@@ -295,9 +277,9 @@ export default function CopilotScreen() {
               m.sender === "user" ? s.userWrapper : s.copilotWrapper,
             ]}
           >
-            {m.sender === "copilot" && (
+            {m.sender === "advisor" && (
               <View style={s.botAvatar}>
-                <Ionicons name="hardware-chip-outline" size={18} color={colors.green} />
+                <Ionicons name="analytics-outline" size={18} color={colors.green} />
               </View>
             )}
 
@@ -313,7 +295,7 @@ export default function CopilotScreen() {
                   m.sender === "user" ? s.userMessageText : s.copilotMessageText,
                 ]}
               >
-                {m.sender === "copilot" ? renderMessageText(m.text) : m.text}
+                {m.sender === "advisor" ? renderMessageText(m.text) : m.text}
               </Text>
 
               {/* The Numbers Behind This Answer (Metrics Grid) */}
@@ -429,7 +411,7 @@ export default function CopilotScreen() {
             onSubmitEditing={() => handleSend()}
             returnKeyType="send"
             maxLength={500}
-            accessibilityLabel="Ask Money Coach a question"
+            accessibilityLabel="Ask Wealth Advisor a question"
           />
           <Pressable
             style={[s.sendBtn, !input.trim() && s.sendBtnDisabled]}

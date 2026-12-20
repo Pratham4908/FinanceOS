@@ -1,6 +1,7 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import {
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -14,13 +15,22 @@ import {ThemeColors, useTheme} from "@/constants/theme";
 import {formatINR} from "@/lib/finance";
 import {generateInsights} from "@/lib/insights";
 import {useFinanceStore} from "@/lib/store";
+import {
+  generateSmartFinancialIntelligence,
+  SmartIntelligenceReport,
+} from "@/lib/advisorService";
 
 export default function Insights(){
   const { colors, isLight } = useTheme();
   const s = useMemo(() => createStyles(colors), [colors, isLight]);
   const insets = useSafeAreaInsets();
   const transactions=useFinanceStore(s=>s.transactions);
+  const hideBalances=useFinanceStore(s=>s.hideBalances);
   const items=generateInsights(transactions);
+  const [smartReport, setSmartReport] = useState<SmartIntelligenceReport | null>(null);
+  const [smartLoading, setSmartLoading] = useState(false);
+  const maskText = (text: string) =>
+    hideBalances ? text.replace(/₹[\d,]+(?:\.\d+)?/g, "••••••") : text;
 
   const appearance=(severity:"critical"|"warning"|"info")=>{
     if(severity==="critical"){
@@ -84,6 +94,59 @@ export default function Insights(){
       <Text style={s.sub}>
         Useful signals from your own financial records.
       </Text>
+
+      <View style={[s.card, { flexDirection: "column", gap: 10, marginBottom: 14 }]}>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.name}>Smart Pattern Check</Text>
+            <Text style={s.msg}>
+              Analyze anomalies, budget pace, and recurring bills using minimized summaries
+            </Text>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Run Smart Pattern Check"
+            disabled={smartLoading}
+            onPress={() => {
+              setSmartLoading(true);
+              void generateSmartFinancialIntelligence(useFinanceStore.getState())
+                .then((res) => setSmartReport(res))
+                .finally(() => setSmartLoading(false));
+            }}
+            style={{
+              backgroundColor: colors.primary,
+              borderRadius: 12,
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+              opacity: smartLoading ? 0.6 : 1,
+            }}
+          >
+            <Text style={{ fontSize: 12, fontWeight: "800", color: colors.onPrimary }}>
+              {smartLoading ? "Analyzing…" : smartReport ? "Refresh" : "Analyze"}
+            </Text>
+          </Pressable>
+        </View>
+        {smartReport ? (
+          <View style={{ gap: 6 }}>
+            <Text style={{ fontSize: 11, fontWeight: "800", color: colors.primary }}>
+              {smartReport.provider === "live" ? "Live Advisor Analysis" : "On-Device Analysis"}
+            </Text>
+            <Text style={[s.msg, { color: colors.text }]}>
+              {maskText(smartReport.monthlySummary)}
+            </Text>
+            {smartReport.anomalies.map((anom, idx) => (
+              <Text key={`anom-${idx}`} style={s.msg}>
+                • {anom.title}: {maskText(anom.detail)}
+              </Text>
+            ))}
+            {smartReport.budgetRecommendations.map((rec, idx) => (
+              <Text key={`rec-${idx}`} style={s.msg}>
+                • {maskText(rec)}
+              </Text>
+            ))}
+          </View>
+        ) : null}
+      </View>
 
       {items.map(x=>{
         const a=appearance(x.severity);

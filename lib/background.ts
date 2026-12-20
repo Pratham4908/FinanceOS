@@ -1,7 +1,8 @@
 import { logger } from "./logger";
-import { setActiveUserId, useFinanceStore } from "./store";
+import { getActiveUserId, setActiveUserId, useFinanceStore } from "./store";
 import { processCapturedFinanceMessages } from "./smsAutoSync";
 import { supabase } from "./supabase";
+import { processSyncQueue } from "./syncEngine";
 
 export const FINANCE_BACKGROUND_TASK =
   "finance-os-background";
@@ -38,12 +39,15 @@ export async function executeFinanceBackgroundTask(){
     const store=useFinanceStore.getState();
 
     // Ensure background wakes hydrate the active signed-in user's scoped ledger, not "local"
-    let sessionUserId: string | undefined;
+    let sessionUserId: string | undefined = getActiveUserId() ?? undefined;
     if (supabase) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         const sessionResp = await Promise.race([
           supabase.auth.getSession(),
-          new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000)),
+          new Promise<null>((resolve) => {
+            timer = setTimeout(() => resolve(null), 5000);
+          }),
         ]);
         const uid = sessionResp?.data?.session?.user?.id;
         if (uid) {
@@ -52,6 +56,8 @@ export async function executeFinanceBackgroundTask(){
         }
       } catch {
         // Fallback to existing activeUserId scope
+      } finally {
+        if (timer) clearTimeout(timer);
       }
     }
 
@@ -78,10 +84,13 @@ export async function executeFinanceBackgroundTask(){
 
     // Captured bank/SMS messages are imported after local ledger hydration.
     // Ambiguous account matches remain queued for review.
-    await processCapturedFinanceMessages();
+    await processCapturedFinanceMessages("background");
+
+    // Flush any pending offline changes when network/session permits.
+    await processSyncQueue().catch(() => undefined);
 
     return true;
-  }catch(error){
+  }catch(_error){
     logger.error("FINANCE BACKGROUND TASK FAILED");
 
     return false;
@@ -125,7 +134,7 @@ export function defineFinanceBackgroundTask(){
     }
 
     return true;
-  }catch(error){
+  }catch(_error){
     logger.error("FINANCE BACKGROUND TASK DEFINE FAILED");
 
     return false;
@@ -188,7 +197,7 @@ export async function registerFinanceBackgroundTask(){
 
       return true;
 
-    }catch(error){
+    }catch(_error){
 
       logger.warn("FINANCE BACKGROUND TASK REGISTRATION FAILED");
 

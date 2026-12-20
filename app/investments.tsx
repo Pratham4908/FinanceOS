@@ -12,7 +12,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, useTheme, ThemeColors } from "@/constants/theme";
+import { useTheme, ThemeColors } from "@/constants/theme";
 import { formatINR } from "@/lib/finance";
 import { safeGoBack } from "@/lib/navigationBack";
 import { marketValue, pnl, pnlPct, portfolioSummary } from "@/lib/investments";

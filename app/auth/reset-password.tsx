@@ -16,7 +16,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ThemeColors, useTheme } from "@/constants/theme";
 import { supabase } from "@/lib/supabase";
-import { verifyPasswordResetWithOtp, isValidEmail } from "@/lib/auth";
+import { verifyPasswordResetWithOtp, isValidEmail, validatePasswordStrength } from "@/lib/auth";
 
 type RecoveryMethod = "code" | "link";
 
@@ -42,7 +42,7 @@ export default function ResetPassword() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
-  const [recoveryMethod, setRecoveryMethod] = useState<RecoveryMethod>("code");
+  const [_recoveryMethod, setRecoveryMethod] = useState<RecoveryMethod>("code");
   const [linkVerified, setLinkVerified] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -103,8 +103,9 @@ export default function ResetPassword() {
   const handleSubmit = async () => {
     setErrorBanner(null);
 
-    if (newPassword.length < 8) {
-      setErrorBanner("New password must be at least 8 characters long.");
+    const passwordError = validatePasswordStrength(newPassword);
+    if (passwordError) {
+      setErrorBanner(passwordError);
       return;
     }
     if (newPassword !== confirmPassword) {

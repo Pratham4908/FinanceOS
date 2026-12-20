@@ -64,7 +64,7 @@ export default function SMSTrackerScreen() {
   const { colors, isLight } = useTheme();
   const s = useMemo(() => createStyles(colors), [colors, isLight]);
   const insets = useSafeAreaInsets();
-  const { accounts, hideBalances } = useFinanceStore();
+  const { accounts, transactions, hideBalances } = useFinanceStore();
 
   const [inputText, setInputText] = useState("");
   const [parsedList, setParsedList] = useState<ParsedSMSAlert[]>([]);
@@ -97,6 +97,27 @@ export default function SMSTrackerScreen() {
     failedMessages: [],
   });
   const [resyncing, setResyncing] = useState(false);
+
+  const parsedCapturedItems = useMemo(
+    () =>
+      capturedNotifications.map((notification) => ({
+        notification,
+        parsed: parseFinancialSMS(notification.text, notification.title, {
+          id: notification.id,
+          postedAt: notification.postedAt,
+          packageName: notification.packageName,
+        }),
+      })),
+    [capturedNotifications, accounts, transactions]
+  );
+  const hasDuplicateCaptured = useMemo(
+    () => parsedCapturedItems.some((item) => item.parsed?.isDuplicate),
+    [parsedCapturedItems]
+  );
+  const hasUnconfirmedCaptured = useMemo(
+    () => parsedCapturedItems.some((item) => !item.parsed),
+    [parsedCapturedItems]
+  );
 
   const loadRulesAndDiagnostics = useCallback(async () => {
     const [rules, diag] = await Promise.all([
@@ -227,15 +248,9 @@ export default function SMSTrackerScreen() {
   };
 
   const handleClearAlreadyRecordedQueue = async () => {
-    const duplicateIds = capturedNotifications
-      .filter((notification) =>
-        parseFinancialSMS(notification.text, notification.title, {
-          id: notification.id,
-          postedAt: notification.postedAt,
-          packageName: notification.packageName,
-        })?.isDuplicate
-      )
-      .map((item) => item.id);
+    const duplicateIds = parsedCapturedItems
+      .filter((item) => item.parsed?.isDuplicate)
+      .map((item) => item.notification.id);
     if (duplicateIds.length === 0) return;
     try {
       await removeCapturedFinanceNotifications(duplicateIds);
@@ -247,15 +262,9 @@ export default function SMSTrackerScreen() {
   };
 
   const handleDismissUnconfirmedQueue = async () => {
-    const unconfirmedIds = capturedNotifications
-      .filter((notification) =>
-        !parseFinancialSMS(notification.text, notification.title, {
-          id: notification.id,
-          postedAt: notification.postedAt,
-          packageName: notification.packageName,
-        })
-      )
-      .map((item) => item.id);
+    const unconfirmedIds = parsedCapturedItems
+      .filter((item) => !item.parsed)
+      .map((item) => item.notification.id);
     if (unconfirmedIds.length === 0) return;
     try {
       await removeCapturedFinanceNotifications(unconfirmedIds);
@@ -777,7 +786,7 @@ export default function SMSTrackerScreen() {
           {autoCaptureAvailable && capturedNotifications.length === 0 ? (
             <Text style={s.emptyNotifications}>No transaction notifications waiting for review.</Text>
           ) : null}
-          {capturedNotifications.some((n) => parseFinancialSMS(n.text, n.title, { id: n.id, postedAt: n.postedAt, packageName: n.packageName })?.isDuplicate) ? (
+          {hasDuplicateCaptured ? (
             <Pressable
               style={s.clearRecordedBtn}
               onPress={() => void handleClearAlreadyRecordedQueue()}
@@ -788,7 +797,7 @@ export default function SMSTrackerScreen() {
               <Text style={s.clearRecordedText}>Clear Already-Recorded Alerts</Text>
             </Pressable>
           ) : null}
-          {capturedNotifications.some((n) => !parseFinancialSMS(n.text, n.title, { id: n.id, postedAt: n.postedAt, packageName: n.packageName })) ? (
+          {hasUnconfirmedCaptured ? (
             <Pressable
               style={[s.clearRecordedBtn, { borderColor: colors.border, backgroundColor: colors.lightGold }]}
               onPress={() => void handleDismissUnconfirmedQueue()}
@@ -799,12 +808,7 @@ export default function SMSTrackerScreen() {
               <Text style={[s.clearRecordedText, { color: colors.gold }]}>Dismiss Non-Transaction Alerts</Text>
             </Pressable>
           ) : null}
-          {capturedNotifications.map((notification) => {
-            const parsed = parseFinancialSMS(notification.text, notification.title, {
-              id: notification.id,
-              postedAt: notification.postedAt,
-              packageName: notification.packageName,
-            });
+          {parsedCapturedItems.map(({ notification, parsed }) => {
             return (
               <View key={notification.id} style={s.notificationItem}>
                 <View style={s.notificationItemHeading}>

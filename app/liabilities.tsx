@@ -13,7 +13,7 @@ import {
 import {Ionicons} from "@expo/vector-icons";
 import {router} from "expo-router";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
-import {colors, useTheme, ThemeColors} from "@/constants/theme";
+import {useTheme, ThemeColors} from "@/constants/theme";
 import {formatINR} from "@/lib/finance";
 import {useFinanceStore} from "@/lib/store";
 import {Liability} from "@/lib/types";

@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { ThemeColors, useTheme } from "@/constants/theme";
-import { formatINR } from "@/lib/finance";
+import { formatINR, isExpenseCashflowTransaction } from "@/lib/finance";
 import { triggerHaptic } from "@/lib/haptics";
 import { Transaction } from "@/lib/types";
 
@@ -187,7 +187,7 @@ export function InteractiveCategoryBubbleCloud({
 
   // Aggregate category metrics
   const categoryData = useMemo(() => {
-    const expenseTx = transactions.filter((t) => t.type === "expense");
+    const expenseTx = transactions.filter((t) => isExpenseCashflowTransaction(t));
     const catMap = new Map<string, { amount: number; txs: Transaction[] }>();
 
     let totalExpense = 0;

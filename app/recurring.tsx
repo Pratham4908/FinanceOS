@@ -15,7 +15,7 @@ import {Ionicons} from "@expo/vector-icons";
 import {router} from "expo-router";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {ThemeColors,useTheme} from "@/constants/theme";
-import {formatINR} from "@/lib/finance";
+import {formatINR, parseLedgerDate} from "@/lib/finance";
 import {RecurringRule,useFinanceStore} from "@/lib/store";
 import {createId} from "@/lib/id";
 import {showAlert,confirmAction} from "@/lib/dialog";
@@ -121,16 +121,14 @@ export default function Recurring(){
   const save=()=>{
     const n=Number(amount);
     const trimmedDate=startDateInput.trim();
-    const parsedDate=/^\d{4}-\d{2}-\d{2}$/.test(trimmedDate)
-      ? new Date(`${trimmedDate}T09:00:00.000Z`)
-      : new Date();
-
+    const localDay=parseLedgerDate(trimmedDate);
     if(
       !name.trim()||
       !Number.isFinite(n)||
       n<=0||
       !accountId||
-      Number.isNaN(parsedDate.getTime())
+      !/^\d{4}-\d{2}-\d{2}$/.test(trimmedDate)||
+      !localDay
     ){
       showAlert(
         "Invalid recurring rule",
@@ -138,6 +136,7 @@ export default function Recurring(){
       );
       return;
     }
+    const parsedDate=new Date(localDay.getFullYear(),localDay.getMonth(),localDay.getDate(),9,0,0,0);
 
     setBusy(true);
 

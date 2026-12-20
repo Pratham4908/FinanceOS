@@ -1,34 +1,26 @@
-import {isIncomeCashflowTransaction} from "./finance";
-import {Transaction} from "./types";
+import { isIncomeCashflowTransaction, isSameLocalMonth } from "./finance";
+import { Transaction } from "./types";
 
-export type InsightSeverity="info"|"warning"|"critical";
+export type InsightSeverity = "info" | "warning" | "critical";
 
-export type Insight={
-  id:string;
-  severity:InsightSeverity;
-  title:string;
-  message:string;
-  amount?:number;
+export type Insight = {
+  id: string;
+  severity: InsightSeverity;
+  title: string;
+  message: string;
+  amount?: number;
 };
 
-function monthKey(date:Date){
-  return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}`;
+function monthKey(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 }
 
-function shiftMonth(date:Date,delta:number){
-  return new Date(
-    date.getFullYear(),
-    date.getMonth()+delta,
-    1
-  );
+function shiftMonth(date: Date, delta: number) {
+  return new Date(date.getFullYear(), date.getMonth() + delta, 1);
 }
 
-function isMonth(date:string,month:Date){
-  const d=new Date(date);
-  return (
-    d.getFullYear()===month.getFullYear()&&
-    d.getMonth()===month.getMonth()
-  );
+function isMonth(date: string, month: Date) {
+  return isSameLocalMonth(date, month);
 }
 
 function expense(t:Transaction){

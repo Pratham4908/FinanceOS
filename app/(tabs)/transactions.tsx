@@ -206,19 +206,24 @@ export default function Transactions() {
   const handleBulkDuplicate = async () => {
     if (selectedTransactions.length === 0) return;
     try {
+      let duplicatedCount = 0;
       for (const tx of selectedTransactions) {
+        const cleanTags = tx.tags?.filter((tag) => !tag.startsWith("ref:") && !tag.startsWith("fp:"));
         const newTx: Transaction = {
           ...tx,
           id: createId(),
+          externalId: undefined,
+          tags: cleanTags?.length ? cleanTags : undefined,
           merchant: tx.merchant ? `${tx.merchant} (Copy)` : undefined,
           date: new Date().toISOString(),
           source: "manual",
         };
-        await addTransaction(newTx);
+        const saved = await addTransaction(newTx);
+        if (saved) duplicatedCount += 1;
       }
       triggerHaptic("success");
       setActionToast({
-        message: `Duplicated ${selectedTransactions.length} transactions`,
+        message: `Duplicated ${duplicatedCount} transaction${duplicatedCount === 1 ? "" : "s"}`,
         type: "success",
       });
       clearSelection();
@@ -299,14 +304,21 @@ export default function Transactions() {
 
   const handleDuplicate = async (tx: Transaction) => {
     try {
+      const cleanTags = tx.tags?.filter((tag) => !tag.startsWith("ref:") && !tag.startsWith("fp:"));
       const newTx: Transaction = {
         ...tx,
         id: createId(),
+        externalId: undefined,
+        tags: cleanTags?.length ? cleanTags : undefined,
         merchant: tx.merchant ? `${tx.merchant} (Copy)` : undefined,
         date: new Date().toISOString(),
         source: "manual",
       };
-      await addTransaction(newTx);
+      const saved = await addTransaction(newTx);
+      if (!saved) {
+        showAlert("Duplicate Not Added", "Could not save duplicated transaction.");
+        return;
+      }
       setActionToast({
         message: `Duplicated ${hideBalances ? "transaction" : `₹${tx.amount}`} (${tx.merchant || tx.category})`,
         type: "success",
@@ -507,18 +519,6 @@ export default function Transactions() {
     const transaction = selectedTx;
     setSelectedTx(null);
     setEditingTx(transaction);
-  };
-
-  const getMerchantIcon = (merchant?: string, cat?: string) => {
-    const m = (merchant || "").toLowerCase();
-    if (m.includes("swiggy") || m.includes("zomato") || cat === "Food") return "restaurant-outline";
-    if (m.includes("amazon") || m.includes("flipkart") || cat === "Shopping") return "bag-handle-outline";
-    if (m.includes("uber") || m.includes("ola") || cat === "Transport") return "car-outline";
-    if (m.includes("salary") || cat === "Salary") return "cash-outline";
-    if (m.includes("netflix") || m.includes("spotify")) return "play-circle-outline";
-    if (m.includes("electricity") || m.includes("power") || cat === "Bills") return "flash-outline";
-    if (cat === "Investments" || m.includes("sip")) return "trending-up-outline";
-    return "receipt-outline";
   };
 
   const formatDateHeader = (iso: string) => {
@@ -829,7 +829,6 @@ export default function Transactions() {
           </View>
         ) : (
           filtered.map((t, idx) => {
-            const isIncome = transactionCashFlowDirection(t) === "income";
             const prevT = filtered[idx - 1];
             const showDateHeader =
               !prevT ||

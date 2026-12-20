@@ -1,3 +1,4 @@
+import { parseLedgerDate } from "./finance";
 import { Transaction } from "./types";
 
 const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
@@ -21,22 +22,56 @@ const TRANSACTION_COLUMNS = new Set([
   "type",
   "amount",
   "category",
+  "subcategory",
   "merchant",
   "accountid",
+  "destinationaccountid",
   "paymentmethod",
   "note",
   "externalid",
+  "tags",
+  "receipturi",
+  "source",
 ]);
 
+function neutralizeFormulaInjection(raw: string): string {
+  // Prefix spreadsheet formula metacharacters (=, +, -, @, tab, CR) unless it's a valid negative/positive number literal
+  if (/^[=+\-@\t\r]/.test(raw) && !/^-?\d+(?:\.\d+)?$/.test(raw)) {
+    return `'${raw}`;
+  }
+  return raw;
+}
+
 export function transactionsToCSV(ts: Transaction[]) {
-  const header = "id,date,type,amount,category,merchant,accountId,paymentMethod,note,externalId";
-  const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const header =
+    "id,date,type,amount,category,subcategory,merchant,accountId,destinationAccountId,paymentMethod,note,externalId,tags,receiptUri,source";
+  const esc = (v: unknown) => {
+    const raw = Array.isArray(v) ? v.join(";") : String(v ?? "");
+    const safe = neutralizeFormulaInjection(raw);
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
   return [
     header,
     ...ts.map((t) =>
-      [t.id, t.date, t.type, t.amount, t.category, t.merchant, t.accountId, t.paymentMethod, t.note, t.externalId]
+      [
+        t.id,
+        t.date,
+        t.type,
+        t.amount,
+        t.category,
+        t.subcategory,
+        t.merchant,
+        t.accountId,
+        t.destinationAccountId,
+        t.paymentMethod,
+        t.note,
+        t.externalId,
+        t.tags,
+        t.receiptUri,
+        t.source,
+      ]
         .map(esc)
-        .join(","),
+        .join(",")
     ),
   ].join("\n");
 }
@@ -69,39 +104,97 @@ export function parseCSVLine(line: string) {
   return out;
 }
 
+/** Splits CSV text into logical records respecting quoted multi-line fields. */
+function splitCsvRecords(csv: string): string[] {
+  const records: string[] = [];
+  let cur = "";
+  let quoted = false;
+  for (let i = 0; i < csv.length; i++) {
+    const c = csv[i];
+    if (c === '"') {
+      if (quoted && csv[i + 1] === '"') {
+        cur += '""';
+        i++;
+      } else {
+        quoted = !quoted;
+        cur += c;
+      }
+    } else if ((c === "\n" || c === "\r") && !quoted) {
+      if (c === "\r" && csv[i + 1] === "\n") i++;
+      if (cur.trim().length > 0) records.push(cur);
+      cur = "";
+    } else {
+      cur += c;
+    }
+  }
+  if (cur.trim().length > 0) records.push(cur);
+  return records;
+}
+
 const isValidDate = (value: unknown) =>
-  typeof value === "string" && value.trim().length > 0 && Number.isFinite(new Date(value).getTime());
+  typeof value === "string" && value.trim().length > 0 && parseLedgerDate(value.trim()) !== null;
+
+export function isSafeAttachmentUri(uri: unknown): boolean {
+  if (uri == null || uri === "") return true;
+  if (typeof uri !== "string") return false;
+  const trimmed = uri.trim();
+  if (!trimmed) return true;
+  const lower = trimmed.toLowerCase();
+  return (
+    lower.startsWith("https://") ||
+    lower.startsWith("file://") ||
+    lower.startsWith("content://") ||
+    lower.startsWith("blob:") ||
+    lower.startsWith("data:image/") ||
+    lower.startsWith("data:application/pdf") ||
+    lower.startsWith("assets/")
+  );
+}
 
 export function csvToTransactions(csv: string): Partial<Transaction>[] {
   if (typeof csv !== "string" || csv.length > MAX_IMPORT_BYTES) return [];
 
   const cleanCsv = csv.replace(/^\uFEFF/, "");
-  const lines = cleanCsv.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  if (lines.length < 2 || lines.length - 1 > MAX_IMPORT_ROWS) return [];
+  const records = splitCsvRecords(cleanCsv);
+  if (records.length < 2 || records.length - 1 > MAX_IMPORT_ROWS) return [];
 
-  const headers = parseCSVLine(lines[0]).map((header) => header.trim().toLowerCase());
+  const headers = parseCSVLine(records[0]).map((header) => header.trim().toLowerCase());
   const hasRequired = ["date", "type", "amount", "category"].every((header) => headers.includes(header));
   if (!hasRequired || headers.some((header) => !TRANSACTION_COLUMNS.has(header))) return [];
 
   const rows: Partial<Transaction>[] = [];
-  for (const line of lines.slice(1)) {
-    const values = parseCSVLine(line);
+  for (const record of records.slice(1)) {
+    const values = parseCSVLine(record);
     if (values.length !== headers.length) continue;
 
-    const row: Record<string, string | number> = {};
+    const row: Record<string, string | number | string[]> = {};
     headers.forEach((header, index) => {
-      const value = (values[index] || "").trim();
+      let value = (values[index] || "").trim();
+      // Strip formula-neutralizing prefix if exported by FinanceOS
+      if (/^'[=+\-@\t\r]/.test(value)) {
+        value = value.slice(1);
+      }
       if (!value) return;
       if (header === "amount") {
         row.amount = Number(value);
+      } else if (header === "tags") {
+        row.tags = value
+          .split(";")
+          .map((tag) => tag.trim())
+          .filter(Boolean);
       } else {
-        const key = header === "accountid"
-          ? "accountId"
-          : header === "paymentmethod"
-            ? "paymentMethod"
-            : header === "externalid"
-              ? "externalId"
-              : header;
+        const key =
+          header === "accountid"
+            ? "accountId"
+            : header === "destinationaccountid"
+              ? "destinationAccountId"
+              : header === "paymentmethod"
+                ? "paymentMethod"
+                : header === "externalid"
+                  ? "externalId"
+                  : header === "receipturi"
+                    ? "receiptUri"
+                    : header;
         row[key] = value;
       }
     });
@@ -115,7 +208,8 @@ export function csvToTransactions(csv: string): Partial<Transaction>[] {
       !Number.isFinite(row.amount) ||
       row.amount <= 0 ||
       typeof row.category !== "string" ||
-      !row.category.trim()
+      !row.category.trim() ||
+      (row.receiptUri !== undefined && !isSafeAttachmentUri(row.receiptUri))
     ) {
       continue;
     }
@@ -142,6 +236,7 @@ export function validateBackup(data: any): boolean {
   }
 
   for (const key of [
+    "archivedAccounts",
     "assets",
     "liabilities",
     "goals",
@@ -155,12 +250,17 @@ export function validateBackup(data: any): boolean {
     "fixedDeposits",
     "savingsSweeps",
   ]) {
-    if (data[key] !== undefined && (!Array.isArray(data[key]) || data[key].length > MAX_BACKUP_TRANSACTIONS)) {
-      return false;
+    if (data[key] !== undefined) {
+      if (!Array.isArray(data[key]) || data[key].length > MAX_BACKUP_TRANSACTIONS) {
+        return false;
+      }
+      if (!data[key].every((entry: unknown) => entry !== null && typeof entry === "object" && !Array.isArray(entry))) {
+        return false;
+      }
     }
   }
 
-  for (const account of data.accounts) {
+  for (const account of [...data.accounts, ...(data.archivedAccounts || [])]) {
     if (
       !account ||
       typeof account !== "object" ||
@@ -186,9 +286,18 @@ export function validateBackup(data: any): boolean {
       !Number.isFinite(transaction.amount) ||
       transaction.amount <= 0 ||
       typeof transaction.category !== "string" ||
-      !transaction.category.trim()
+      !transaction.category.trim() ||
+      !isSafeAttachmentUri(transaction.receiptUri)
     ) {
       return false;
+    }
+  }
+
+  if (Array.isArray(data.documents)) {
+    for (const doc of data.documents) {
+      if (!isSafeAttachmentUri(doc.fileUri ?? doc.uri)) {
+        return false;
+      }
     }
   }
 

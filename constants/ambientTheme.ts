@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export type AmbientMoodId = "auto" | "sunrise" | "daylight" | "midnight";
 
@@ -67,6 +67,7 @@ const ambientListeners = new Set<(mood: AmbientMoodId) => void>();
 
 export function useAmbientMood() {
   const [moodSetting, setMoodSetting] = useState<AmbientMoodId>("auto");
+  const moodSettingRef = useRef<AmbientMoodId>("auto");
   const [resolvedMood, setResolvedMood] = useState<"sunrise" | "daylight" | "midnight">(() =>
     resolveTimeOfDay()
   );
@@ -76,6 +77,7 @@ export function useAmbientMood() {
     void AsyncStorage.getItem(AMBIENT_STORAGE_KEY).then((val) => {
       if (!active) return;
       if (val === "sunrise" || val === "daylight" || val === "midnight" || val === "auto") {
+        moodSettingRef.current = val;
         setMoodSetting(val);
         setResolvedMood(val === "auto" ? resolveTimeOfDay() : val);
       }
@@ -83,13 +85,14 @@ export function useAmbientMood() {
 
     const onMoodChange = (next: AmbientMoodId) => {
       if (!active) return;
+      moodSettingRef.current = next;
       setMoodSetting(next);
       setResolvedMood(next === "auto" ? resolveTimeOfDay() : next);
     };
     ambientListeners.add(onMoodChange);
 
     const interval = setInterval(() => {
-      if (moodSetting === "auto") {
+      if (moodSettingRef.current === "auto") {
         setResolvedMood(resolveTimeOfDay());
       }
     }, 60000);
@@ -99,9 +102,10 @@ export function useAmbientMood() {
       ambientListeners.delete(onMoodChange);
       clearInterval(interval);
     };
-  }, [moodSetting]);
+  }, []);
 
   const selectMood = async (newMood: AmbientMoodId) => {
+    moodSettingRef.current = newMood;
     setMoodSetting(newMood);
     setResolvedMood(newMood === "auto" ? resolveTimeOfDay() : newMood);
     ambientListeners.forEach((fn) => fn(newMood));

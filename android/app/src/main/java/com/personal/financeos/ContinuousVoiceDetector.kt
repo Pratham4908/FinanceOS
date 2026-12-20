@@ -133,6 +133,8 @@ class ContinuousVoiceDetector(
     var silenceStreak = 0
     var inSpeech = false
     var activeFrames = 0
+    var consecutiveReadErrors = 0
+    var lastRmsEmitAt = 0L
 
     try {
       recorder.startRecording()
@@ -148,7 +150,21 @@ class ContinuousVoiceDetector(
       } catch (_: Exception) {
         -1
       }
-      if (read <= 0) continue
+      if (read <= 0) {
+        consecutiveReadErrors += 1
+        if (consecutiveReadErrors > 25) {
+          running.set(false)
+          onError?.invoke("Microphone audio stream stopped unexpectedly ($read).")
+          break
+        }
+        try {
+          Thread.sleep(20L)
+        } catch (_: InterruptedException) {
+          break
+        }
+        continue
+      }
+      consecutiveReadErrors = 0
 
       // Suspend capture passively during active voice calls without closing the session.
       val callMode = audioMgr?.mode ?: AudioManager.MODE_NORMAL
@@ -167,7 +183,11 @@ class ContinuousVoiceDetector(
       }
       val rms = sqrt(sumSq / read)
       val db = if (rms > 1.0) (20.0 * log10(rms / 32768.0) + 90.0).toFloat() else 0f
-      onRmsDb?.invoke((db / 7.5f).coerceIn(0f, 12f))
+      val nowMs = System.currentTimeMillis()
+      if (nowMs - lastRmsEmitAt >= 80L) {
+        lastRmsEmitAt = nowMs
+        onRmsDb?.invoke((db / 7.5f).coerceIn(0f, 12f))
+      }
 
       val frameBytes = shortsToLittleEndianBytes(pcmShorts, read)
       val speechThreshold = (noiseFloor * 3.1).coerceIn(480.0, 2600.0)

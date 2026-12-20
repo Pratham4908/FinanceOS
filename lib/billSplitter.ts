@@ -43,7 +43,7 @@ export interface CategorySplitPlan {
   childTransactions: Transaction[];
 }
 
-const round2 = (value: number): number => Math.round(value * 100) / 100;
+const round2 = (value: number): number => Math.round((value + Math.sign(value) * Number.EPSILON) * 100) / 100;
 
 export function splitBillEqually(
   title: string,
@@ -52,8 +52,23 @@ export function splitBillEqually(
 ): BillSplitSummary {
   const safeTotal =
     Number.isFinite(totalAmount) && totalAmount > 0 ? round2(totalAmount) : 0;
-  const count = Math.max(participants.length, 1);
-  const share = round2(safeTotal / count);
+
+  if (participants.length === 0) {
+    return {
+      title,
+      totalAmount: safeTotal,
+      mode: "equal",
+      participants: [],
+      settledAmount: 0,
+      remainingAmount: safeTotal,
+      assignedTotal: 0,
+      unallocatedAmount: safeTotal,
+      isBalanced: false,
+      isFullySettled: false,
+    };
+  }
+
+  const share = round2(safeTotal / participants.length);
 
   const calculated: BillParticipant[] = participants.map((p, idx) => {
     const amount =
@@ -68,6 +83,7 @@ export function splitBillEqually(
     };
   });
 
+  const assignedTotal = round2(calculated.reduce((sum, p) => sum + p.amount, 0));
   const settledAmount = round2(
     calculated.filter((p) => p.isPaid).reduce((sum, p) => sum + p.amount, 0)
   );
@@ -80,10 +96,10 @@ export function splitBillEqually(
     participants: calculated,
     settledAmount,
     remainingAmount,
-    assignedTotal: safeTotal,
-    unallocatedAmount: 0,
-    isBalanced: safeTotal > 0,
-    isFullySettled: remainingAmount <= 0.01,
+    assignedTotal,
+    unallocatedAmount: round2(safeTotal - assignedTotal),
+    isBalanced: safeTotal > 0 && Math.abs(safeTotal - assignedTotal) <= 0.001,
+    isFullySettled: remainingAmount <= 0.001 && participants.length > 0 && safeTotal > 0,
   };
 }
 
@@ -100,7 +116,7 @@ export function calculateBillSplit(
   const safeTotal =
     Number.isFinite(totalAmount) && totalAmount > 0 ? round2(totalAmount) : 0;
 
-  const calculated: BillParticipant[] = participants.map((p) => {
+  let calculated: BillParticipant[] = participants.map((p) => {
     if (mode === "percent") {
       const pct = Number.isFinite(p.percentage) && (p.percentage || 0) > 0 ? Number(p.percentage) : 0;
       const amt = round2((safeTotal * pct) / 100);
@@ -119,6 +135,22 @@ export function calculateBillSplit(
     };
   });
 
+  // In percent mode, when percentages sum cleanly to 100%, assign any sub-paise rounding residual to the last non-zero participant
+  if (mode === "percent" && calculated.length > 0 && safeTotal > 0) {
+    const pctSum = round2(calculated.reduce((sum, p) => sum + (p.percentage || 0), 0));
+    if (Math.abs(pctSum - 100) <= 0.01) {
+      const rawTotal = round2(calculated.reduce((sum, p) => sum + p.amount, 0));
+      const diff = round2(safeTotal - rawTotal);
+      if (diff !== 0) {
+        const lastIdx = calculated.map((p) => p.amount > 0).lastIndexOf(true);
+        const targetIdx = lastIdx >= 0 ? lastIdx : calculated.length - 1;
+        calculated = calculated.map((p, idx) =>
+          idx === targetIdx ? { ...p, amount: round2(Math.max(0, p.amount + diff)) } : p
+        );
+      }
+    }
+  }
+
   const assignedTotal = round2(
     calculated.reduce((sum, p) => sum + p.amount, 0)
   );
@@ -126,7 +158,7 @@ export function calculateBillSplit(
   const settledAmount = round2(
     calculated.filter((p) => p.isPaid).reduce((sum, p) => sum + p.amount, 0)
   );
-  const remainingAmount = round2(Math.max(0, safeTotal - settledAmount));
+  const remainingAmount = round2(Math.max(0, assignedTotal - settledAmount));
 
   return {
     title,
@@ -137,8 +169,8 @@ export function calculateBillSplit(
     remainingAmount,
     assignedTotal,
     unallocatedAmount,
-    isBalanced: safeTotal > 0 && Math.abs(unallocatedAmount) <= 0.01,
-    isFullySettled: remainingAmount <= 0.01 && Math.abs(unallocatedAmount) <= 0.01,
+    isBalanced: participants.length > 0 && safeTotal > 0 && Math.abs(unallocatedAmount) <= 0.001,
+    isFullySettled: remainingAmount <= 0.001 && Math.abs(unallocatedAmount) <= 0.001 && participants.length > 0 && safeTotal > 0,
   };
 }
 
@@ -184,7 +216,7 @@ export function validateCategorySplits(
 
   assigned = round2(assigned);
   const remaining = round2(safeTotal - assigned);
-  if (Math.abs(remaining) > 0.01) {
+  if (remaining !== 0) {
     return {
       valid: false,
       assignedTotal: assigned,
@@ -261,15 +293,14 @@ export function generateShareableSettlementText(
   totalAmount: number,
   participants: BillParticipant[]
 ): string {
-  const lines: string[] = [
-    `FinanceOS split: ${billTitle.trim() || "Expense"}`,
-    `Total: ₹${totalAmount.toLocaleString("en-IN")}`,
-  ];
-
-  participants.forEach((p) => {
-    const status = p.isPaid ? "✅ Paid" : "⏳ Pending";
-    lines.push(`• ${p.name}: ₹${p.amount.toLocaleString("en-IN")} (${status})`);
-  });
-
-  return lines.join("\n");
+  const lines = participants.map(
+    (p) => `- ${p.name}: ₹${p.amount.toLocaleString("en-IN")} ${p.isPaid ? "(Paid)" : "(Pending)"}`
+  );
+  return [
+    `Bill Split: ${billTitle || "Shared Expense"}`,
+    `Total Amount: ₹${totalAmount.toLocaleString("en-IN")}`,
+    "",
+    "Participant Breakdown:",
+    ...lines,
+  ].join("\n");
 }

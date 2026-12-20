@@ -16,7 +16,7 @@ import {
 import {Ionicons} from "@expo/vector-icons";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {safeGoBack} from "@/lib/navigationBack";
-import {colors, useTheme, ThemeColors} from "@/constants/theme";
+import { useTheme, ThemeColors } from "@/constants/theme";
 import {formatCurrency} from "@/lib/finance";
 import {useFinanceStore} from "@/lib/store";
 import {Account,AccountType} from "@/lib/types";

@@ -1,5 +1,6 @@
 import { logger } from "@/lib/logger";
 import { Stack, router, usePathname } from "expo-router";
+import * as Linking from "expo-linking";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, BackHandler, Platform, Pressable, Text, TextInput, View, StyleSheet, StatusBar } from "react-native";
@@ -408,6 +409,49 @@ export default function RootLayout() {
 
     if (!supabase) return () => { mounted = false; };
 
+    const recentlySignedInTimerRef: { current: ReturnType<typeof setTimeout> | null } = { current: null };
+
+    const handleDeepLinkUrl = async (url: string | null) => {
+      if (!url || !supabase || !mounted) return;
+      try {
+        const hashPart = url.includes("#") ? url.split("#")[1] : "";
+        const queryPart = url.includes("?") ? url.split("?")[1].split("#")[0] : "";
+        const params = new URLSearchParams(queryPart);
+        const hashParams = new URLSearchParams(hashPart);
+        const code = params.get("code") || hashParams.get("code");
+        const accessToken = hashParams.get("access_token") || params.get("access_token");
+        const refreshToken = hashParams.get("refresh_token") || params.get("refresh_token");
+        const flowType = hashParams.get("type") || params.get("type");
+
+        if (code) {
+          await supabase.auth.exchangeCodeForSession(code).catch(() => {});
+        } else if (accessToken && refreshToken) {
+          await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          }).catch(() => {});
+        }
+
+        if (flowType === "recovery" || url.includes("reset-password")) {
+          router.replace({
+            pathname: "/auth/reset-password",
+            params: {
+              ...(code ? { code } : {}),
+              ...(accessToken ? { access_token: accessToken } : {}),
+              ...(refreshToken ? { refresh_token: refreshToken } : {}),
+            },
+          });
+        }
+      } catch {
+        // Non-fatal deep link handling
+      }
+    };
+
+    void Linking.getInitialURL().then((url) => handleDeepLinkUrl(url)).catch(() => {});
+    const urlSub = Linking.addEventListener("url", (event) => {
+      void handleDeepLinkUrl(event.url);
+    });
+
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange(async (event, nextSession) => {
@@ -422,11 +466,16 @@ export default function RootLayout() {
         useFinanceStore.getState().clearUserData();
         router.replace("/auth");
       } else if (nextSession?.user?.id) {
-        recentlySignedInRef.current = true;
-        setAppLocked(false);
-        setTimeout(() => {
-          recentlySignedInRef.current = false;
-        }, 4000);
+        if (event === "SIGNED_IN") {
+          recentlySignedInRef.current = true;
+          if (!appLockedRef.current || previousPath.current.startsWith("/auth")) {
+            setAppLocked(false);
+          }
+          if (recentlySignedInTimerRef.current) clearTimeout(recentlySignedInTimerRef.current);
+          recentlySignedInTimerRef.current = setTimeout(() => {
+            recentlySignedInRef.current = false;
+          }, 4000);
+        }
         const uid = nextSession.user.id;
         if (getActiveUserId() !== uid || !useFinanceStore.getState().hydrated) {
           await useFinanceStore.getState().hydrate(uid);
@@ -437,6 +486,8 @@ export default function RootLayout() {
 
     return () => {
       mounted = false;
+      if (recentlySignedInTimerRef.current) clearTimeout(recentlySignedInTimerRef.current);
+      urlSub.remove();
       subscription.unsubscribe();
     };
   }, [hydrate, startupAttempt]);
@@ -504,7 +555,7 @@ export default function RootLayout() {
 
       logger.info("FINANCE ROOT REGISTER INVOCATION RETURNED");
 
-    } catch(error) {
+    } catch(_error) {
 
       logger.error("FINANCE ROOT REGISTER INVOCATION THREW");
 
@@ -535,7 +586,7 @@ export default function RootLayout() {
         }
 
       })
-      .catch((error) => {
+      .catch((_error) => {
 
         logger.error("FINANCE ROOT REGISTER PROMISE REJECTED");
         if (!active) return;
@@ -596,7 +647,7 @@ export default function RootLayout() {
     setChecking(false);
   }, [pathname, sessionChecked, signedIn, startupError]);
 
-  const { colors: activeColors, effectiveTheme, isLight } = useTheme();
+  const { colors: activeColors, isLight } = useTheme();
   const outerBg = isLight ? "#E2E8F0" : "#05070B";
   const innerBg = activeColors.background;
   const innerBorder = isLight ? "rgba(15, 23, 42, 0.12)" : "rgba(255, 255, 255, 0.08)";

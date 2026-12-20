@@ -7,7 +7,7 @@ where table_schema='public'
     'holdings','recurring_rules','investment_transactions','financial_connections',
     'fixed_deposits','savings_sweeps','custom_categories','documents',
     'user_preferences','sms_sender_rules','sms_sync_logs','reconciliation_links',
-    'listening_schedules','ai_analyses','audit_logs'
+    'listening_schedules','ai_analyses','ai_interaction_sessions','audit_logs'
   )
 order by table_name;
 
@@ -19,7 +19,7 @@ where schemaname='public'
     'holdings','recurring_rules','investment_transactions','financial_connections',
     'fixed_deposits','savings_sweeps','custom_categories','documents',
     'user_preferences','sms_sender_rules','sms_sync_logs','reconciliation_links',
-    'listening_schedules','ai_analyses','audit_logs'
+    'listening_schedules','ai_analyses','ai_interaction_sessions','audit_logs'
   )
 order by tablename;
 
@@ -31,7 +31,7 @@ where schemaname='public'
     'holdings','recurring_rules','investment_transactions','financial_connections',
     'fixed_deposits','savings_sweeps','custom_categories','documents',
     'user_preferences','sms_sender_rules','sms_sync_logs','reconciliation_links',
-    'listening_schedules','ai_analyses','audit_logs'
+    'listening_schedules','ai_analyses','ai_interaction_sessions','audit_logs'
   )
 order by tablename,policyname;
 

@@ -27,6 +27,7 @@ type NativeFinanceNotificationCapture = {
   openAccessSettings: () => Promise<boolean>;
   getCapturedNotifications: () => Promise<CapturedFinanceNotification[]>;
   removeCapturedNotifications: (ids: string[]) => Promise<boolean>;
+  clearCapturedData?: () => Promise<boolean>;
   setSenderRules?: (trustedJson: string, blockedJson: string, strictVerification: boolean) => Promise<boolean>;
   getSenderRules?: () => Promise<NativeSenderRulesConfig>;
   getSmsSyncDiagnostics?: () => Promise<NativeCaptureDiagnostics>;
@@ -79,4 +80,18 @@ export async function getNativeSenderRules(): Promise<NativeSenderRulesConfig | 
 export async function getNativeSmsSyncDiagnostics(): Promise<NativeCaptureDiagnostics | null> {
   if (!nativeCapture?.getSmsSyncDiagnostics) return null;
   return nativeCapture.getSmsSyncDiagnostics();
+}
+
+export async function clearNativeCapturedFinanceData(): Promise<boolean> {
+  if (!nativeCapture) return false;
+  if (typeof nativeCapture.clearCapturedData === "function") {
+    return nativeCapture.clearCapturedData();
+  }
+  try {
+    const items = await nativeCapture.getCapturedNotifications();
+    if (!items.length) return true;
+    return await nativeCapture.removeCapturedNotifications(items.map((item) => item.id));
+  } catch {
+    return false;
+  }
 }

@@ -27,7 +27,7 @@ export function parseVoiceCommand(transcript: string): ParsedVoiceCommand | null
 
   // 2. Edit last amount ("Change last amount to 80", "Last amount 80 karo")
   const amountEditMatch = lower.match(
-    /(?:change|update|edit|set|make|badlo|karo|करो)?\s*(?:the\s+)?(?:last|previous|my)?\s*(?:amount|entry|transaction|price|value|rakam|रकम)?\s*(?:to|as|is|=)?\s*(?:rs\.?|inr|₹)?\s*(\d+(?:\.\d{1,2})?)\s*(?:rs\.?|rupees?|rupaye|karo|करो)?$/i
+    /(?:change|update|edit|set|make|badlo|karo|करो)?\s*(?:the\s+)?(?:last|previous|my)?\s*(?:amount|entry|transaction|price|value|rakam|रकम)?\s*(?:to|as|is|=)?\s*(?:rs\.?|inr|₹)?\s*(\d+(?:\.\d{1,2})?)\s*(?:rs\.?|rupees?|rupaye|karo|करो)?[.!?।]*$/i
   );
   if (
     amountEditMatch?.[1] &&
@@ -63,9 +63,11 @@ export function parseVoiceCommand(transcript: string): ParsedVoiceCommand | null
         rawText: transcript,
       };
     }
+  }
 
-    // 4. Category update ("Change category to Transport")
-    const categoryMatch = normalized.match(/\bcategory\s+(?:to|as)?\s*([A-Za-z&\s]{2,30})$/i);
+  // 4. Category update ("Change category to Transport", "Change last entry category to Food.")
+  if (/\b(?:change|switch|set|update|make|badlo|karo|बदलो|करो)\b/i.test(lower)) {
+    const categoryMatch = normalized.match(/\bcategory\s+(?:to|as)?\s*([A-Za-z&\s]{2,30})[.!?।]*$/i);
     if (categoryMatch?.[1]) {
       const cat = detectVoiceCategory(categoryMatch[1].trim(), "expense");
       return {

@@ -14,8 +14,8 @@ export type FixedDepositDraft = {
 
 export type FixedDepositDraftValidation = { valid: true; tenureMonths: number } | { valid: false; message: string };
 
-function isCalendarDate(value: string): boolean {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+export function isCalendarDate(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec((value || "").trim());
   if (!match) return false;
   const [, yearText, monthText, dayText] = match;
   const year = Number(yearText);
@@ -98,21 +98,24 @@ export function calculateAccruedFdInterest(
   progressPercent: number;
   status: "upcoming" | "active" | "matured";
 } {
-  const startMs = Date.parse(`${fd.startDate}T00:00:00`);
-  const endMs = Date.parse(`${fd.maturityDate}T00:00:00`);
+  const startMs = isCalendarDate(fd.startDate) ? Date.parse(`${fd.startDate}T00:00:00Z`) : Number.NaN;
+  const endMs = isCalendarDate(fd.maturityDate) ? Date.parse(`${fd.maturityDate}T00:00:00Z`) : Number.NaN;
   const todayKey = formatCalendarDate(asOf);
-  const todayMs = asOf.getTime();
+  const todayUtcMs = Date.parse(`${todayKey}T00:00:00Z`);
 
+  const principal = Math.max(0, Number(fd.depositAmount || 0));
   const payoutMonths = fd.payoutOption === "monthly_payout" ? 1 : fd.payoutOption === "quarterly_payout" ? 3 : 0;
-  const payoutCount = payoutMonths > 0 ? Math.floor(fd.tenureMonths / payoutMonths) : 0;
-  const totalExpectedReturn = fd.maturityAmount + (fd.periodicPayoutAmount || 0) * payoutCount;
-  const totalExpectedInterest = Math.max(0, totalExpectedReturn - fd.depositAmount);
+  const payoutCount = payoutMonths > 0 ? Math.floor(Math.max(0, fd.tenureMonths) / payoutMonths) : 0;
+  const disbursedTotalInterest = payoutMonths > 0 ? (fd.periodicPayoutAmount || 0) * payoutCount : 0;
+  const retainedInterestAtMaturity = Math.max(0, Number(fd.maturityAmount || 0) - principal);
+  const totalExpectedInterest =
+    fd.payoutOption === "cumulative" ? retainedInterestAtMaturity : Math.max(0, disbursedTotalInterest);
 
   if (todayKey < fd.startDate || !Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
-    const daysLeft = Number.isFinite(endMs) ? Math.max(0, Math.ceil((endMs - todayMs) / 86400000)) : 0;
+    const daysLeft = Number.isFinite(endMs) ? Math.max(0, Math.ceil((endMs - todayUtcMs) / 86400000)) : 0;
     return {
       accruedInterest: 0,
-      accruedValue: fd.depositAmount,
+      accruedValue: Math.round(principal),
       daysLeft,
       progressPercent: 0,
       status: "upcoming",
@@ -122,7 +125,11 @@ export function calculateAccruedFdInterest(
   if (todayKey >= fd.maturityDate) {
     return {
       accruedInterest: Math.round(totalExpectedInterest),
-      accruedValue: Math.round(fd.depositAmount + totalExpectedInterest),
+      // Non-cumulative FDs pay periodic interest out; the remaining FD redemption value at maturity is maturityAmount (principal).
+      accruedValue:
+        fd.payoutOption === "cumulative"
+          ? Math.round(principal + retainedInterestAtMaturity)
+          : Math.round(Math.max(principal, Number(fd.maturityAmount || principal))),
       daysLeft: 0,
       progressPercent: 100,
       status: "matured",
@@ -130,13 +137,35 @@ export function calculateAccruedFdInterest(
   }
 
   const totalSpan = Math.max(1, endMs - startMs);
-  const elapsedSpan = Math.min(totalSpan, Math.max(0, todayMs - startMs));
+  const elapsedSpan = Math.min(totalSpan, Math.max(0, todayUtcMs - startMs));
   const ratio = elapsedSpan / totalSpan;
-  const accruedInterest = Math.round(totalExpectedInterest * ratio);
+
+  if (fd.payoutOption === "cumulative") {
+    // Compound growth progression matching principal -> maturityAmount over elapsed ratio
+    const impliedGrowthFactor = principal > 0 && retainedInterestAtMaturity > 0
+      ? (principal + retainedInterestAtMaturity) / principal
+      : 1;
+    const accruedInterest = Math.round(principal * (Math.pow(impliedGrowthFactor, ratio) - 1));
+    return {
+      accruedInterest,
+      accruedValue: Math.round(principal + accruedInterest),
+      daysLeft: Math.max(0, Math.ceil((endMs - todayUtcMs) / 86400000)),
+      progressPercent: Math.min(100, Math.round(ratio * 100)),
+      status: "active",
+    };
+  }
+
+  // Monthly / quarterly payout FD: compute earned payout cycles vs current pending cycle accrual
+  const accruedTotal = Math.round(totalExpectedInterest * ratio);
+  const periodDays = payoutMonths * 30.4375;
+  const elapsedDays = elapsedSpan / 86400000;
+  const cycleFraction = periodDays > 0 ? (elapsedDays % periodDays) / periodDays : 0;
+  const unrealizedCurrentCycle = Math.round((fd.periodicPayoutAmount || 0) * cycleFraction);
+
   return {
-    accruedInterest,
-    accruedValue: Math.round(fd.depositAmount + accruedInterest),
-    daysLeft: Math.max(0, Math.ceil((endMs - todayMs) / 86400000)),
+    accruedInterest: accruedTotal,
+    accruedValue: Math.round(principal + unrealizedCurrentCycle),
+    daysLeft: Math.max(0, Math.ceil((endMs - todayUtcMs) / 86400000)),
     progressPercent: Math.min(100, Math.round(ratio * 100)),
     status: "active",
   };

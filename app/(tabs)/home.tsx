@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -18,17 +17,17 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTheme, ThemeColors } from "@/constants/theme";
 import {
+  consolidatedNetWorth,
   formatINR,
   formatCurrency,
   formatCompactINR,
   formatDateIndian,
   monthlyCashFlow,
-  netWorth,
 } from "@/lib/finance";
 import { useFinanceStore } from "@/lib/store";
 import { Transaction } from "@/lib/types";
 import { getTransactionDisplaySign } from "@/lib/transactionFilters";
-import { spendingWithinBudgets } from "@/lib/budget";
+import { budgetStatus, spendingWithinBudgets } from "@/lib/budget";
 import {
   isPaymentMethodCompatibleWithAccount,
   suggestAccountForPaymentMethod,
@@ -94,10 +93,12 @@ export default function Home() {
     transactions,
     assets,
     liabilities,
+    holdings,
+    fixedDeposits,
     budgets,
     recurring,
+    savingsSweeps,
     refreshTransactions,
-    refreshAccounts,
     triggerFullFinancialSync,
     hasCompletedOnboarding,
     hideBalances,
@@ -237,16 +238,24 @@ export default function Home() {
   };
 
   const metrics = useMemo(() => {
-    const nw = netWorth(accounts, assets, liabilities);
-    const cf = monthlyCashFlow(transactions, new Date());
-    // Keep the Home summary limited to values used by its visible core cards.
-    const totalBudget = budgets.reduce((sum, b) => sum + (b.monthlyLimit || 0), 0);
-    const budgetSpent = spendingWithinBudgets(budgets, transactions, new Date());
+    const now = new Date();
+    const nw = consolidatedNetWorth({
+      accounts,
+      assets,
+      liabilities,
+      holdings,
+      fixedDeposits,
+    });
+    const cf = monthlyCashFlow(transactions, now);
+    const totalBudget = budgets.reduce(
+      (sum, b) => sum + (budgetStatus(b, transactions, now, savingsSweeps).effectiveLimit ?? b.monthlyLimit),
+      0
+    );
+    const budgetSpent = spendingWithinBudgets(budgets, transactions, now);
     const budgetPct = totalBudget > 0 ? Math.min(100, Math.round((budgetSpent / totalBudget) * 100)) : 0;
     const isOverBudget = totalBudget > 0 && budgetSpent > totalBudget;
     const isWatchBudget = totalBudget > 0 && !isOverBudget && budgetSpent / totalBudget >= 0.8;
 
-    const now = new Date();
     const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
     const daysRemainingInMonth = Math.max(0, daysInMonth - now.getDate());
 
@@ -260,7 +269,7 @@ export default function Home() {
       isWatchBudget,
       daysRemainingInMonth,
     };
-  }, [accounts, assets, liabilities, transactions, budgets]);
+  }, [accounts, assets, liabilities, holdings, fixedDeposits, transactions, budgets, savingsSweeps]);
 
   const recent = useMemo(() => {
     return transactions
@@ -380,9 +389,13 @@ export default function Home() {
       setUndoToast(null);
       showAlert("Undone", "Transaction has been undone and balances restored.");
     } else if (undoToast.type === "delete" && undoToast.snapshotTx) {
-      void addTransaction(undoToast.snapshotTx);
+      const snap = undoToast.snapshotTx;
       setUndoToast(null);
-      showAlert("Restored", "Deleted transaction has been restored.");
+      void addTransaction(snap).then((ok) => {
+        if (ok) {
+          showAlert("Restored", "Deleted transaction has been restored.");
+        }
+      });
     }
   };
 
@@ -442,8 +455,6 @@ export default function Home() {
     if (category === "Transfer") return "swap-horizontal-outline";
     return "receipt-outline";
   };
-
-  const hasAssetsOrLiabilities = assets.length > 0 || liabilities.length > 0;
 
   return (
     <View style={s.screen}>
