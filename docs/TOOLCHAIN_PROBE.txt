@@ -1,9 +1,0 @@
-{
-  "node": "v22.16.0",
-  "npm": "10.9.2",
-  "npx": "10.9.2",
-  "packageManager": "unknown",
-  "nodeModules": false,
-  "expoInstalled": false,
-  "jestInstalled": false
-}

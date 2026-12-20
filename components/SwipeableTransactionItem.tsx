@@ -13,6 +13,7 @@ import { useTheme, ThemeColors } from "@/constants/theme";
 import { formatINR } from "@/lib/finance";
 import { triggerHaptic } from "@/lib/haptics";
 import { getTransactionDisplaySign } from "@/lib/transactionFilters";
+import { getMerchantIcon } from "@/lib/merchantIcons";
 import { Transaction } from "@/lib/types";
 
 export interface SwipeableTransactionItemProps {
@@ -51,18 +52,6 @@ export function SwipeableTransactionItem({
   const latestPropsRef = useRef({ transaction, onDuplicate });
   latestPropsRef.current = { transaction, onDuplicate };
   const hasTriggeredThresholdHaptic = useRef(false);
-
-  const getMerchantIcon = (merchant?: string, cat?: string) => {
-    const m = (merchant || "").toLowerCase();
-    if (m.includes("swiggy") || m.includes("zomato") || cat === "Food") return "restaurant-outline";
-    if (m.includes("amazon") || m.includes("flipkart") || cat === "Shopping") return "bag-handle-outline";
-    if (m.includes("uber") || m.includes("ola") || cat === "Transport") return "car-outline";
-    if (m.includes("salary") || cat === "Salary") return "cash-outline";
-    if (m.includes("netflix") || m.includes("spotify")) return "play-circle-outline";
-    if (m.includes("electricity") || m.includes("power") || cat === "Bills") return "flash-outline";
-    if (cat === "Investments" || m.includes("sip")) return "trending-up-outline";
-    return "receipt-outline";
-  };
 
   const txSign = getTransactionDisplaySign(transaction);
   const isIncome = txSign.kind === "income";

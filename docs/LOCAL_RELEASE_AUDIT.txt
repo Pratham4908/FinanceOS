@@ -1,6 +1,0 @@
-{
-  "ok": true,
-  "findings": [],
-  "missing": [],
-  "scannedAt": "2026-08-17T15:09:53.984Z"
-}

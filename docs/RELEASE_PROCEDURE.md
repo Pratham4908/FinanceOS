@@ -26,10 +26,10 @@ npm run doctor
 
 ## 4. Build
 ```bash
-npm run prebuild
-npm run build:preview
+npm run release:gate
+npm run build
+npm run package:apk
 ```
-Install preview builds on physical Android/iOS devices.
 
 ## 5. Production
 Only after all blockers are cleared:

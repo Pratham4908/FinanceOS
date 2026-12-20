@@ -27,6 +27,7 @@ import {
 import { useFinanceStore } from "@/lib/store";
 import { Transaction } from "@/lib/types";
 import { getTransactionDisplaySign } from "@/lib/transactionFilters";
+import { getMerchantIcon } from "@/lib/merchantIcons";
 import { budgetStatus, spendingWithinBudgets } from "@/lib/budget";
 import {
   isPaymentMethodCompatibleWithAccount,
@@ -441,19 +442,6 @@ export default function Home() {
         type: "delete",
       });
     });
-  };
-
-  const getMerchantIcon = (merchantName?: string, category?: string) => {
-    const m = (merchantName || "").toLowerCase();
-    if (m.includes("swiggy") || m.includes("zomato") || category === "Food & Dining") return "fast-food-outline";
-    if (m.includes("amazon") || m.includes("flipkart") || category === "Shopping") return "bag-handle-outline";
-    if (m.includes("uber") || m.includes("ola") || category === "Transport") return "car-outline";
-    if (m.includes("netflix") || m.includes("spotify") || category === "Entertainment") return "film-outline";
-    if (m.includes("electricity") || m.includes("power") || category === "Bills & Utilities") return "flash-outline";
-    if (category === "Salary" || m.includes("salary")) return "cash-outline";
-    if (category === "Investments" || m.includes("sip")) return "trending-up-outline";
-    if (category === "Transfer") return "swap-horizontal-outline";
-    return "receipt-outline";
   };
 
   return (

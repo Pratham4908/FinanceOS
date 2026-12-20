@@ -33,11 +33,9 @@ import {
   pullAll,
   rememberCloudAccountId,
   resolveCloudAccountId,
-  setCloudUserScope,
 } from "./cloud";
 import {
   getPrivateStorageKey,
-  setPrivateStorageUserId,
 } from "./privateStorage";
 import {
   readSecureLedger,
@@ -47,7 +45,7 @@ import { createId } from "./id";
 import { Snapshot } from "./networth";
 import { InvestmentTxn } from "./investmentLedger";
 import { FinanceDocument } from "./documents";
-import { buildAlerts, AlertItem, AlertPreferences } from "./alerts";
+import { buildAlerts } from "./alerts";
 import { createDailySnapshot, executeDueRecurring } from "./automation";
 import { transactionsToCSV, validateBackup } from "./io";
 import {
@@ -71,141 +69,51 @@ import {
 } from "./normalize";
 import { applyTheme, ThemeMode, THEME_STORAGE_KEY, getInitialTheme } from "@/constants/theme";
 import { enqueueSync } from "./syncQueue";
+import {
+  defaultInitialAccounts,
+  defaultInitialAssets,
+  defaultInitialBudgets,
+  defaultInitialGoals,
+  defaultInitialLiabilities,
+  defaultInitialTransactions,
+  demoAccounts,
+  demoAssets,
+  demoFixedDeposits,
+  demoLiabilities,
+  demoTransactions,
+  isLegacyDemoAccount,
+  isLegacyDemoAsset,
+  isLegacyDemoHolding,
+  isLegacyDemoLiability,
+  isLegacyDemoTransaction,
+  isTestEnv,
+} from "./storeModules/demoData";
+import {
+  enqueueOfflineSync,
+  getActiveUserId,
+  getHiddenAccountBalancesKey,
+  getStorageKey,
+  patchById as patch,
+  persistState as persist,
+  readAlertPrefs,
+  saveChangedAccounts,
+  setActiveUserId,
+  withoutArchivedCloudAccounts,
+} from "./storeModules/persistence";
+import type {
+  Budget,
+  FinanceState,
+  FullFinancialSyncResult,
+  Holding,
+  RecurringRule,
+  State,
+} from "./storeModules/types";
 
-export type Budget={id:string;category:string;monthlyLimit:number;rollover:boolean;unusedAction?:"carry_over"|"transfer_to_savings"};
-export type RecurringRule={id:string;name:string;accountId:string;amount:number;type:"income"|"expense";category:string;merchant?:string;frequency:"weekly"|"monthly"|"yearly";nextRun:string;active:boolean};
-
-export type Holding={id:string;symbol:string;name:string;quantity:number;averageCost:number;currentPrice:number;assetClass:"equity"|"mutual_fund"|"etf"|"bond"|"gold"|"crypto"|"other";currency:string};
-export type FullFinancialSyncResult={success:boolean;timestamp?:string;accountsSynced?:number;message:string};
-
-const demoAccounts:Account[]=[
-{id:"a1",name:"Primary Savings",institution:"Your Bank",type:"bank",balance:148500,connected:false},
-{id:"a2",name:"Cash",institution:"Personal",type:"cash",balance:12000,connected:false},
-{id:"a3",name:"Credit Card",institution:"Your Bank",type:"credit_card",balance:-18000,connected:false}];
-const demoAssets:Asset[]=[
-{id:"as1",name:"Laptop",type:"electronics",purchaseValue:90000,currentValue:62000},
-{id:"as2",name:"Gold",type:"gold",purchaseValue:50000,currentValue:72000}];
-const demoLiabilities:Liability[]=[{id:"l1",name:"Education Loan",originalAmount:300000,outstandingAmount:120000}];
-const demoTransactions:Transaction[]=[
-{id:"t1",accountId:"a1",amount:45000,type:"income",category:"Salary",date:new Date().toISOString(),source:"demo"},
-{id:"t2",accountId:"a1",amount:450,type:"expense",category:"Food",merchant:"Restaurant",paymentMethod:"UPI",date:new Date().toISOString(),source:"demo"}
-];
-
-const isTestEnv = typeof process !== "undefined" && process.env?.NODE_ENV === "test";
-
-const defaultInitialAccounts: Account[] = isTestEnv ? demoAccounts : [];
-const defaultInitialTransactions: Transaction[] = isTestEnv ? demoTransactions : [];
-const defaultInitialAssets: Asset[] = isTestEnv ? demoAssets : [];
-const defaultInitialLiabilities: Liability[] = isTestEnv ? demoLiabilities : [];
-const defaultInitialGoals: Goal[] = isTestEnv ? [{id:"g1",name:"Emergency Fund",target:200000,current:85000}] : [];
-const defaultInitialBudgets: Budget[] = isTestEnv ? [
-{id:"b1",category:"Food",monthlyLimit:8000,rollover:false},{id:"b2",category:"Shopping",monthlyLimit:10000,rollover:false}] : [];
-
-export type State = {
- accounts:Account[];archivedAccounts:Account[];transactions:Transaction[];assets:Asset[];liabilities:Liability[];goals:Goal[];
- budgets:Budget[];snapshots:Snapshot[];holdings:Holding[];recurring:RecurringRule[];investmentTransactions:InvestmentTxn[];documents:FinanceDocument[];alerts:AlertItem[];hydrated:boolean;
- fixedDeposits:FixedDeposit[];savingsSweeps:MonthlySavingsSweep[];
- savingsSweepSourceAccountId:string|null;savingsSweepDestinationAccountId:string|null;savingsSweepEnabledFromMonth:string|null;
- themeMode:ThemeMode;
- hideBalances:boolean;
- hiddenAccountBalanceIds:string[];
- toggleHideBalances:()=>void;
- setHideBalances:(hide:boolean)=>void;
- setAccountBalanceHidden:(accountId:string,hidden:boolean)=>void;
- hasCompletedOnboarding:boolean;
- completeOnboarding:()=>Promise<void>;
- resetOnboarding:()=>Promise<void>;
- loadDemoSandboxData:()=>Promise<void>;
- setThemeMode:(mode:ThemeMode)=>Promise<void>;
- isPremium:boolean;
- subscriptionTier:"free"|"pro"|"elite";
- subscriptionExpiry:string|null;
- upgradeSubscription:(tier:"pro"|"elite",durationMonths?:number)=>Promise<void>;
- restorePurchases:()=>Promise<boolean>;
- lastAutoSyncTime:string|null;
- isAutoSyncing:boolean;
- triggerFullFinancialSync:()=>Promise<FullFinancialSyncResult>;
- hydrate:(userId?:string)=>Promise<void>;syncFromCloud:(cloud:any)=>Promise<boolean>;
- addTransaction:(t:Transaction)=>Promise<boolean>;
-  updateTransaction:(id:string,p:Partial<Transaction>)=>void;
-  deleteTransaction:(id:string)=>void;
-  refreshTransactions:()=>Promise<void>;
-  refreshAccounts:()=>Promise<void>;
- addAccount:(a:Account)=>void;updateAccount:(id:string,p:Partial<Account>)=>void;deleteAccount:(id:string)=>boolean;archiveAccount:(id:string)=>boolean;restoreAccount:(id:string)=>boolean;
- addAsset:(a:Asset)=>void;updateAsset:(id:string,p:Partial<Asset>)=>void;deleteAsset:(id:string)=>void;
- addLiability:(a:Liability)=>void;updateLiability:(id:string,p:Partial<Liability>)=>void;deleteLiability:(id:string)=>void;
- addGoal:(a:Goal)=>void;updateGoal:(id:string,p:Partial<Goal>)=>void;deleteGoal:(id:string)=>void;refreshGoals:()=>Promise<void>;
- addBudget:(b:Budget)=>void;updateBudget:(id:string,p:Partial<Budget>)=>void;deleteBudget:(id:string)=>void;
- addHolding:(h:Holding)=>void;updateHolding:(id:string,p:Partial<Holding>)=>void;deleteHolding:(id:string)=>void;
- addFixedDeposit:(fd:FixedDeposit)=>void;updateFixedDeposit:(id:string,p:Partial<FixedDeposit>)=>void;deleteFixedDeposit:(id:string)=>void;
- setSavingsSweepAccounts:(sourceAccountId:string|null,destinationAccountId:string|null)=>Promise<void>;
- setSavingsSweepEnabled:(enabled:boolean)=>Promise<boolean>;
- sweepBudgetToSavings:(monthDate?:Date,targetAccountId?:string,sourceAccountId?:string)=>Promise<{success:boolean;totalSwept:number;count:number;message:string}>;
- addSnapshot:(s:Snapshot)=>void;
-exportJSON:()=>string;exportCSV:()=>string;
-addDocument:(d:FinanceDocument)=>void;updateDocument:(id:string,p:Partial<FinanceDocument>)=>void;deleteDocument:(id:string)=>void;addRecurring:(r:RecurringRule)=>void;updateRecurring:(id:string,p:Partial<RecurringRule>)=>void;deleteRecurring:(id:string)=>void;addInvestmentTransaction:(t:InvestmentTxn)=>void;updateInvestmentTransaction:(id:string,p:Partial<InvestmentTxn>)=>void;deleteInvestmentTransaction:(id:string)=>void;markAlertRead:(id:string)=>void;refreshAlerts:()=>Promise<void>;runAutomations:()=>Promise<void>;importTransactions:(rows:Partial<Transaction>[])=>number;importBackup:(data:any)=>boolean;
-
- addIncome:(id:string,n:number,c:string,m?:string,p?:string)=>Promise<void>;addExpense:(id:string,n:number,c:string,m?:string,p?:string)=>Promise<void>;
- addTransfer:(from:string,to:string,n:number,note?:string)=>Promise<void>;
- payLiability:(liabilityId:string,accountId:string,amount:number)=>void;
- clearUserData:()=>void;
-};
-
-export type FinanceState = State;
-
-let activeUserId:string|null=null;
-export const setActiveUserId=(uid:string|null)=>{
- activeUserId=uid;
- setPrivateStorageUserId(uid);
- setCloudUserScope(uid);
-};
-export const getActiveUserId=()=>activeUserId;
-const getStorageKey=(uid?:string|null)=>{
- const id=uid!==undefined?uid:activeUserId;
- return id?`finance-os-data:${id}`:"finance-os-data";
-};
-const getHiddenAccountBalancesKey=()=>`financeos_hidden_account_balances:${activeUserId||"local"}`;
-
-const persist=async(s:State)=>writeSecureLedger(getStorageKey(),{
-accounts:s.accounts,archivedAccounts:s.archivedAccounts||[],transactions:s.transactions,assets:s.assets,liabilities:s.liabilities,goals:s.goals,
-budgets:s.budgets,snapshots:s.snapshots,holdings:s.holdings,recurring:s.recurring,investmentTransactions:s.investmentTransactions,documents:s.documents,alerts:s.alerts,fixedDeposits:s.fixedDeposits||[],savingsSweeps:s.savingsSweeps||[],savingsSweepSourceAccountId:s.savingsSweepSourceAccountId||null,savingsSweepDestinationAccountId:s.savingsSweepDestinationAccountId||null,savingsSweepEnabledFromMonth:s.savingsSweepEnabledFromMonth||null,
-themeMode:s.themeMode,hideBalances:s.hideBalances,isPremium:s.isPremium,subscriptionTier:s.subscriptionTier,subscriptionExpiry:s.subscriptionExpiry,lastAutoSyncTime:s.lastAutoSyncTime,hasCompletedOnboarding:s.hasCompletedOnboarding});
-const patch=<T extends {id:string}>(xs:T[],id:string,p:Partial<T>)=>xs.map(x=>x.id===id?{...x,...p}:x);
+export { getActiveUserId, setActiveUserId };
+export type { Budget, FinanceState, FullFinancialSyncResult, Holding, RecurringRule, State };
 
 export async function persistCurrentStoreState(): Promise<void> {
   await persist(useFinanceStore.getState());
-}
-
-function enqueueOfflineSync(
-  entity: string,
-  entityId: string,
-  action: "upsert" | "delete",
-  payload: any
-) {
-  void enqueueSync(entity, entityId, action, payload).catch(() => {
-    logger.warn("Offline sync enqueue failed");
-  });
-}
-
-async function readAlertPrefs(): Promise<AlertPreferences | undefined> {
-  try {
-    const scopedKey = getPrivateStorageKey("financeos_alert_prefs_v1");
-    let { data } = await readSecureLedger<Record<string, boolean>>(scopedKey);
-    if (!data && activeUserId === null) {
-      data = (await readSecureLedger<Record<string, boolean>>("financeos_alert_prefs_v1")).data;
-    }
-    if (!data || typeof data !== "object") return undefined;
-    return {
-      budget: data.budgetAlerts !== false,
-      largeTx: data.anomalyAlerts !== false,
-      recurringDue: data.recurringReminders !== false,
-      lowBalance: data.lowBalanceAlerts !== false,
-      goalDeadline: data.goalAlerts !== false,
-      topCategory: data.topCategoryAlerts !== false,
-    };
-  } catch {
-    return undefined;
-  }
 }
 
 let automationsMutex: Promise<void> | null = null;
@@ -230,40 +138,6 @@ function enqueueOfflineUpsertIfActive<
   enqueueOfflineSync(entity, id, "upsert", payload);
 }
 
-const withoutArchivedCloudAccounts=(cloudAccounts:Account[],archivedAccounts:Account[])=>{
- const archivedIds=new Set(archivedAccounts.map(account=>String(account.id)));
- const archivedIdentity=new Set(archivedAccounts.map(account=>[
-  String(account.name||"").trim().toLowerCase(),
-  String(account.institution||"").trim().toLowerCase(),
-  account.type
- ].join("|")));
- return cloudAccounts.filter(account=>!archivedIds.has(String(account.id))&&!archivedIdentity.has([
-  String(account.name||"").trim().toLowerCase(),
-  String(account.institution||"").trim().toLowerCase(),
-  account.type
- ].join("|")));
-};
-
-const saveChangedAccounts=(
-  before:Account[],
-  after:Account[]
-)=>{
-  const beforeById=new Map(
-    before.map(a=>[a.id,a])
-  );
-
-  for(const account of after){
-    const old=beforeById.get(account.id);
-
-    if(old && old.balance!==account.balance){
-      void saveAccount(account).catch(()=>{
-        logger.warn("Cloud account balance save failed");
-        enqueueOfflineSync("accounts",account.id,"upsert",account);
-      });
-    }
-  }
-};
-
 export const useFinanceStore=create<State>((set,get)=>({
 accounts:defaultInitialAccounts,archivedAccounts:[],transactions:defaultInitialTransactions,assets:defaultInitialAssets,liabilities:defaultInitialLiabilities,
 goals:defaultInitialGoals,budgets:defaultInitialBudgets,
@@ -272,7 +146,7 @@ snapshots:[],holdings:[],recurring:[],investmentTransactions:[],documents:[],ale
 
 hydrate:async(userId?:string)=>{
  if(userId!==undefined){setActiveUserId(userId);}
- const storageKey=getStorageKey(activeUserId);
+ const storageKey=getStorageKey(getActiveUserId());
  let d: any = null;
  try {
   const loaded = await readSecureLedger(storageKey);
@@ -284,29 +158,6 @@ hydrate:async(userId?:string)=>{
  const savedThemeKey=await AsyncStorage.getItem(THEME_STORAGE_KEY);
 
  if(d){
-
-  const isLegacyDemoAccount = (a: any) =>
-   !a ||
-   a.institution === "Finance OS Demo Bank" ||
-   (a.institution === "Your Bank" && (a.id === "a1" || a.id === "a3")) ||
-   (a.id === "a2" && a.name === "Cash" && a.institution === "Personal") ||
-   (typeof a.id === "string" && (a.id.startsWith("mock_") || a.id.startsWith("pan_bank_hdfc_") || a.id.startsWith("pan_bank_sbi_") || a.id.startsWith("pan_bank_icici_") || a.id.startsWith("pan_cc_hdfc_")));
-
-  const isLegacyDemoTransaction = (t: any) =>
-   !t || t.id === "t1" || t.id === "t2" || t.source === "demo" ||
-   t.accountId === "a1" || t.accountId === "a2" || t.accountId === "a3" ||
-   (typeof t.externalId === "string" && (t.externalId.startsWith("mock_") || t.externalId.startsWith("pan_tx_")));
-
-  const isLegacyDemoAsset = (as: any) =>
-   !as || as.id === "as1" || as.id === "as2" ||
-   (typeof as.id === "string" && (as.id.startsWith("mock_") || as.id.startsWith("pan_fd_")));
-
-  const isLegacyDemoLiability = (l: any) =>
-   !l || l.id === "l1" ||
-   (typeof l.id === "string" && (l.id.startsWith("mock_") || l.id.startsWith("pan_loan_")));
-
-  const isLegacyDemoHolding = (h: any) =>
-   !h || (typeof h.id === "string" && (h.id.startsWith("pan_eq_") || h.id.startsWith("pan_mf_")));
 
   const archivedAccounts = (d.archivedAccounts || []).filter((a: any) => isTestEnv || !isLegacyDemoAccount(a));
   const archivedAccountIds = new Set(archivedAccounts.map((account: Account) => account.id));
@@ -334,7 +185,7 @@ hydrate:async(userId?:string)=>{
   const scopedHideKey = getPrivateStorageKey("financeos_hide_balances");
   const savedHide =
     (await AsyncStorage.getItem(scopedHideKey)) ??
-    (activeUserId === null ? await AsyncStorage.getItem("financeos_hide_balances") : null);
+    (getActiveUserId() === null ? await AsyncStorage.getItem("financeos_hide_balances") : null);
   const hideBalances = savedHide !== null ? savedHide === "true" : (d.hideBalances ?? false);
   let hiddenAccountBalanceIds:string[]=[];
   try{
@@ -439,7 +290,7 @@ syncFromCloud:async cloud=>{
    return false;
  }
 
- const syncStartUserId = activeUserId;
+ const syncStartUserId = getActiveUserId();
  const c=get();
 
  logger.info("FINANCE SYNCFROMCLOUD LOCAL COUNTS");
@@ -603,7 +454,7 @@ syncFromCloud:async cloud=>{
  const cloudSavingsSweeps=(cloud.savingsSweeps||[]).map(normalizeSavingsSweep);
  const cloudDocuments=(cloud.documents||[]).map(normalizeDocument);
 
- if (activeUserId !== syncStartUserId) {
+ if (getActiveUserId() !== syncStartUserId) {
    return false;
  }
 
@@ -2354,7 +2205,7 @@ runAutomations:async()=>{
    ) {
      const monthEnd = new Date(monthCursor.getFullYear(), monthCursor.getMonth() + 1, 0);
      const monthKey = `${monthCursor.getFullYear()}-${String(monthCursor.getMonth() + 1).padStart(2, "0")}`;
-     const skipKey = `${activeUserId || "local"}:${monthKey}:${stateAfterAutomation.budgets.length}:${stateAfterAutomation.transactions.length}`;
+     const skipKey = `${getActiveUserId() || "local"}:${monthKey}:${stateAfterAutomation.budgets.length}:${stateAfterAutomation.transactions.length}`;
      if (!(get().savingsSweeps || []).some(s => s.month === monthKey) && !skippedZeroSweepCache.has(skipKey)) {
        try {
          const sweepRes = await get().sweepBudgetToSavings(monthEnd);
@@ -2573,24 +2424,7 @@ loadDemoSandboxData:async()=>{
    accounts:demoAccounts,archivedAccounts:[],transactions:demoTransactions,assets:demoAssets,liabilities:demoLiabilities,
   goals:[{id:"g1",name:"Emergency Fund",target:200000,current:85000}],
   budgets:[{id:"b1",category:"Food",monthlyLimit:8000,rollover:false},{id:"b2",category:"Shopping",monthlyLimit:10000,rollover:false}],
-  fixedDeposits:[
-    {
-      id:"fd_demo_1",
-      bankName:"HDFC Bank",
-      accountNumber:"FD-902188412",
-      depositAmount:100000,
-      interestRate:7.25,
-      compoundingFrequency:"quarterly" as const,
-      startDate:"2026-01-15",
-      tenureMonths:12,
-      maturityDate:"2027-01-15",
-      maturityAmount:107450,
-      autoRenewal:true,
-      payoutOption:"cumulative" as const,
-      taxSaver80C:false,
-      notes:"Emergency reserve term deposit"
-    }
-  ],
+  fixedDeposits: demoFixedDeposits,
   savingsSweeps:[],savingsSweepSourceAccountId:null,savingsSweepDestinationAccountId:null,savingsSweepEnabledFromMonth:null,
   themeMode:currentTheme
  };

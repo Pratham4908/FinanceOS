@@ -1,7 +1,0 @@
-{
-  "packageLock": false,
-  "nodeModules": false,
-  "expo": false,
-  "jest": false,
-  "readyForCi": false
-}
