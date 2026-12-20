@@ -1,6 +1,6 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { View, Text, StyleSheet, Image } from "react-native";
-import { colors } from "@/constants/theme";
+import { ThemeColors, useTheme } from "@/constants/theme";
 
 interface BrandLogoProps {
   size?: "sm" | "md" | "lg" | "xl";
@@ -15,6 +15,8 @@ const SIZES = {
 };
 
 export function BrandLogo({ size = "md", showText = false }: BrandLogoProps) {
+  const { colors, isLight } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors, isLight]);
   const dim = SIZES[size] || SIZES.md;
 
   return (
@@ -57,53 +59,54 @@ export function BrandLogo({ size = "md", showText = false }: BrandLogoProps) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    alignItems: "center",
-    justifyContent: "center"
-  },
-  outerHalo: {
-    backgroundColor: "rgba(16, 185, 129, 0.12)",
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1.5,
-    borderColor: "rgba(16, 185, 129, 0.35)",
-    shadowColor: "#10B981",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.4,
-    shadowRadius: 14,
-    elevation: 10
-  },
-  logoImage: {
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.15)"
-  },
-  textWrapper: {
-    marginTop: 14,
-    alignItems: "center"
-  },
-  brandTitleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4
-  },
-  brandTitleBlue: {
-    fontSize: 24,
-    fontWeight: "900",
-    color: colors.primary,
-    letterSpacing: 2
-  },
-  brandTitleGreen: {
-    fontSize: 24,
-    fontWeight: "900",
-    color: colors.green,
-    letterSpacing: 2
-  },
-  brandTagline: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: colors.secondary,
-    letterSpacing: 2.2,
-    marginTop: 4
-  }
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    container: {
+      alignItems: "center",
+      justifyContent: "center"
+    },
+    outerHalo: {
+      backgroundColor: "rgba(16, 185, 129, 0.12)",
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: 1.5,
+      borderColor: "rgba(16, 185, 129, 0.35)",
+      shadowColor: "#10B981",
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.4,
+      shadowRadius: 14,
+      elevation: 10
+    },
+    logoImage: {
+      borderWidth: 1,
+      borderColor: colors.borderStrong
+    },
+    textWrapper: {
+      marginTop: 14,
+      alignItems: "center"
+    },
+    brandTitleRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4
+    },
+    brandTitleBlue: {
+      fontSize: 24,
+      fontWeight: "900",
+      color: colors.primary,
+      letterSpacing: 2
+    },
+    brandTitleGreen: {
+      fontSize: 24,
+      fontWeight: "900",
+      color: colors.green,
+      letterSpacing: 2
+    },
+    brandTagline: {
+      fontSize: 10,
+      fontWeight: "800",
+      color: colors.secondary,
+      letterSpacing: 2.2,
+      marginTop: 4
+    }
+  });

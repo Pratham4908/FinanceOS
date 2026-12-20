@@ -1,3 +1,4 @@
+import { getPrivateStorageKey, getPrivateStorageUserId } from "./privateStorage";
 import { readSecureLedger, writeSecureLedger } from "./secureLedgerStorage";
 import { ParsedSMSAlert } from "./smsTracker";
 import { useFinanceStore } from "./store";
@@ -49,7 +50,12 @@ const DEFAULT_PREFS: ReconciliationPreferences = {
 
 export async function getReconciliationPreferences(): Promise<ReconciliationPreferences> {
   try {
-    const { data } = await readSecureLedger<Partial<ReconciliationPreferences>>(RECON_PREFS_KEY);
+    let { data } = await readSecureLedger<Partial<ReconciliationPreferences>>(
+      getPrivateStorageKey(RECON_PREFS_KEY)
+    );
+    if (!data && getPrivateStorageUserId() === null) {
+      data = (await readSecureLedger<Partial<ReconciliationPreferences>>(RECON_PREFS_KEY)).data;
+    }
     return {
       windowMinutes: Number.isFinite(data?.windowMinutes)
         ? Math.max(15, Math.min(1440, Number(data!.windowMinutes)))
@@ -71,13 +77,18 @@ export async function saveReconciliationPreferences(
       : current.windowMinutes,
     autoMergeHighConfidence: updates.autoMergeHighConfidence ?? current.autoMergeHighConfidence,
   };
-  await writeSecureLedger(RECON_PREFS_KEY, next);
+  await writeSecureLedger(getPrivateStorageKey(RECON_PREFS_KEY), next);
   return next;
 }
 
 export async function getReconciliationAuditLog(): Promise<ReconciliationAuditEntry[]> {
   try {
-    const { data } = await readSecureLedger<ReconciliationAuditEntry[]>(RECON_LOG_KEY);
+    let { data } = await readSecureLedger<ReconciliationAuditEntry[]>(
+      getPrivateStorageKey(RECON_LOG_KEY)
+    );
+    if (!Array.isArray(data) && getPrivateStorageUserId() === null) {
+      data = (await readSecureLedger<ReconciliationAuditEntry[]>(RECON_LOG_KEY)).data;
+    }
     return Array.isArray(data) ? data : [];
   } catch {
     return [];
@@ -87,10 +98,11 @@ export async function getReconciliationAuditLog(): Promise<ReconciliationAuditEn
 async function appendReconciliationAudit(
   entry: Omit<ReconciliationAuditEntry, "id" | "timestamp">
 ): Promise<void> {
+  const key = getPrivateStorageKey(RECON_LOG_KEY);
   try {
     let existing: ReconciliationAuditEntry[] = [];
     try {
-      const { data } = await readSecureLedger<ReconciliationAuditEntry[]>(RECON_LOG_KEY);
+      const { data } = await readSecureLedger<ReconciliationAuditEntry[]>(key);
       if (Array.isArray(data)) existing = data;
     } catch {
       existing = [];
@@ -100,7 +112,7 @@ async function appendReconciliationAudit(
       id: `recon-log-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       timestamp: new Date().toISOString(),
     };
-    await writeSecureLedger(RECON_LOG_KEY, [item, ...existing].slice(0, MAX_AUDIT_ENTRIES));
+    await writeSecureLedger(key, [item, ...existing].slice(0, MAX_AUDIT_ENTRIES));
   } catch {
     // Audit failure must never corrupt ledger state.
   }

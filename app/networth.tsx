@@ -10,9 +10,9 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, useTheme, ThemeColors } from "@/constants/theme";
-import { formatINR, formatCompactINR } from "@/lib/finance";
-import { seriesChange } from "@/lib/networth";
+import { useTheme, ThemeColors } from "@/constants/theme";
+import { consolidatedNetWorth, formatINR, formatCompactINR, totalAssets as computeTotalAssets, totalLiabilities as computeTotalLiabilities } from "@/lib/finance";
+import { seriesChange, sortSnapshots } from "@/lib/networth";
 import { useFinanceStore } from "@/lib/store";
 
 export default function NetWorthScreen() {
@@ -21,16 +21,19 @@ export default function NetWorthScreen() {
   const insets = useSafeAreaInsets();
   const { snapshots, accounts, assets, holdings, liabilities, fixedDeposits, hideBalances } = useFinanceStore();
 
-  const totalLiquid = accounts.reduce((s, a) => s + (a.type !== "credit_card" ? Math.max(a.balance, 0) : 0), 0);
-  const totalFixedDeposits = (fixedDeposits || []).reduce((sum, fd) => sum + (fd.depositAmount || 0), 0);
-  const totalAssets = assets.reduce((s, a) => s + a.currentValue, 0);
-  const totalHoldings = holdings.reduce((s, h) => s + h.quantity * h.currentPrice, 0);
-  const totalDebt =
-    liabilities.reduce((s, l) => s + l.outstandingAmount, 0) +
-    accounts.filter((a) => a.type === "credit_card").reduce((s, a) => s + Math.max(-a.balance, 0), 0);
+  const totalLiquidAssetsAndFds = computeTotalAssets(accounts, assets, [], fixedDeposits);
+  const totalHoldings = holdings.reduce((sum, h) => sum + Math.max(0, h.quantity * h.currentPrice), 0);
+  const totalDebt = computeTotalLiabilities(accounts, liabilities);
 
-  const currentNetWorth = totalLiquid + totalFixedDeposits + totalAssets + totalHoldings - totalDebt;
-  const change = seriesChange(snapshots);
+  const currentNetWorth = consolidatedNetWorth({
+    accounts,
+    assets,
+    liabilities,
+    holdings,
+    fixedDeposits,
+  });
+  const orderedSnapshots = React.useMemo(() => sortSnapshots(snapshots), [snapshots]);
+  const change = seriesChange(orderedSnapshots);
   const maskFull = (v: number) => (hideBalances ? "••••••" : formatINR(v));
   const maskCompact = (v: number) => (hideBalances ? "••••" : formatCompactINR(v));
 
@@ -83,7 +86,7 @@ export default function NetWorthScreen() {
         <View style={s.heroStatsRow}>
           <View style={s.statCol}>
             <Text style={s.statLabel}>LIQUID, ASSETS & FDs</Text>
-            <Text style={s.statVal}>{maskCompact(totalLiquid + totalFixedDeposits + totalAssets)}</Text>
+            <Text style={s.statVal}>{maskCompact(totalLiquidAssetsAndFds)}</Text>
           </View>
           <View style={s.statCol}>
             <Text style={s.statLabel}>INVESTMENTS</Text>
@@ -100,8 +103,8 @@ export default function NetWorthScreen() {
 
       <Text style={s.section}>Snapshot History</Text>
 
-      {snapshots.length ? (
-        snapshots
+      {orderedSnapshots.length ? (
+        orderedSnapshots
           .slice()
           .reverse()
           .map((x) => (

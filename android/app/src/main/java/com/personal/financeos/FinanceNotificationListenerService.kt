@@ -79,6 +79,20 @@ class FinanceNotificationListenerService : NotificationListenerService() {
     }
   }
 
+  override fun onListenerConnected() {
+    super.onListenerConnected()
+    Log.i(TAG, "Notification listener connected")
+  }
+
+  override fun onListenerDisconnected() {
+    super.onListenerDisconnected()
+    Log.w(TAG, "Notification listener disconnected; requesting rebind")
+    try {
+      requestRebind(ComponentName(this, FinanceNotificationListenerService::class.java))
+    } catch (_: Exception) {
+    }
+  }
+
   companion object {
     const val PREFERENCES_NAME = "financeos_notification_capture"
     const val CAPTURED_NOTIFICATIONS_KEY = "captured_notifications_v1"
@@ -148,6 +162,18 @@ class FinanceNotificationListenerService : NotificationListenerService() {
 
     fun writeCaptured(context: android.content.Context, captured: JSONArray) = synchronized(queueLock) {
       writeCapturedUnlocked(context, captured)
+    }
+
+    fun clearCapturedData(context: android.content.Context) = synchronized(queueLock) {
+      recentFingerprints.clear()
+      context.getSharedPreferences(PREFERENCES_NAME, android.content.Context.MODE_PRIVATE)
+        .edit()
+        .remove(CAPTURED_NOTIFICATIONS_KEY)
+        .remove(LAST_CAPTURE_ERROR_KEY)
+        .remove(SENDER_RULES_TRUSTED_KEY)
+        .remove(SENDER_RULES_BLOCKED_KEY)
+        .remove(SENDER_RULES_STRICT_KEY)
+        .commit()
     }
 
     fun updateCaptured(
@@ -292,8 +318,9 @@ class FinanceNotificationListenerService : NotificationListenerService() {
     }
 
     fun extractReferenceToken(body: String): String? {
+      // Word-bounded reference matching requiring at least one digit so English words never match
       val match = Regex(
-        "(?:upi\\s*(?:ref(?:\\s*no\\.?)?|id|txn)?\\s*[:=\\-]?\\s*([A-Za-z0-9]{6,})|utr(?:\\s*no\\.?)?\\s*[:=\\-]?\\s*([A-Za-z0-9]{6,})|rrn\\s*[:=\\-]?\\s*([A-Za-z0-9]{6,})|ref(?:\\s*no\\.?)?\\s*[:=\\-#]?\\s*([A-Za-z0-9]{6,}))",
+        "(?:\\bupi\\s*(?:ref(?:\\s*no\\.?)?|id|txn)\\b\\s*[:=\\-#]?\\s*((?=.*\\d)[A-Za-z0-9]{5,})\\b|\\butr(?:\\s*no\\.?)?\\b\\s*[:=\\-#]?\\s*((?=.*\\d)[A-Za-z0-9]{5,})\\b|\\brrn\\b\\s*[:=\\-#]?\\s*((?=.*\\d)[A-Za-z0-9]{5,})\\b|\\bref(?:\\s*(?:no\\.?|id|#))?\\b\\s*(?::|=|-|#|\\bis\\b)?\\s*((?=.*\\d)[A-Za-z0-9]{5,})\\b)",
         RegexOption.IGNORE_CASE
       ).find(body)
       return match?.groupValues?.drop(1)?.firstOrNull { it.isNotBlank() }?.lowercase()

@@ -3,8 +3,12 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-n
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { safeGoBack } from "@/lib/navigationBack";
-import { colors, useTheme, ThemeColors } from "@/constants/theme";
-import { formatINR, monthlyCashFlow } from "@/lib/finance";
+import { useTheme, ThemeColors } from "@/constants/theme";
+import {
+  formatINR,
+  isSameLocalMonth,
+  monthlyCashFlow,
+} from "@/lib/finance";
 import { router } from "expo-router";
 import { useFinanceStore } from "@/lib/store";
 import { InteractiveCategoryBubbleCloud } from "@/components/InteractiveCategoryBubbleCloud";
@@ -14,28 +18,12 @@ export default function Analytics() {
   const s = useMemo(() => createStyles(colors), [colors, isLight]);
   const insets = useSafeAreaInsets();
   const { transactions, hideBalances } = useFinanceStore();
+  const currentMonthTransactions = useMemo(
+    () => transactions.filter((t) => isSameLocalMonth(t.date)),
+    [transactions]
+  );
   const cf = useMemo(() => monthlyCashFlow(transactions), [transactions]);
   const rate = cf.income ? Math.max(0, (cf.income - cf.expenses) / cf.income) : 0;
-
-  const categoryBreakdown = useMemo(() => {
-    const expenseTx = transactions.filter((t) => t.type === "expense");
-    const totalExp = expenseTx.reduce((sum, t) => sum + t.amount, 0) || 1;
-    const catMap = new Map<string, number>();
-
-    for (const t of expenseTx) {
-      const cat = t.category || "Other";
-      catMap.set(cat, (catMap.get(cat) || 0) + t.amount);
-    }
-
-    return Array.from(catMap.entries())
-      .map(([name, amount]) => ({
-        name,
-        amount,
-        pct: Math.round((amount / totalExp) * 100),
-      }))
-      .sort((a, b) => b.amount - a.amount)
-      .slice(0, 6);
-  }, [transactions]);
 
   return (
     <ScrollView
@@ -106,7 +94,7 @@ export default function Analytics() {
 
       {/* Category Spend Distribution (Feature 9: Interactive Bubble Cloud) */}
       <InteractiveCategoryBubbleCloud
-        transactions={transactions}
+        transactions={currentMonthTransactions}
         hideBalances={hideBalances}
         onAddTransactionCategory={() => {
           router.push("/(tabs)/transactions");

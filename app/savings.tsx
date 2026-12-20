@@ -20,7 +20,7 @@ import { useTheme, ThemeColors } from "@/constants/theme";
 import { formatINR } from "@/lib/finance";
 import { spendingByCategory, spendingForBudgetCategory } from "@/lib/budget";
 import { useFinanceStore } from "@/lib/store";
-import { Account, MonthlySavingsSweep } from "@/lib/types";
+import { Account } from "@/lib/types";
 import { getSavingsAccounts, getSavingsFundingAccounts } from "@/lib/savings";
 import { createId } from "@/lib/id";
 import { showAlert, confirmAction } from "@/lib/dialog";

@@ -12,8 +12,8 @@ import {
 import {Ionicons} from "@expo/vector-icons";
 import {router} from "expo-router";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
-import {colors, useTheme, ThemeColors} from "@/constants/theme";
-import {formatINR} from "@/lib/finance";
+import {useTheme, ThemeColors} from "@/constants/theme";
+import {formatINR, parseLedgerDate} from "@/lib/finance";
 import {useFinanceStore} from "@/lib/store";
 import {Goal} from "@/lib/types";
 import {getGoalInsight} from "@/lib/goalInsights";
@@ -27,11 +27,13 @@ export default function Goals(){
 
   const {
     goals,
+    hideBalances,
     addGoal,
     updateGoal,
     deleteGoal,
     refreshGoals
   }=useFinanceStore();
+  const mask=(v:number)=>hideBalances?"••••••":formatINR(v);
 
   const insets = useSafeAreaInsets();
   const [showForm,setShowForm]=useState(false);
@@ -114,11 +116,19 @@ export default function Goals(){
       return;
     }
 
+    const cleanDeadline = deadline.trim();
+    if (cleanDeadline) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDeadline) || !parseLedgerDate(cleanDeadline)) {
+        showAlert("Invalid Deadline", "Use YYYY-MM-DD format for the goal target date.");
+        return;
+      }
+    }
+
     const value={
       name:cleanName,
       target:t,
       current:c,
-      deadline:deadline.trim()||undefined
+      deadline:cleanDeadline||undefined
     };
 
     if(editing){
@@ -131,18 +141,6 @@ export default function Goals(){
     }
 
     closeForm();
-  };
-
-  const changeAmount=(goal:Goal,delta:number)=>{
-
-    const next=Math.max(
-      0,
-      Math.min(goal.target,goal.current+delta)
-    );
-
-    updateGoal(goal.id,{
-      current:next
-    });
   };
 
   const openAmountModal=(
@@ -326,7 +324,7 @@ export default function Goals(){
             </Text>
 
             <Text style={s.overviewValue}>
-              {formatINR(totalCurrent)}
+              {mask(totalCurrent)}
             </Text>
           </View>
 
@@ -336,7 +334,7 @@ export default function Goals(){
             </Text>
 
             <Text style={s.overviewTarget}>
-              {formatINR(totalTarget)}
+              {mask(totalTarget)}
             </Text>
           </View>
 
@@ -468,7 +466,7 @@ export default function Goals(){
                       color={colors.primary}
                     />
                     <Text style={s.requiredText}>
-                      Save {formatINR(insight.requiredMonthly)} / month to reach this goal on time
+                      Save {mask(insight.requiredMonthly)} / month to reach this goal on time
                     </Text>
                   </View>
               )}
@@ -481,7 +479,7 @@ export default function Goals(){
                   </Text>
 
                   <Text style={s.moneyValue}>
-                    {formatINR(goal.current)}
+                    {mask(goal.current)}
                   </Text>
                 </View>
 

@@ -1,15 +1,47 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getPrivateStorageKey } from "./privateStorage";
-const KEY="finance-os-idempotency-v1";
-export async function hasSeenExternalId(externalId?:string){
- if(!externalId)return false;
- try{const raw=await AsyncStorage.getItem(getPrivateStorageKey(KEY));const ids:string[]=raw?JSON.parse(raw):[];return ids.includes(externalId)}catch{return false}
+import { readSecureLedger, writeSecureLedger } from "./secureLedgerStorage";
+
+const KEY = "finance-os-idempotency-v1";
+const writeLocks = new Map<string, Promise<unknown>>();
+
+function runLocked<T>(storageKey: string, task: () => Promise<T>): Promise<T> {
+  const prev = writeLocks.get(storageKey) ?? Promise.resolve();
+  const next = prev.catch(() => undefined).then(task);
+  const cleanup = next.then(
+    () => {
+      if (writeLocks.get(storageKey) === cleanup) writeLocks.delete(storageKey);
+    },
+    () => {
+      if (writeLocks.get(storageKey) === cleanup) writeLocks.delete(storageKey);
+    }
+  );
+  writeLocks.set(storageKey, cleanup);
+  return next;
 }
-export async function rememberExternalId(externalId?:string){
- if(!externalId)return;
- try{
-  const storageKey=getPrivateStorageKey(KEY);
-  const raw=await AsyncStorage.getItem(storageKey);const ids:string[]=raw?JSON.parse(raw):[];
-  if(!ids.includes(externalId))await AsyncStorage.setItem(storageKey,JSON.stringify([...ids.slice(-4999),externalId]));
- }catch{}
+
+export async function hasSeenExternalId(externalId?: string): Promise<boolean> {
+  if (!externalId) return false;
+  try {
+    const { data } = await readSecureLedger<string[]>(getPrivateStorageKey(KEY));
+    const ids = Array.isArray(data) ? data : [];
+    return ids.includes(externalId);
+  } catch {
+    return false;
+  }
+}
+
+export async function rememberExternalId(externalId?: string): Promise<void> {
+  if (!externalId) return;
+  const storageKey = getPrivateStorageKey(KEY);
+  await runLocked(storageKey, async () => {
+    try {
+      const { data } = await readSecureLedger<string[]>(storageKey);
+      const ids = Array.isArray(data) ? data : [];
+      if (!ids.includes(externalId)) {
+        await writeSecureLedger(storageKey, [...ids.slice(-4999), externalId]);
+      }
+    } catch {
+      // Do not overwrite unreadable encrypted records
+    }
+  });
 }

@@ -7,7 +7,7 @@ import {
 } from "../lib/copilotEngine";
 import { useFinanceStore } from "../lib/store";
 
-describe("local Money Coach calculations", () => {
+describe("local Wealth Advisor calculations", () => {
   beforeEach(async () => {
     await useFinanceStore.getState().loadDemoSandboxData();
   });
@@ -63,7 +63,7 @@ describe("local Money Coach calculations", () => {
 
   it("answers spending pace from set category limits and avoids a false safe-to-spend claim", () => {
     const reply = processFinancialQuery("How much can I spend this week?", useFinanceStore.getState());
-    expect(reply.sender).toBe("copilot");
+    expect(reply.sender).toBe("advisor");
     expect(reply.text).toContain("budget calculation");
     expect(reply.text).toContain("bank balance");
     expect(reply.text).not.toContain("safely spend");

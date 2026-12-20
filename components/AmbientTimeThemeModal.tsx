@@ -17,7 +17,6 @@ import {
   AMBIENT_MOODS,
   AmbientMoodConfig,
   AmbientMoodId,
-  resolveTimeOfDay,
   useAmbientMood,
 } from "../constants/ambientTheme";
 
@@ -33,7 +32,7 @@ export const AmbientTimeThemeModal: React.FC<AmbientTimeThemeModalProps> = ({
   const { colors, isLight } = useTheme();
   const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors, isLight), [colors, isLight]);
-  const { moodSetting, resolvedMood, activeConfig, selectMood } = useAmbientMood();
+  const { moodSetting, activeConfig, selectMood } = useAmbientMood();
 
   const shimmerAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(300)).current;

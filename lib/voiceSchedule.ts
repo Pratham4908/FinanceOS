@@ -1,4 +1,5 @@
 import { NativeModules, PermissionsAndroid, Platform } from "react-native";
+import { getPrivateStorageKey, getPrivateStorageUserId } from "./privateStorage";
 import { readSecureLedger, writeSecureLedger } from "./secureLedgerStorage";
 import { ensureMicrophonePermission, localeForVoiceLanguage } from "./voiceCapture";
 import { VoiceLanguage } from "./voiceTypes";
@@ -125,7 +126,12 @@ export async function ensurePostNotificationPermission(): Promise<boolean> {
 
 export async function getVoiceListeningSchedules(): Promise<VoiceListeningSchedule[]> {
   try {
-    const { data } = await readSecureLedger<VoiceListeningSchedule[]>(SCHEDULES_STORAGE_KEY);
+    let { data } = await readSecureLedger<VoiceListeningSchedule[]>(
+      getPrivateStorageKey(SCHEDULES_STORAGE_KEY)
+    );
+    if (!Array.isArray(data) && getPrivateStorageUserId() === null) {
+      data = (await readSecureLedger<VoiceListeningSchedule[]>(SCHEDULES_STORAGE_KEY)).data;
+    }
     return Array.isArray(data) ? data : [];
   } catch {
     return [];
@@ -135,7 +141,7 @@ export async function getVoiceListeningSchedules(): Promise<VoiceListeningSchedu
 export async function saveVoiceListeningSchedules(
   schedules: VoiceListeningSchedule[]
 ): Promise<VoiceListeningSchedule[]> {
-  await writeSecureLedger(SCHEDULES_STORAGE_KEY, schedules);
+  await writeSecureLedger(getPrivateStorageKey(SCHEDULES_STORAGE_KEY), schedules);
   if (Platform.OS === "android" && nativeVoice?.setVoiceSchedules) {
     try {
       await nativeVoice.setVoiceSchedules(JSON.stringify(schedules));

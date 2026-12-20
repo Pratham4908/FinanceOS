@@ -15,7 +15,7 @@ import java.util.Calendar
 class FinanceVoiceScheduleReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     val action = intent.action
-    if (action == Intent.ACTION_BOOT_COMPLETED) {
+    if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED) {
       rescheduleAll(context)
       return
     }
@@ -60,8 +60,8 @@ class FinanceVoiceScheduleReceiver : BroadcastReceiver() {
           context.startService(svc)
         } catch (_: Exception) {
         }
-        val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        mgr.cancel(FinanceVoiceForegroundService.REMINDER_NOTIFICATION_ID)
+        val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        mgr?.cancel(FinanceVoiceForegroundService.REMINDER_NOTIFICATION_ID)
         recordScheduleLog(context, scheduleId, label, "ended", "Ended scheduled voice window.")
         rescheduleAll(context)
       }
@@ -70,9 +70,10 @@ class FinanceVoiceScheduleReceiver : BroadcastReceiver() {
 
   private fun postSchedulePromptNotification(context: Context, label: String) {
     FinanceVoiceForegroundService.createNotificationChannel(context)
-    val openIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
+    val openIntent = (context.packageManager.getLaunchIntentForPackage(context.packageName)
+      ?: Intent(context, MainActivity::class.java)).apply {
       addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-    } ?: Intent(context, MainActivity::class.java)
+    }
 
     val openPending = PendingIntent.getActivity(
       context,
@@ -84,13 +85,13 @@ class FinanceVoiceScheduleReceiver : BroadcastReceiver() {
     val notification = NotificationCompat.Builder(context, FinanceVoiceForegroundService.CHANNEL_ID)
       .setContentTitle("Voice Schedule Ready: $label")
       .setContentText("Tap to open FinanceOS and start background listening safely.")
-      .setSmallIcon(R.mipmap.ic_launcher)
+      .setSmallIcon(R.drawable.ic_stat_financeos_mic)
       .setAutoCancel(true)
       .setContentIntent(openPending)
       .build()
 
-    val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    mgr.notify(FinanceVoiceForegroundService.REMINDER_NOTIFICATION_ID, notification)
+    val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+    mgr?.notify(FinanceVoiceForegroundService.REMINDER_NOTIFICATION_ID, notification)
   }
 
   companion object {
@@ -144,7 +145,7 @@ class FinanceVoiceScheduleReceiver : BroadcastReceiver() {
     }
 
     fun rescheduleAll(context: Context) {
-      val alarmMgr = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+      val alarmMgr = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
       val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
       val raw = prefs.getString(KEY_SCHEDULES, "[]").orEmpty()
       val arr = try {
@@ -162,7 +163,7 @@ class FinanceVoiceScheduleReceiver : BroadcastReceiver() {
       val activeIds = mutableListOf<String>()
 
       fun buildBoundaryPending(id: String, label: String, boundary: String): PendingIntent {
-        val requestCode = ("$boundary:$id").hashCode()
+        val requestCode = ("$boundary:$id").hashCode() and 0x7fffffff
         return PendingIntent.getBroadcast(
           context,
           requestCode,
@@ -192,10 +193,10 @@ class FinanceVoiceScheduleReceiver : BroadcastReceiver() {
           continue
         }
 
-        val startHour = item.optInt("startHour", 9)
-        val startMinute = item.optInt("startMinute", 0)
-        val endHour = item.optInt("endHour", 18)
-        val endMinute = item.optInt("endMinute", 0)
+        val startHour = item.optInt("startHour", 9).coerceIn(0, 23)
+        val startMinute = item.optInt("startMinute", 0).coerceIn(0, 59)
+        val endHour = item.optInt("endHour", 18).coerceIn(0, 23)
+        val endMinute = item.optInt("endMinute", 0).coerceIn(0, 59)
         val daysArr = item.optJSONArray("daysOfWeek")
         val allowedJsDays = if (daysArr != null && daysArr.length() > 0) {
           (0 until daysArr.length()).map { daysArr.optInt(it, -1) }.filter { it in 0..6 }.toSet()
@@ -204,9 +205,20 @@ class FinanceVoiceScheduleReceiver : BroadcastReceiver() {
         }
 
         val nextStartMs = nextOccurrenceMillis(startHour, startMinute, allowedJsDays)
-        val nextEndMs = nextOccurrenceMillis(endHour, endMinute, allowedJsDays)
-        alarmMgr.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextStartMs, startPending)
-        alarmMgr.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextEndMs, endPending)
+        val startMinutesTotal = startHour * 60 + startMinute
+        val endMinutesTotal = endHour * 60 + endMinute
+        val nextEndMs = if (endMinutesTotal <= startMinutesTotal) {
+          nextStartMs + ((24 * 60 - startMinutesTotal + endMinutesTotal) * 60_000L)
+        } else {
+          nextStartMs + ((endMinutesTotal - startMinutesTotal) * 60_000L)
+        }
+        try {
+          alarmMgr.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextStartMs, startPending)
+          alarmMgr.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextEndMs, endPending)
+        } catch (_: SecurityException) {
+          alarmMgr.set(AlarmManager.RTC_WAKEUP, nextStartMs, startPending)
+          alarmMgr.set(AlarmManager.RTC_WAKEUP, nextEndMs, endPending)
+        }
         activeIds.add(id)
       }
 

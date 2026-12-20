@@ -13,6 +13,7 @@ import { useTheme, ThemeColors } from "@/constants/theme";
 import { formatINR } from "@/lib/finance";
 import { triggerHaptic } from "@/lib/haptics";
 import { getTransactionDisplaySign } from "@/lib/transactionFilters";
+import { getMerchantIcon } from "@/lib/merchantIcons";
 import { Transaction } from "@/lib/types";
 
 export interface SwipeableTransactionItemProps {
@@ -52,23 +53,13 @@ export function SwipeableTransactionItem({
   latestPropsRef.current = { transaction, onDuplicate };
   const hasTriggeredThresholdHaptic = useRef(false);
 
-  const getMerchantIcon = (merchant?: string, cat?: string) => {
-    const m = (merchant || "").toLowerCase();
-    if (m.includes("swiggy") || m.includes("zomato") || cat === "Food") return "restaurant-outline";
-    if (m.includes("amazon") || m.includes("flipkart") || cat === "Shopping") return "bag-handle-outline";
-    if (m.includes("uber") || m.includes("ola") || cat === "Transport") return "car-outline";
-    if (m.includes("salary") || cat === "Salary") return "cash-outline";
-    if (m.includes("netflix") || m.includes("spotify")) return "play-circle-outline";
-    if (m.includes("electricity") || m.includes("power") || cat === "Bills") return "flash-outline";
-    if (cat === "Investments" || m.includes("sip")) return "trending-up-outline";
-    return "receipt-outline";
-  };
-
   const txSign = getTransactionDisplaySign(transaction);
   const isIncome = txSign.kind === "income";
   const isTransfer = txSign.kind === "transfer";
   const canSplit = transaction.type === "expense";
   const actionRevealWidth = canSplit ? 140 : 70;
+  const actionRevealWidthRef = useRef(actionRevealWidth);
+  actionRevealWidthRef.current = actionRevealWidth;
   const iconName = getMerchantIcon(transaction.merchant, transaction.category);
   const underlayOpacity = useMemo(
     () =>
@@ -98,7 +89,7 @@ export function SwipeableTransactionItem({
 
   const snapOpenLeft = () => {
     Animated.spring(translateX, {
-      toValue: -actionRevealWidth,
+      toValue: -actionRevealWidthRef.current,
       friction: 8,
       tension: 60,
       useNativeDriver: Platform.OS !== "web",
@@ -129,11 +120,11 @@ export function SwipeableTransactionItem({
         if (selectionModeRef.current) return;
         let dx = gestureState.dx;
         if (isOpenLeftRef.current) {
-          dx = gestureState.dx - actionRevealWidth;
+          dx = gestureState.dx - actionRevealWidthRef.current;
         }
 
         // Reveal only the actions that apply to this transaction type.
-        const clampedDx = Math.max(-actionRevealWidth - 40, Math.min(120, dx));
+        const clampedDx = Math.max(-actionRevealWidthRef.current - 40, Math.min(120, dx));
         translateX.setValue(clampedDx);
 
         // Haptic pulse when crossing right duplicate threshold (> 85px)
@@ -146,7 +137,7 @@ export function SwipeableTransactionItem({
       },
       onPanResponderRelease: (_, gestureState) => {
         if (selectionModeRef.current) return;
-        const dx = isOpenLeftRef.current ? gestureState.dx - actionRevealWidth : gestureState.dx;
+        const dx = isOpenLeftRef.current ? gestureState.dx - actionRevealWidthRef.current : gestureState.dx;
 
         // Swiped far right (> 85px): Trigger DUPLICATE
         if (dx > 85) {

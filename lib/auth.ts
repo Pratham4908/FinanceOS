@@ -5,14 +5,24 @@ import { Platform } from "react-native";
 export function normalizePhone(input: string): string {
   const cleaned = input.trim();
   const digits = cleaned.replace(/[^0-9]/g, "");
+  if (cleaned.startsWith("+")) return `+${digits}`;
   if (digits.length === 10) return `+91${digits}`;
   if (digits.length === 12 && digits.startsWith("91")) return `+${digits}`;
-  if (cleaned.startsWith("+")) return `+${digits}`;
   return `+${digits}`;
 }
 
 export function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+}
+
+export function validatePasswordStrength(password: string): string | null {
+  if (!password || password.length < 8) {
+    return "Password must be at least 8 characters long.";
+  }
+  if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+    return "Include at least one letter and one number in your password.";
+  }
+  return null;
 }
 
 export function isValidPhone(phone: string): boolean {
@@ -216,7 +226,7 @@ export async function verifySignupOtp(params: {
       token,
       type: "email",
     });
-    if (retry.error) throw error;
+    if (retry.error) throw retry.error;
     return retry.data;
   }
 
@@ -265,7 +275,7 @@ export async function verifyPasswordResetWithOtp(params: {
   const token = params.token.trim();
 
   // 1. Verify the 6-digit recovery OTP
-  const { data, error } = await supabase.auth.verifyOtp({
+  const { error } = await supabase.auth.verifyOtp({
     email,
     token,
     type: "recovery",

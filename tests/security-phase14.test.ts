@@ -66,10 +66,10 @@ describe("FinanceOS 2.0 Security Audit & Privacy Controls", () => {
     expect(await hasAppPin()).toBe(false);
   });
 
-  it("never embeds Gemini or Supabase service_role secrets inside client bundles", () => {
+  it("never embeds API keys or Supabase service_role secrets inside client source files", () => {
     const root = path.resolve(__dirname, "..");
     const dirsToScan = ["app", "components", "lib", "constants"];
-    const forbiddenTokens = ["SUPABASE_SERVICE_ROLE_KEY", "AIzaSy"];
+    const forbiddenTokens = ["SUPABASE_SERVICE_ROLE_KEY", "AIzaSy", "AQ.Ab8RN6"];
     const readRecursive = (dir: string): string[] => {
       if (!fs.existsSync(dir)) return [];
       return fs.readdirSync(dir).flatMap((entry) => {

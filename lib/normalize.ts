@@ -3,8 +3,21 @@ function safeNumber(value:any):number{
  return Number.isFinite(n)?n:0;
 }
 
-export function normalizeAccount(row:any){
- return {...row,id:String(row.id),name:row.name??"",institution:row.institution??"",type:row.type??"bank",balance:safeNumber(row.balance),currency:row.currency??"INR",connected:!!row.connected,archived:Boolean(row.archived),lastSyncedAt:row.last_synced_at??row.lastSyncedAt};
+export function normalizeAccount(row: any) {
+  return {
+    ...row,
+    id: String(row.id),
+    name: row.name ?? "",
+    institution: row.institution ?? "",
+    type: row.type ?? "bank",
+    balance: safeNumber(row.balance),
+    currency: row.currency ?? "INR",
+    connected: !!row.connected,
+    archived: Boolean(row.archived),
+    lastSyncedAt: row.last_synced_at ?? row.lastSyncedAt,
+    isDeleted: Boolean(row.is_deleted ?? row.isDeleted),
+    deletedAt: row.deleted_at ?? row.deletedAt ?? undefined,
+  };
 }
 export function normalizeTransactionTypeValue(rawType: unknown): string {
  const normalized = String(rawType ?? "").trim().toLowerCase();
@@ -15,13 +28,13 @@ export function normalizeTransactionTypeValue(rawType: unknown): string {
 
 export function normalizeTransaction(row:any){
  const normalizedType=row?.type==null?row?.type:normalizeTransactionTypeValue(row.type);
- return {
-  ...row,
-  id:String(row.id),
-  accountId:row.account_id??row.accountId,
-  destinationAccountId:row.destination_account_id??row.destinationAccountId,
-  amount:safeNumber(row.amount),
-  type:normalizedType,
+  return {
+    ...row,
+    id: String(row.id),
+    accountId: row.account_id ?? row.accountId,
+    destinationAccountId: row.destination_account_id ?? row.destinationAccountId,
+    amount: Math.abs(safeNumber(row.amount)),
+    type: normalizedType,
   category:row.category??"Other",
   subcategory:row.subcategory??undefined,
   merchant:row.merchant??"",
@@ -36,19 +49,41 @@ export function normalizeTransaction(row:any){
   deletedAt:row.deleted_at??row.deletedAt??undefined,
  };
 }
-export function normalizeRecurring(row:any){
- return {...row,id:String(row.id),accountId:row.account_id??row.accountId,amount:Number(row.amount??0),frequency:row.frequency,nextRun:row.next_run??row.nextRun,category:row.category??"Other",merchant:row.merchant??"",note:row.note??row.description};
+export function normalizeRecurring(row: any) {
+  return {
+    ...row,
+    id: String(row.id),
+    accountId: row.account_id ?? row.accountId,
+    amount: Math.abs(safeNumber(row.amount)),
+    frequency: row.frequency,
+    nextRun: row.next_run ?? row.nextRun,
+    category: row.category ?? "Other",
+    merchant: row.merchant ?? "",
+    note: row.note ?? row.description,
+    isDeleted: Boolean(row.is_deleted ?? row.isDeleted),
+    deletedAt: row.deleted_at ?? row.deletedAt ?? undefined,
+  };
 }
-export function normalizeBudget(row:any){
- const rollover=!!row.rollover;
- return {
-  ...row,
-  id:String(row.id),
-  category:row.category??"Other",
-  monthlyLimit:safeNumber(row.monthly_limit??row.monthlyLimit),
-  rollover,
-  unusedAction:row.unused_action??row.unusedAction??(rollover?"carry_over":"none")
- };
+export function normalizeBudget(row: any) {
+  const rollover = !!row.rollover;
+  const rawUnused = row.unused_action ?? row.unusedAction;
+  const unusedAction =
+    rawUnused === "carry_over" || rawUnused === "transfer_to_savings"
+      ? rawUnused
+      : rollover
+      ? "carry_over"
+      : "transfer_to_savings";
+  return {
+    ...row,
+    id: String(row.id),
+    category: row.category ?? "Other",
+    monthlyLimit: Math.max(0, safeNumber(row.monthly_limit ?? row.monthlyLimit)),
+    rollover: unusedAction === "carry_over",
+    unusedAction,
+    createdAt: row.created_at ?? row.createdAt ?? undefined,
+    isDeleted: Boolean(row.is_deleted ?? row.isDeleted),
+    deletedAt: row.deleted_at ?? row.deletedAt ?? undefined,
+  };
 }
 export function normalizeAsset(row:any){
  return {
@@ -141,15 +176,24 @@ export function normalizeSavingsSweep(row:any){
  };
 }
 
-export function normalizeDocument(row:any){
- return {
-  ...row,
-  id:String(row.id),
-  name:String(row.title??row.name??"Document"),
-  category:String(row.category??"General"),
-  mimeType:row.mime_type??row.mimeType??undefined,
-  uri:row.storage_path??row.uri??"",
-  size:row.file_size!=null?safeNumber(row.file_size):row.size,
-  addedAt:row.created_at??row.addedAt??new Date().toISOString(),
- };
+export function normalizeDocument(row: any) {
+  const resolvedUri = row.storage_path ?? row.fileUri ?? row.uri ?? "";
+  return {
+    ...row,
+    id: String(row.id),
+    name: String(row.title ?? row.name ?? "Document"),
+    category: String(row.category ?? "General"),
+    fileName: String(row.file_name ?? row.fileName ?? row.title ?? row.name ?? "document"),
+    fileUri: resolvedUri,
+    uri: resolvedUri,
+    mimeType: row.mime_type ?? row.mimeType ?? undefined,
+    size: row.file_size != null ? safeNumber(row.file_size) : row.size,
+    amount: row.amount != null ? safeNumber(row.amount) : row.amount,
+    documentDate: row.document_date ?? row.documentDate ?? undefined,
+    notes: row.notes ?? undefined,
+    createdAt: row.created_at ?? row.createdAt ?? row.addedAt ?? new Date().toISOString(),
+    addedAt: row.created_at ?? row.createdAt ?? row.addedAt ?? new Date().toISOString(),
+    isDeleted: Boolean(row.is_deleted ?? row.isDeleted),
+    deletedAt: row.deleted_at ?? row.deletedAt ?? undefined,
+  };
 }

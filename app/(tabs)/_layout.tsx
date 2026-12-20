@@ -76,7 +76,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="ai"
         options={{
-          title: "Money Coach",
+          title: "Wealth Advisor",
           tabBarButton: () => (
             <Pressable
               onPress={() => {
@@ -85,7 +85,7 @@ export default function TabsLayout() {
               }}
               accessibilityRole="button"
               accessibilityLabel="Open quick actions"
-              accessibilityHint="Choose a transaction, transfer, SMS import, or Money Coach."
+              accessibilityHint="Choose a transaction, transfer, SMS import, or Wealth Advisor."
               style={({ pressed }) => ({
                 flex: 1,
                 justifyContent: "center",

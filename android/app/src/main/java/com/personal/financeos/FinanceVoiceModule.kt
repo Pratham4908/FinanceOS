@@ -26,6 +26,11 @@ class FinanceVoiceModule(
 ) : ReactContextBaseJavaModule(reactCtx), LifecycleEventListener {
 
   private val mainHandler = Handler(Looper.getMainLooper())
+  private val continuousRestartRunnable = Runnable {
+    if (isContinuous && !isPaused && hasAudioPermission()) {
+      startRecognizerInternal()
+    }
+  }
   private var speechRecognizer: SpeechRecognizer? = null
   private var continuousDetector: ContinuousVoiceDetector? = null
   private var isListening = false
@@ -302,11 +307,8 @@ class FinanceVoiceModule(
   }
 
   private fun scheduleContinuousRestart(delayMs: Long) {
-    mainHandler.postDelayed({
-      if (isContinuous && !isPaused && hasAudioPermission()) {
-        startRecognizerInternal()
-      }
-    }, delayMs)
+    mainHandler.removeCallbacks(continuousRestartRunnable)
+    mainHandler.postDelayed(continuousRestartRunnable, delayMs)
   }
 
   @ReactMethod
@@ -346,7 +348,7 @@ class FinanceVoiceModule(
       isContinuous = false
       isPaused = false
       isListening = false
-      mainHandler.removeCallbacksAndMessages(null)
+      mainHandler.removeCallbacks(continuousRestartRunnable)
       destroyRecognizerOnly()
       emitState("idle")
       resumePausedBackgroundIfNeeded()
@@ -607,7 +609,7 @@ class FinanceVoiceModule(
       isContinuous = false
       isPaused = false
       isListening = false
-      mainHandler.removeCallbacksAndMessages(null)
+      mainHandler.removeCallbacks(continuousRestartRunnable)
       destroyRecognizerOnly()
     }
   }

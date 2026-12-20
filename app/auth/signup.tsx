@@ -27,6 +27,7 @@ import {
   isValidPhone,
   normalizePhone,
   isUserAlreadyExistsError,
+  validatePasswordStrength,
 } from "@/lib/auth";
 
 type SignupType = "email" | "phone";
@@ -88,8 +89,9 @@ export default function Signup() {
       }
     }
 
-    if (password.length < 8) {
-      setErrorBanner("Master password must be at least 8 characters long.");
+    const passwordError = validatePasswordStrength(password);
+    if (passwordError) {
+      setErrorBanner(passwordError);
       return;
     }
     if (password !== confirmPassword) {

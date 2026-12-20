@@ -15,7 +15,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ThemeColors, useTheme } from "@/constants/theme";
-import { supabase } from "@/lib/supabase";
 import { useFinanceStore, getActiveUserId } from "@/lib/store";
 import { BrandLogo } from "@/components/BrandLogo";
 import { resolveAuthRouteIdentity } from "@/lib/authPrefill";

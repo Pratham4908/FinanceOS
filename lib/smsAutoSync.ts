@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { getPrivateStorageKey, getPrivateStorageUserId } from "./privateStorage";
 import { Account } from "./types";
 import {
   CapturedFinanceNotification,
@@ -73,8 +74,12 @@ async function recordDiagnosticOnce(
   await recordFailedSmsDiagnostic(entry);
 }
 
+function scopedPreferencesKey(): string {
+  return getPrivateStorageKey(PREFERENCES_KEY);
+}
+
 async function savePreferences(value: SmsAutoImportPreferences) {
-  await AsyncStorage.setItem(PREFERENCES_KEY, JSON.stringify(value));
+  await AsyncStorage.setItem(scopedPreferencesKey(), JSON.stringify(value));
   preferenceListeners.forEach((listener) => listener(value));
   return value;
 }
@@ -87,8 +92,13 @@ export function subscribeToSmsAutoImportPreferences(
 }
 
 export async function getSmsAutoImportPreferences(): Promise<SmsAutoImportPreferences> {
+  const key = scopedPreferencesKey();
+  const isLocal = getPrivateStorageUserId() === null;
   try {
-    const raw = await AsyncStorage.getItem(PREFERENCES_KEY);
+    let raw = await AsyncStorage.getItem(key);
+    if (!raw && isLocal) {
+      raw = await AsyncStorage.getItem(PREFERENCES_KEY);
+    }
     if (!raw) {
       // Automatic ledger writes are opt-in. Captured items stay available for review.
       const defaults: SmsAutoImportPreferences = {
@@ -97,7 +107,7 @@ export async function getSmsAutoImportPreferences(): Promise<SmsAutoImportPrefer
         defaultAccountId: null,
         userSetEnabled: false,
       };
-      await AsyncStorage.setItem(PREFERENCES_KEY, JSON.stringify(defaults));
+      await AsyncStorage.setItem(key, JSON.stringify(defaults));
       return defaults;
     }
 
@@ -110,7 +120,10 @@ export async function getSmsAutoImportPreferences(): Promise<SmsAutoImportPrefer
       userSetEnabled,
     };
     if (parsed.userSetEnabled !== true) {
-      await AsyncStorage.setItem(PREFERENCES_KEY, JSON.stringify(normalized));
+      await AsyncStorage.setItem(key, JSON.stringify(normalized));
+      if (isLocal) {
+        await AsyncStorage.setItem(PREFERENCES_KEY, JSON.stringify(normalized));
+      }
       return normalized;
     }
     return normalized;
@@ -197,7 +210,7 @@ export function chooseAutomaticImportAccount(
   }
 
   const accountTail = parsedAlert.accountTail ?? notification.text.match(
-    /(?:a\/c|card|acct|acc|account)(?:\s*(?:no\.?|ending)?\s*[\*Xx]*(\d{3,4}))/i
+    /(?:a\/c|card|acct|acc|account)(?:\s*(?:no\.?|ending)?\s*[*Xx]*(\d{3,4}))/i
   )?.[1];
   if (accountTail) {
     const matches = accounts.filter((account) => accountMatchesTail(account, accountTail));
@@ -538,7 +551,7 @@ export async function processCapturedFinanceMessages(
 
 /** Manual resynchronization trigger from SMS Tracker / Settings with complete diagnostics. */
 export async function runManualSmsResync(): Promise<SmsManualResyncResult> {
-  const preferences = await getSmsAutoImportPreferences();
+  await getSmsAutoImportPreferences();
   // Respect user's auto-import gate unless explicitly enabled; if off, scan & classify without silent ledger writes.
   return runSyncPipeline("manual", false);
 }

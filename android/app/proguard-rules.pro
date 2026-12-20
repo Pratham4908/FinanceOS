@@ -11,4 +11,8 @@
 -keep class com.swmansion.reanimated.** { *; }
 -keep class com.facebook.react.turbomodule.** { *; }
 
-# Add any project specific keep options here:
+# FinanceOS Native Modules, Receivers, and Services
+-keep class com.personal.financeos.** { *; }
+-keepclassmembers class com.personal.financeos.** {
+    @com.facebook.react.bridge.ReactMethod <methods>;
+}

@@ -1,27 +1,35 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
+import { setAppLockEnabled } from "./appLock";
+import { clearNativeCapturedFinanceData } from "./financeNotificationCapture";
+import { wipeLegacyAdvisorConfig } from "./advisorConfig";
 import {
+  clearAllSecureLedgerKeys,
   hmacSha256,
   readSecureLedger,
   sha256Bytes,
   writeSecureLedger,
 } from "./secureLedgerStorage";
-import { wipeAllGeminiConfig } from "./geminiConfig";
-import { supabase } from "./supabase";
+import { resetCachedSmsSenderRules } from "./smsSenderRules";
 import { useFinanceStore } from "./store";
+import { supabase } from "./supabase";
+import { clearPendingBackgroundVoiceUtterances } from "./voiceSchedule";
 
 const PIN_RECORD_KEY = "financeos_app_pin_hash_v1";
 const MAX_FAILED_ATTEMPTS = 5;
-const LOCKOUT_MS = 30_000;
+const LOCKOUT_DURATIONS_MS = [30_000, 120_000, 600_000];
 
 export type StoredPinRecord = {
   version?: 1 | 2;
   saltHex: string;
   hashHex: string;
   failedAttempts: number;
+  lockoutCount?: number;
   lockedUntil: number;
   updatedAt: string;
 };
+
+let verifyPinMutex: Promise<unknown> = Promise.resolve();
 
 function bytesToHex(bytes: Uint8Array): string {
   let out = "";
@@ -141,6 +149,7 @@ export async function setAppPin(pin: string): Promise<void> {
     saltHex,
     hashHex,
     failedAttempts: 0,
+    lockoutCount: 0,
     lockedUntil: 0,
     updatedAt: new Date().toISOString(),
   });
@@ -150,66 +159,145 @@ export async function verifyAppPin(
   pin: string,
   nowMs = Date.now()
 ): Promise<{ valid: boolean; lockedRemainingSeconds: number; message: string }> {
-  const rec = await readPinRecord();
-  if (!rec) {
-    return { valid: false, lockedRemainingSeconds: 0, message: "No PIN configured." };
-  }
+  const run = async (): Promise<{ valid: boolean; lockedRemainingSeconds: number; message: string }> => {
+    const rec = await readPinRecord();
+    if (!rec) {
+      return { valid: false, lockedRemainingSeconds: 0, message: "No PIN configured." };
+    }
 
-  if (rec.lockedUntil > nowMs) {
-    const remaining = Math.ceil((rec.lockedUntil - nowMs) / 1000);
+    if (rec.lockedUntil > nowMs) {
+      const remaining = Math.ceil((rec.lockedUntil - nowMs) / 1000);
+      return {
+        valid: false,
+        lockedRemainingSeconds: remaining,
+        message: `Too many wrong attempts. Try again in ${remaining}s.`,
+      };
+    }
+
+    const cleanPin = (pin || "").trim();
+    const isV2 = rec.version === 2;
+    const candidateHash = isV2
+      ? hashPinWithSalt(cleanPin, rec.saltHex)
+      : hashPinLegacyV1(cleanPin, rec.saltHex);
+
+    if (constantTimeStringEqual(candidateHash, rec.hashHex)) {
+      // Transparently upgrade legacy SHA-256 PIN hashes to PBKDF2-HMAC-SHA256 on successful verify
+      const nextSalt = isV2 ? rec.saltHex : await randomSaltHex();
+      const nextHash = isV2 ? rec.hashHex : hashPinWithSalt(cleanPin, nextSalt);
+      await writePinRecord({
+        version: 2,
+        saltHex: nextSalt,
+        hashHex: nextHash,
+        failedAttempts: 0,
+        lockoutCount: 0,
+        lockedUntil: 0,
+        updatedAt: new Date().toISOString(),
+      });
+      return { valid: true, lockedRemainingSeconds: 0, message: "Unlocked." };
+    }
+
+    const nextFailures = (rec.failedAttempts || 0) + 1;
+    const shouldLock = nextFailures >= MAX_FAILED_ATTEMPTS;
+    const prevLockoutCount = Number.isFinite(rec.lockoutCount) ? Number(rec.lockoutCount) : 0;
+    const nextLockoutCount = shouldLock ? prevLockoutCount + 1 : prevLockoutCount;
+    const lockoutMs = shouldLock
+      ? LOCKOUT_DURATIONS_MS[Math.min(Math.max(nextLockoutCount - 1, 0), LOCKOUT_DURATIONS_MS.length - 1)]
+      : 0;
+    const lockoutSeconds = Math.ceil(lockoutMs / 1000);
+
+    await writePinRecord({
+      ...rec,
+      failedAttempts: shouldLock ? 0 : nextFailures,
+      lockoutCount: nextLockoutCount,
+      lockedUntil: shouldLock ? nowMs + lockoutMs : 0,
+    });
+
     return {
       valid: false,
-      lockedRemainingSeconds: remaining,
-      message: `Too many wrong attempts. Try again in ${remaining}s.`,
+      lockedRemainingSeconds: shouldLock ? lockoutSeconds : 0,
+      message: shouldLock
+        ? `Too many wrong PIN attempts. Locked for ${lockoutSeconds} seconds.`
+        : `Incorrect PIN (${MAX_FAILED_ATTEMPTS - nextFailures} attempts remaining).`,
     };
-  }
-
-  const cleanPin = (pin || "").trim();
-  const isV2 = rec.version === 2;
-  const candidateHash = isV2
-    ? hashPinWithSalt(cleanPin, rec.saltHex)
-    : hashPinLegacyV1(cleanPin, rec.saltHex);
-
-  if (constantTimeStringEqual(candidateHash, rec.hashHex)) {
-    // Transparently upgrade legacy SHA-256 PIN hashes to PBKDF2-HMAC-SHA256 on successful verify
-    const nextSalt = isV2 ? rec.saltHex : await randomSaltHex();
-    const nextHash = isV2 ? rec.hashHex : hashPinWithSalt(cleanPin, nextSalt);
-    await writePinRecord({
-      version: 2,
-      saltHex: nextSalt,
-      hashHex: nextHash,
-      failedAttempts: 0,
-      lockedUntil: 0,
-      updatedAt: new Date().toISOString(),
-    });
-    return { valid: true, lockedRemainingSeconds: 0, message: "Unlocked." };
-  }
-
-  const nextFailures = (rec.failedAttempts || 0) + 1;
-  const shouldLock = nextFailures >= MAX_FAILED_ATTEMPTS;
-  await writePinRecord({
-    ...rec,
-    failedAttempts: shouldLock ? 0 : nextFailures,
-    lockedUntil: shouldLock ? nowMs + LOCKOUT_MS : 0,
-  });
-
-  return {
-    valid: false,
-    lockedRemainingSeconds: shouldLock ? Math.ceil(LOCKOUT_MS / 1000) : 0,
-    message: shouldLock
-      ? "Too many wrong PIN attempts. Locked for 30 seconds."
-      : `Incorrect PIN (${MAX_FAILED_ATTEMPTS - nextFailures} attempts remaining).`,
   };
+
+  const task = verifyPinMutex.then(run, run);
+  verifyPinMutex = task.catch(() => undefined);
+  return task;
 }
 
 export async function clearAppPin(): Promise<void> {
   await writePinRecord(null);
 }
 
+async function wipeLocalFileVaultDirectories(): Promise<void> {
+  if (Platform.OS === "web") return;
+  try {
+    const LegacyFS = require("expo-file-system/legacy");
+    const docDir = LegacyFS?.documentDirectory;
+    if (typeof docDir === "string" && docDir.length > 0 && typeof LegacyFS?.deleteAsync === "function") {
+      for (const folder of ["vault", "receipts"]) {
+        const target = `${docDir.replace(/\/$/, "")}/${folder}`;
+        await LegacyFS.deleteAsync(target, { idempotent: true }).catch(() => undefined);
+      }
+    }
+  } catch {
+    // ignore if expo-file-system/legacy is unavailable
+  }
+  try {
+    const ModernFS = require("expo-file-system");
+    const docPath = ModernFS?.Paths?.document;
+    const Directory = ModernFS?.Directory;
+    if (docPath && typeof Directory === "function") {
+      for (const folder of ["vault", "receipts"]) {
+        const dir = new Directory(docPath, folder);
+        if (dir?.exists && typeof dir.delete === "function") {
+          dir.delete();
+        }
+      }
+    }
+  } catch {
+    // ignore if modern FileSystem API is unavailable
+  }
+}
+
+function wipeWebStoragePrefixes(): void {
+  if (typeof window === "undefined") return;
+  try {
+    const storage = window.localStorage;
+    if (!storage) return;
+    const toRemove: string[] = [];
+    for (let i = 0; i < storage.length; i += 1) {
+      const k = storage.key(i);
+      if (
+        k &&
+        (k.startsWith("financeos") ||
+          k.startsWith("@financeos") ||
+          k.startsWith("finance-os") ||
+          k.startsWith("sb-"))
+      ) {
+        toRemove.push(k);
+      }
+    }
+    for (const k of toRemove) {
+      storage.removeItem(k);
+    }
+  } catch {
+    // ignore private browsing restrictions
+  }
+}
+
 export async function deleteAccountAndWipeLocalData(): Promise<{ cloudDeleted: boolean; message: string }> {
   let cloudDeleted = false;
   if (supabase) {
-    const { data: sessionData } = await supabase.auth.getSession();
+    let { data: sessionData } = await supabase.auth.getSession();
+    const expiresAtMs = sessionData?.session?.expires_at ? sessionData.session.expires_at * 1000 : 0;
+    if (sessionData?.session && expiresAtMs > 0 && expiresAtMs - Date.now() < 60_000) {
+      const refreshed = await supabase.auth.refreshSession().catch(() => null);
+      if (refreshed?.data?.session) {
+        sessionData = { session: refreshed.data.session };
+      }
+    }
     if (sessionData?.session?.access_token) {
       const { data, error } = await supabase.functions.invoke("delete-account");
       if (error || data?.ok !== true) {
@@ -227,11 +315,23 @@ export async function deleteAccountAndWipeLocalData(): Promise<{ cloudDeleted: b
   }
 
   useFinanceStore.getState().clearUserData();
+  await setAppLockEnabled(false).catch(() => undefined);
   await clearAppPin();
-  await wipeAllGeminiConfig();
+  await wipeLegacyAdvisorConfig();
+  await clearNativeCapturedFinanceData().catch(() => false);
+  await clearPendingBackgroundVoiceUtterances().catch(() => false);
+  resetCachedSmsSenderRules();
+  await clearAllSecureLedgerKeys().catch(() => undefined);
+  await wipeLocalFileVaultDirectories();
+  wipeWebStoragePrefixes();
+
   const keys = await AsyncStorage.getAllKeys();
   const appKeys = keys.filter(
-    (k) => k.startsWith("financeos") || k.startsWith("finance-os") || k.startsWith("sb-")
+    (k) =>
+      k.startsWith("financeos") ||
+      k.startsWith("@financeos") ||
+      k.startsWith("finance-os") ||
+      k.startsWith("sb-")
   );
   if (appKeys.length) {
     await AsyncStorage.multiRemove(appKeys);
@@ -249,6 +349,6 @@ export const FINANCEOS_PRIVACY_POLICY_SUMMARY = [
   "1. Local-First Encrypted Ledger: Financial accounts, transactions, sync queues, SMS diagnostics, listening schedules, and reconciliation logs are encrypted on-device inside AES/HMAC authenticated envelopes before local storage.",
   "2. SMS & Notification Privacy: FinanceOS inspects ONLY newly arriving transaction alerts when permission is explicitly granted. It never scans historical SMS inbox messages and drops OTPs and promotional messages.",
   "3. Voice Capture Privacy: Speech recognition converts spoken phrases into text locally or through the OS recognizer without storing raw audio recordings on disk or in the cloud.",
-  "4. Gemini AI Data Minimization: When connected, Financial Copilot sends strictly aggregated category/balance summaries through an authenticated Supabase Edge Function proxy; bank account numbers, phone numbers, and raw SMS texts are stripped.",
+  "4. Smart Feature Data Minimization: Wealth Advisor, executive reports, receipt extraction, and natural-language queries send strictly aggregated category and balance totals (or the single receipt photo you choose to scan); bank passwords, UPI PINs, CVVs, OTPs, account numbers, phone numbers, and raw SMS texts stay on your device.",
   "5. Export & Erasure Rights: You can export your complete ledger in JSON/CSV format or delete your cloud account and wipe all local data at any time from Settings.",
 ].join("\n\n");

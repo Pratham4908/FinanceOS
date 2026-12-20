@@ -1,7 +1,21 @@
 import { logger } from "./logger";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import {supabase} from "./supabase";
 import { getPrivateStorageKey } from "./privateStorage";
+import { readSecureLedger, writeSecureLedger } from "./secureLedgerStorage";
+import { supabase } from "./supabase";
+
+async function withTimeout<T>(promise: PromiseLike<T>, ms: number, errorMessage: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(errorMessage));
+    }, ms);
+  });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 async function userId(){
 
@@ -14,41 +28,20 @@ async function userId(){
     return null;
   }
 
-  const startedAt = Date.now();
-
   logger.info("FINANCE CLOUD USERID BEFORE GET SESSION");
 
-  let sessionResult;
-
   try{
-
-    const sessionStartedAt=Date.now();
 
     const sessionPromise =
       supabase.auth.getSession();
 
     logger.info("FINANCE CLOUD GET SESSION PROMISE CREATED");
 
-    const sessionTimeout =
-      new Promise<never>((_,reject)=>{
-
-        setTimeout(()=>{
-
-          reject(
-            new Error(
-              "FINANCE GET SESSION TIMEOUT AFTER 10000MS"
-            )
-          );
-
-        },10000);
-
-      });
-
-    sessionResult =
-      await Promise.race([
-        sessionPromise,
-        sessionTimeout
-      ]);
+    await withTimeout(
+      sessionPromise,
+      10000,
+      "FINANCE GET SESSION TIMEOUT AFTER 10000MS"
+    );
 
     logger.info("FINANCE CLOUD USERID AFTER GET SESSION");
 
@@ -65,33 +58,16 @@ async function userId(){
 
   try{
 
-    const userStartedAt=Date.now();
-
     const userPromise =
       supabase.auth.getUser();
 
     logger.info("FINANCE CLOUD GET USER PROMISE CREATED");
 
-    const userTimeout =
-      new Promise<never>((_,reject)=>{
-
-        setTimeout(()=>{
-
-          reject(
-            new Error(
-              "FINANCE GET USER TIMEOUT AFTER 10000MS"
-            )
-          );
-
-        },10000);
-
-      });
-
-    result =
-      await Promise.race([
-        userPromise,
-        userTimeout
-      ]);
+    result = await withTimeout(
+      userPromise,
+      10000,
+      "FINANCE GET USER TIMEOUT AFTER 10000MS"
+    );
 
     logger.info("FINANCE CLOUD USERID AFTER GET USER");
 
@@ -124,15 +100,18 @@ const CLOUD_ENTITY_IDS_STORAGE_KEY =
   "finance-os-cloud-entity-ids";
 
 let cloudEntityIdsHydrated=false;
+let pendingHydrationPromise:Promise<void>|null=null;
+let persistChain:Promise<void>=Promise.resolve();
 let cloudUserScope:string|null=null;
 
 export function setCloudUserScope(userId:string|null){
-  if(cloudUserScope===userId)return;
+  if(cloudUserScope===userId && userId!==null)return;
 
   cloudUserScope=userId;
   cloudAccountIds.clear();
   cloudEntityIds.clear();
   cloudEntityIdsHydrated=false;
+  pendingHydrationPromise=null;
 }
 
 function isUuid(value:any){
@@ -149,17 +128,6 @@ export function rememberCloudAccountId(
   }
 
   cloudAccountIds.set(localId,cloudId);
-
-  /*
-   * Account IDs are part of the cloud identity map.
-   *
-   * Provider/legacy accounts can have local IDs such as
-   * "a1" while Supabase requires UUID account IDs.
-   *
-   * Persist the mapping so a cold app restart does not
-   * lose the relationship between the local account and
-   * its Supabase account.
-   */
   cloudEntityIds.set(
     `account:${localId}`,
     cloudId
@@ -169,66 +137,97 @@ export function rememberCloudAccountId(
 }
 
 export async function hydrateCloudEntityIds(){
+  if(cloudEntityIdsHydrated)return;
+  if(pendingHydrationPromise)return pendingHydrationPromise;
+
   const scope=cloudUserScope;
   const storageKey=getPrivateStorageKey(
     CLOUD_ENTITY_IDS_STORAGE_KEY,
     scope
   );
 
-  try{
-    const raw=await AsyncStorage.getItem(
-      storageKey
-    );
+  pendingHydrationPromise=(async()=>{
+    try{
+      const {data:parsed}=await readSecureLedger<Record<string,string>>(
+        storageKey
+      );
 
-    if(cloudUserScope!==scope)return;
+      if(cloudUserScope!==scope)return;
 
-    if(!raw){
-      cloudEntityIdsHydrated=true;
-      return;
-    }
-
-    const parsed=JSON.parse(raw);
-
-    if(parsed && typeof parsed==="object"){
-      for(const [key,value] of Object.entries(parsed)){
-        if(
-          typeof key==="string" &&
-          typeof value==="string" &&
-          isUuid(value)
-        ){
-          cloudEntityIds.set(key,value);
+      if(parsed && typeof parsed==="object"){
+        for(const [key,value] of Object.entries(parsed)){
+          if(
+            typeof key==="string" &&
+            typeof value==="string" &&
+            isUuid(value)
+          ){
+            cloudEntityIds.set(key,value);
+            if(key.startsWith("account:")){
+              cloudAccountIds.set(key.slice("account:".length),value);
+            }
+          }
         }
       }
+
+      cloudEntityIdsHydrated=true;
+      logger.info("CLOUD ENTITY ID MAP HYDRATED");
+    }catch(_error){
+      logger.warn("CLOUD ENTITY ID MAP HYDRATION FAILED");
+      cloudEntityIdsHydrated=true;
+    }finally{
+      pendingHydrationPromise=null;
     }
+  })();
 
-    cloudEntityIdsHydrated=true;
-
-    logger.info("CLOUD ENTITY ID MAP HYDRATED");
-  }catch(error){
-    logger.warn("CLOUD ENTITY ID MAP HYDRATION FAILED");
-
-    cloudEntityIdsHydrated=true;
-  }
+  return pendingHydrationPromise;
 }
 
 async function persistCloudEntityIds(){
-  const storageKey=getPrivateStorageKey(
-    CLOUD_ENTITY_IDS_STORAGE_KEY,
-    cloudUserScope
-  );
-
-  try{
-    const object=Object.fromEntries(
-      cloudEntityIds.entries()
+  const run=async()=>{
+    if(!cloudEntityIdsHydrated){
+      await hydrateCloudEntityIds();
+    }
+    const storageKey=getPrivateStorageKey(
+      CLOUD_ENTITY_IDS_STORAGE_KEY,
+      cloudUserScope
     );
+    try{
+      const object=Object.fromEntries(
+        cloudEntityIds.entries()
+      );
+      await writeSecureLedger(storageKey,object);
+    }catch(_error){
+      logger.warn("CLOUD ENTITY ID MAP PERSIST FAILED");
+    }
+  };
+  persistChain=persistChain.then(run,run);
+  return persistChain;
+}
 
-    await AsyncStorage.setItem(
-      storageKey,
-      JSON.stringify(object)
-    );
-  }catch(error){
-    logger.warn("CLOUD ENTITY ID MAP PERSIST FAILED");
+async function softDeleteCloudRow(table:string,id:string,uid:string){
+  const {error:softError}=await supabase!
+    .from(table)
+    .update({
+      is_deleted:true,
+      deleted_at:new Date().toISOString(),
+    })
+    .eq("id",id)
+    .eq("user_id",uid);
+
+  if(!softError)return;
+
+  const msg=String(softError.message||"");
+  if(msg.includes("is_deleted")||msg.includes("schema cache")||msg.includes("column")){
+    const {error:hardError}=await supabase!
+      .from(table)
+      .delete()
+      .eq("id",id)
+      .eq("user_id",uid);
+    if(hardError)throw hardError;
+    return;
   }
+
+  throw softError;
 }
 
 export function rememberCloudEntityId(
@@ -419,7 +418,10 @@ export async function resolveCloudAccountId(
   // Generate or retrieve an existing cloud ID for this local account
   try {
     const { useFinanceStore } = await import("./store");
-    const localAccount = useFinanceStore.getState().accounts.find(a => a.id === localId);
+    const storeState = useFinanceStore.getState();
+    const localAccount =
+      storeState.accounts.find(a => a.id === localId) ||
+      storeState.archivedAccounts?.find(a => a.id === localId);
     if (localAccount) {
       const saved = await saveAccount(localAccount);
       if (saved?.cloudId) {
@@ -427,7 +429,7 @@ export async function resolveCloudAccountId(
         return saved.cloudId;
       }
     }
-  } catch (err) {
+  } catch (_err) {
     logger.warn("Account self-resolution fallback notice:");
   }
 
@@ -448,14 +450,6 @@ export async function deleteAccount(id:string){
 
   if(!uid)return;
 
-  /*
-   * Supabase accounts.id is UUID.
-   *
-   * Store normally resolves local account IDs before
-   * calling this function, but keep this cloud boundary
-   * defensive so a legacy/local ID can never reach the
-   * UUID column.
-   */
   if(!isUuid(id)){
     logger.info("SKIP CLOUD ACCOUNT DELETE — LEGACY LOCAL ID");
     return;
@@ -463,17 +457,7 @@ export async function deleteAccount(id:string){
 
   logger.info("DELETE ACCOUNT CLOUD REQUEST");
 
-  const {data,error}=await supabase!
-    .from("accounts")
-    .delete()
-    .eq("id",id)
-    .eq("user_id",uid)
-    .select("id");
-
-  if(error){
-    logger.warn("DELETE ACCOUNT CLOUD ERROR");
-    throw error;
-  }
+  await softDeleteCloudRow("accounts",id,uid);
 
   logger.info("DELETE ACCOUNT CLOUD RESULT");
 }
@@ -483,24 +467,13 @@ export async function saveBudget(budget:any){
 
   if(!uid)return;
 
-  /*
-   * Supabase budgets.id is UUID.
-   *
-   * Older local budgets may have IDs such as:
-   *   b1
-   *   b2
-   *
-   * Never send those legacy IDs into the UUID column.
-   * When the local ID is not a UUID, omit it and let
-   * Supabase generate a UUID.
-   */
   const rollover = Boolean(budget.rollover);
   const row:any={
     user_id:uid,
     category:budget.category,
     monthly_limit:budget.monthlyLimit,
     rollover,
-    unused_action:budget.unusedAction ?? (rollover ? "carry_over" : "none"),
+    unused_action:budget.unusedAction ?? (rollover ? "carry_over" : "transfer_to_savings"),
   };
 
   if(isUuid(budget?.id)){
@@ -546,17 +519,7 @@ export async function deleteBudget(id:string){
 
   logger.info("DELETE BUDGET CLOUD REQUEST");
 
-  const {data,error}=await supabase!
-    .from("budgets")
-    .delete()
-    .eq("id",cloudId)
-    .eq("user_id",uid)
-    .select("id");
-
-  if(error){
-    logger.warn("DELETE BUDGET CLOUD ERROR");
-    throw error;
-  }
+  await softDeleteCloudRow("budgets",cloudId,uid);
 
   logger.info("DELETE BUDGET CLOUD RESULT");
 }
@@ -610,13 +573,7 @@ export async function deleteLiability(id:string){
     id
   );
 
-  const {error}=await supabase!
-    .from("liabilities")
-    .delete()
-    .eq("id",cloudId)
-    .eq("user_id",uid);
-
-  if(error)throw error;
+  await softDeleteCloudRow("liabilities",cloudId,uid);
 }
 
 export async function saveAsset(asset:any){
@@ -670,14 +627,7 @@ export async function deleteAsset(id:string){
     id
   );
 
-  const {data,error}=await supabase!
-    .from("assets")
-    .delete()
-    .eq("id",cloudId)
-    .eq("user_id",uid)
-    .select("id");
-
-  if(error)throw error;
+  await softDeleteCloudRow("assets",cloudId,uid);
 }
 
 export async function saveHolding(holding:any){
@@ -733,13 +683,7 @@ export async function deleteHolding(id:string){
     id
   );
 
-  const {error}=await supabase!
-    .from("holdings")
-    .delete()
-    .eq("id",cloudId)
-    .eq("user_id",uid);
-
-  if(error)throw error;
+  await softDeleteCloudRow("holdings",cloudId,uid);
 }
 
 export async function saveInvestmentTransaction(t:any){
@@ -800,13 +744,7 @@ export async function deleteInvestmentTransaction(id:string){
     id
   );
 
-  const {error}=await supabase!
-    .from("investment_transactions")
-    .delete()
-    .eq("id",cloudId)
-    .eq("user_id",uid);
-
-  if(error)throw error;
+  await softDeleteCloudRow("investment_transactions",cloudId,uid);
 }
 
 export async function saveRecurring(rule:any){
@@ -872,13 +810,7 @@ export async function deleteRecurring(id:string){
     id
   );
 
-  const {error}=await supabase!
-    .from("recurring_rules")
-    .delete()
-    .eq("id",cloudId)
-    .eq("user_id",uid);
-
-  if(error)throw error;
+  await softDeleteCloudRow("recurring_rules",cloudId,uid);
 }
 
 export async function saveGoal(goal:any){
@@ -891,7 +823,7 @@ export async function saveGoal(goal:any){
     name:goal.name,
     target:goal.target,
     current:goal.current,
-    deadline:goal.deadline||null
+    deadline:normalizeDate(goal.deadline)
   };
 
   if(isUuid(goal?.id)){
@@ -931,18 +863,10 @@ export async function deleteGoal(id:string){
     id
   );
 
-  const {error}=await supabase!
-    .from("goals")
-    .delete()
-    .eq("id",cloudId)
-    .eq("user_id",uid);
-
-  if(error)throw error;
+  await softDeleteCloudRow("goals",cloudId,uid);
 }
 
 export async function saveTransaction(t:any){
-
-  const saveStartedAt=Date.now();
 
   logger.info("FINANCE SAVE TRANSACTION ENTERED");
 
@@ -1103,17 +1027,7 @@ export async function deleteTransaction(id:string){
 
   logger.info("DELETE TRANSACTION CLOUD REQUEST");
 
-  const {data,error}=await supabase!
-    .from("transactions")
-    .delete()
-    .eq("id",cloudId)
-    .eq("user_id",uid)
-    .select("id");
-
-  if(error){
-    logger.warn("DELETE TRANSACTION CLOUD ERROR");
-    throw error;
-  }
+  await softDeleteCloudRow("transactions",cloudId,uid);
 
   logger.info("DELETE TRANSACTION CLOUD RESULT");
 }
@@ -1151,8 +1065,7 @@ export async function deleteFixedDeposit(id: string) {
   const uid = await userId();
   if (!uid) return;
   const cloudId = await resolveCloudEntityId("fixed_deposit", id);
-  const { error } = await supabase!.from("fixed_deposits").delete().eq("id", cloudId).eq("user_id", uid);
-  if (error) throw error;
+  await softDeleteCloudRow("fixed_deposits", cloudId, uid);
 }
 
 export async function saveSavingsSweep(sweep: any) {
@@ -1188,10 +1101,14 @@ export async function saveDocument(doc: any) {
   const row: any = {
     user_id: uid,
     title: String(doc.name || "Document"),
+    file_name: doc.fileName ?? doc.name ?? null,
     category: String(doc.category || "General"),
     mime_type: doc.mimeType ?? null,
-    storage_path: doc.uri ?? null,
+    storage_path: doc.fileUri ?? doc.uri ?? null,
     file_size: doc.size ?? null,
+    amount: doc.amount ?? null,
+    document_date: normalizeDate(doc.documentDate),
+    notes: doc.notes ?? null,
   };
   if (isUuid(doc?.id)) row.id = String(doc.id);
   const { data, error } = await supabase!.from("documents").upsert(row).select("id").single();
@@ -1206,8 +1123,7 @@ export async function deleteDocument(id: string) {
   const uid = await userId();
   if (!uid) return;
   const cloudId = await resolveCloudEntityId("document", id);
-  const { error } = await supabase!.from("documents").delete().eq("id", cloudId).eq("user_id", uid);
-  if (error) throw error;
+  await softDeleteCloudRow("documents", cloudId, uid);
 }
 
 export async function saveUserPreferences(prefs: {
@@ -1268,10 +1184,47 @@ export async function pullAll(uid?:string){
   ] as const;
 
   const out:any={};
+  const PAGE_SIZE=1000;
+
+  async function selectAllForUser(table:string){
+    const firstQuery:any=supabase!
+      .from(table)
+      .select("*")
+      .eq("user_id",resolvedUid);
+
+    if(typeof firstQuery?.range!=="function"){
+      const res=await withTimeout<any>(
+        firstQuery,
+        10000,
+        `FINANCE TABLE QUERY TIMEOUT AFTER 10000MS: ${table}`
+      );
+      return res;
+    }
+
+    const rows:any[]=[];
+    let offset=0;
+    while(true){
+      const pagedQuery=supabase!
+        .from(table)
+        .select("*")
+        .eq("user_id",resolvedUid)
+        .range(offset,offset+PAGE_SIZE-1);
+
+      const res=await withTimeout<any>(
+        pagedQuery,
+        10000,
+        `FINANCE TABLE QUERY TIMEOUT AFTER 10000MS: ${table}`
+      );
+      if(res.error)return res;
+      const batch=Array.isArray(res.data)?res.data:[];
+      rows.push(...batch);
+      if(batch.length<PAGE_SIZE)break;
+      offset+=PAGE_SIZE;
+    }
+    return {data:rows,error:null};
+  }
 
   for(const table of coreTables){
-
-    const startedAt=Date.now();
 
     logger.info("FINANCE PULLALL BEFORE TABLE QUERY");
 
@@ -1279,57 +1232,7 @@ export async function pullAll(uid?:string){
 
       logger.info("FINANCE PULLALL TABLE QUERY BEFORE INVOCATION");
 
-      let tablePromise;
-
-      try{
-
-        tablePromise =
-          supabase!
-            .from(table)
-            .select("*")
-            .eq("user_id",resolvedUid);
-
-        logger.info("FINANCE PULLALL TABLE QUERY PROMISE CREATED");
-
-      }catch(error){
-
-        logger.error("FINANCE PULLALL TABLE QUERY INVOCATION THREW");
-
-        throw error;
-      }
-
-      const tableTimeout =
-        new Promise<never>((_,reject)=>{
-
-          setTimeout(()=>{
-
-            reject(
-              new Error(
-                "FINANCE TABLE QUERY TIMEOUT AFTER 10000MS: " +
-                table
-              )
-            );
-
-          },10000);
-
-        });
-
-      let tableResult;
-
-      try{
-
-        tableResult =
-          await Promise.race([
-            tablePromise,
-            tableTimeout
-          ]);
-
-      }catch(error){
-
-        logger.error("FINANCE PULLALL TABLE QUERY FAILED");
-
-        throw error;
-      }
+      const tableResult=await selectAllForUser(table);
 
       const {
         data,
@@ -1357,10 +1260,7 @@ export async function pullAll(uid?:string){
 
   for(const table of optionalV2Tables){
     try{
-      const {data,error}=await supabase!
-        .from(table)
-        .select("*")
-        .eq("user_id",resolvedUid);
+      const {data,error}=await selectAllForUser(table);
       if(error){
         const msg=String(error.message||"");
         if(msg.includes("does not exist")||msg.includes("schema cache")){
@@ -1375,8 +1275,8 @@ export async function pullAll(uid?:string){
       if(msg.includes("does not exist")||msg.includes("schema cache")){
         out[table]=[];
       }else{
-        logger.warn(`Optional table pull failed (${table})`);
-        out[table]=[];
+        logger.error(`Optional table pull failed (${table})`);
+        throw error;
       }
     }
   }
@@ -1419,6 +1319,21 @@ export async function replaceCloudSnapshot(payload:any){
    * Non-UUID local records receive fresh database-generated IDs.
    */
 
+  await hydrateCloudEntityIds();
+
+  const resolveMappedUuid = (entity: string, rawId: any): string | undefined => {
+    if (isUuid(rawId)) return String(rawId);
+    const localKey = String(rawId || "");
+    if (!localKey) return undefined;
+    const mapped = cloudEntityIds.get(`${entity}:${localKey}`);
+    return isUuid(mapped) ? mapped : undefined;
+  };
+
+  const allLocalAccounts = [
+    ...(payload.accounts || []),
+    ...(payload.archivedAccounts || []),
+  ];
+
   const accountIdMap=new Map<string,string>();
 
   const existingAccounts=await supabase!
@@ -1439,13 +1354,7 @@ export async function replaceCloudSnapshot(payload:any){
     }
   }
 
-  /*
-   * Build a deterministic local-account -> Supabase-account map.
-   *
-   * UUID local IDs are already valid Supabase IDs.
-   * Legacy IDs such as a1 are resolved by account name.
-   */
-  const accountRows=(payload.accounts||[]).map((a:any)=>{
+  const accountRows=allLocalAccounts.map((a:any)=>{
     const oldId=String(a.id||"");
     const nameKey=String(a.name||"Account").trim().toLowerCase();
 
@@ -1454,7 +1363,7 @@ export async function replaceCloudSnapshot(payload:any){
     if(isUuid(oldId)){
       cloudId=oldId;
     }else{
-      cloudId=existingByName.get(nameKey);
+      cloudId=resolveMappedUuid("account",oldId) || existingByName.get(nameKey);
     }
 
     const row:any={
@@ -1465,6 +1374,7 @@ export async function replaceCloudSnapshot(payload:any){
       balance:Number(a.balance||0),
       currency:a.currency||"INR",
       connected:!!a.connected,
+      archived:!!a.archived,
       last_synced_at:a.lastSyncedAt||null
     };
 
@@ -1485,11 +1395,7 @@ export async function replaceCloudSnapshot(payload:any){
 
     if(error)throw error;
 
-    /*
-     * Resolve any newly generated IDs back to the original
-     * local account IDs using the account row position/name.
-     */
-    for(const localAccount of payload.accounts||[]){
+    for(const localAccount of allLocalAccounts){
 
       const oldId=String(localAccount.id||"");
 
@@ -1508,10 +1414,35 @@ export async function replaceCloudSnapshot(payload:any){
       );
 
       if(cloudAccount){
-        accountIdMap.set(
-          oldId,
-          String(cloudAccount.id)
-        );
+        const resolved=String(cloudAccount.id);
+        accountIdMap.set(oldId,resolved);
+        rememberCloudAccountId(oldId,resolved);
+      }
+    }
+  }
+
+  const holdingIdMap=new Map<string,string>();
+
+  const existingHoldings=await supabase!
+    .from("holdings")
+    .select("id,symbol")
+    .eq("user_id",uid);
+
+  if(!existingHoldings.error){
+    const existingBySymbol=new Map<string,string>();
+    for(const row of existingHoldings.data||[]){
+      if(row.symbol){
+        existingBySymbol.set(String(row.symbol).trim().toUpperCase(),String(row.id));
+      }
+    }
+    for(const h of payload.holdings||[]){
+      const oldId=String(h.id||"");
+      const sym=String(h.symbol||"").trim().toUpperCase();
+      const resolved=
+        resolveMappedUuid("holding",oldId) ||
+        (sym ? existingBySymbol.get(sym) : undefined);
+      if(oldId && resolved){
+        holdingIdMap.set(oldId,resolved);
       }
     }
   }
@@ -1535,9 +1466,6 @@ export async function replaceCloudSnapshot(payload:any){
           ? accountIdMap.get(localDestinationId)
           : undefined;
 
-      /*
-       * Never silently create an orphan transaction.
-       */
       if(localAccountId && !accountId){
 
         throw new Error(
@@ -1551,6 +1479,8 @@ export async function replaceCloudSnapshot(payload:any){
           `Unable to map destination account ${localDestinationId} for transaction ${t.id}`
         );
       }
+
+      const cloudTxId=resolveMappedUuid("transaction",t.id);
 
       const row:any={
         user_id:uid,
@@ -1578,8 +1508,8 @@ export async function replaceCloudSnapshot(payload:any){
         row.destination_account_id=destinationId;
       }
 
-      if(isUuid(t.id)){
-        row.id=t.id;
+      if(cloudTxId){
+        row.id=cloudTxId;
       }
 
       return row;
@@ -1595,96 +1525,153 @@ export async function replaceCloudSnapshot(payload:any){
   }
 
   const simpleRows=[
-    ["assets",payload.assets||[],(x:any)=>({
-      user_id:uid,
-      ...(isUuid(x.id)?{id:x.id}:{}),
-      name:x.name||"Asset",
-      type:x.type||"other",
-      purchase_value:Number(x.purchaseValue||0),
-      current_value:Number(x.currentValue||0),
-      purchase_date:normalizeDate(x.purchaseDate)
-    })],
+    ["assets",payload.assets||[],(x:any)=>{
+      const id=resolveMappedUuid("asset",x.id);
+      return {
+        user_id:uid,
+        ...(id?{id}:{}),
+        name:x.name||"Asset",
+        type:x.type||"other",
+        purchase_value:Number(x.purchaseValue||0),
+        current_value:Number(x.currentValue||0),
+        purchase_date:normalizeDate(x.purchaseDate)
+      };
+    }],
 
-    ["liabilities",payload.liabilities||[],(x:any)=>({
-      user_id:uid,
-      ...(isUuid(x.id)?{id:x.id}:{}),
-      name:x.name||"Liability",
-      original_amount:Number(x.originalAmount||0),
-      outstanding_amount:Number(x.outstandingAmount||0)
-    })],
+    ["liabilities",payload.liabilities||[],(x:any)=>{
+      const id=resolveMappedUuid("liability",x.id);
+      return {
+        user_id:uid,
+        ...(id?{id}:{}),
+        name:x.name||"Liability",
+        original_amount:Number(x.originalAmount||0),
+        outstanding_amount:Number(x.outstandingAmount||0)
+      };
+    }],
 
-    ["goals",payload.goals||[],(x:any)=>({
-      user_id:uid,
-      ...(isUuid(x.id)?{id:x.id}:{}),
-      name:x.name||"Goal",
-      target:Number(x.target||0),
-      current:Number(x.current||0),
-      deadline:x.deadline||null
-    })],
+    ["goals",payload.goals||[],(x:any)=>{
+      const id=resolveMappedUuid("goal",x.id);
+      return {
+        user_id:uid,
+        ...(id?{id}:{}),
+        name:x.name||"Goal",
+        target:Number(x.target||0),
+        current:Number(x.current||0),
+        deadline:normalizeDate(x.deadline)
+      };
+    }],
 
-    ["budgets",payload.budgets||[],(x:any)=>({
-      user_id:uid,
-      ...(isUuid(x.id)?{id:x.id}:{}),
-      category:x.category||"Other",
-      monthly_limit:Number(x.monthlyLimit||0),
-      rollover:!!x.rollover,
-      unused_action:x.unusedAction??(x.rollover?"carry_over":"none")
-    })],
+    ["budgets",payload.budgets||[],(x:any)=>{
+      const id=resolveMappedUuid("budget",x.id);
+      return {
+        user_id:uid,
+        ...(id?{id}:{}),
+        category:x.category||"Other",
+        monthly_limit:Number(x.monthlyLimit||0),
+        rollover:!!x.rollover,
+        unused_action:x.unusedAction??(x.rollover?"carry_over":"transfer_to_savings")
+      };
+    }],
 
-    ["holdings",payload.holdings||[],(x:any)=>({
-      user_id:uid,
-      ...(isUuid(x.id)?{id:x.id}:{}),
-      symbol:x.symbol||"",
-      name:x.name||"Holding",
-      quantity:Number(x.quantity||0),
-      average_cost:Number(x.averageCost||0),
-      current_price:Number(x.currentPrice||0),
-      asset_class:x.assetClass||"other",
-      currency:x.currency||"INR"
-    })],
+    ["holdings",payload.holdings||[],(x:any)=>{
+      const id=resolveMappedUuid("holding",x.id)||holdingIdMap.get(String(x.id||""));
+      return {
+        user_id:uid,
+        ...(id?{id}:{}),
+        symbol:x.symbol||"",
+        name:x.name||"Holding",
+        quantity:Number(x.quantity||0),
+        average_cost:Number(x.averageCost||0),
+        current_price:Number(x.currentPrice||0),
+        asset_class:x.assetClass||"other",
+        currency:x.currency||"INR"
+      };
+    }],
 
-    ["recurring_rules",payload.recurring||[],(x:any)=>({
-      user_id:uid,
-      ...(isUuid(x.id)?{id:x.id}:{}),
-      name:x.name||"Recurring",
-      account_id:accountIdMap.get(String(x.accountId||""))||null,
-      amount:Number(x.amount||0),
-      type:x.type||"expense",
-      category:x.category||"Other",
-      merchant:x.merchant||null,
-      frequency:x.frequency||"monthly",
-      next_run:x.nextRun||new Date().toISOString(),
-      active:x.active!==false
-    })],
+    ["recurring_rules",payload.recurring||[],(x:any)=>{
+      const id=resolveMappedUuid("recurring",x.id);
+      return {
+        user_id:uid,
+        ...(id?{id}:{}),
+        name:x.name||"Recurring",
+        account_id:accountIdMap.get(String(x.accountId||""))||null,
+        amount:Number(x.amount||0),
+        type:x.type||"expense",
+        category:x.category||"Other",
+        merchant:x.merchant||null,
+        frequency:x.frequency||"monthly",
+        next_run:x.nextRun||new Date().toISOString(),
+        active:x.active!==false
+      };
+    }],
 
-    ["fixed_deposits",payload.fixedDeposits||[],(x:any)=>({
-      user_id:uid,
-      ...(isUuid(x.id)?{id:x.id}:{}),
-      bank_name:x.bankName||"Bank",
-      account_number_last4:x.accountNumber||null,
-      deposit_amount:Number(x.depositAmount||0),
-      interest_rate:Number(x.interestRate||0),
-      compounding_frequency:x.compoundingFrequency||"quarterly",
-      start_date:normalizeDate(x.startDate)||new Date().toISOString().slice(0,10),
-      tenure_months:Number(x.tenureMonths||12),
-      maturity_date:normalizeDate(x.maturityDate)||new Date().toISOString().slice(0,10),
-      maturity_amount:Number(x.maturityAmount||0),
-      periodic_payout_amount:x.periodicPayoutAmount??null,
-      auto_renewal:!!x.autoRenewal,
-      payout_option:x.payoutOption||"cumulative",
-      tax_saver_80c:!!x.taxSaver80C,
-      notes:x.notes||null
-    })],
+    ["investment_transactions",(payload.investmentTransactions||[]).filter((x:any)=>holdingIdMap.has(String(x.holdingId||""))||isUuid(x.holdingId)),(x:any)=>{
+      const id=resolveMappedUuid("investment_transaction",x.id);
+      const holdingId=holdingIdMap.get(String(x.holdingId||""))||(isUuid(x.holdingId)?x.holdingId:undefined);
+      return {
+        user_id:uid,
+        ...(id?{id}:{}),
+        holding_id:holdingId,
+        transaction_date:x.date||new Date().toISOString(),
+        type:x.type||"buy",
+        quantity:Number(x.quantity||0),
+        price:Number(x.price||0),
+        fees:Number(x.fees||0),
+        note:x.note||null
+      };
+    }],
 
-    ["documents",payload.documents||[],(x:any)=>({
-      user_id:uid,
-      ...(isUuid(x.id)?{id:x.id}:{}),
-      title:x.name||"Document",
-      category:x.category||"General",
-      mime_type:x.mimeType||null,
-      storage_path:x.uri||null,
-      file_size:x.size??null
-    })]
+    ["fixed_deposits",payload.fixedDeposits||[],(x:any)=>{
+      const id=resolveMappedUuid("fixed_deposit",x.id);
+      return {
+        user_id:uid,
+        ...(id?{id}:{}),
+        bank_name:x.bankName||"Bank",
+        account_number_last4:x.accountNumber||null,
+        deposit_amount:Number(x.depositAmount||0),
+        interest_rate:Number(x.interestRate||0),
+        compounding_frequency:x.compoundingFrequency||"quarterly",
+        start_date:normalizeDate(x.startDate)||new Date().toISOString().slice(0,10),
+        tenure_months:Number(x.tenureMonths||12),
+        maturity_date:normalizeDate(x.maturityDate)||new Date().toISOString().slice(0,10),
+        maturity_amount:Number(x.maturityAmount||0),
+        periodic_payout_amount:x.periodicPayoutAmount??null,
+        auto_renewal:!!x.autoRenewal,
+        payout_option:x.payoutOption||"cumulative",
+        tax_saver_80c:!!x.taxSaver80C,
+        notes:x.notes||null
+      };
+    }],
+
+    ["savings_sweeps",payload.savingsSweeps||[],(x:any)=>{
+      const id=resolveMappedUuid("savings_sweep",x.id);
+      return {
+        user_id:uid,
+        ...(id?{id}:{}),
+        sweep_month:String(x.month||new Date().toISOString().slice(0,7)),
+        swept_at:x.sweptAt||new Date().toISOString(),
+        total_swept:Number(x.totalSwept||0),
+        breakdown:Array.isArray(x.breakdown)?x.breakdown:[],
+        destination_account_id:accountIdMap.get(String(x.destinationAccountId||""))||null
+      };
+    }],
+
+    ["documents",payload.documents||[],(x:any)=>{
+      const id=resolveMappedUuid("document",x.id);
+      return {
+        user_id:uid,
+        ...(id?{id}:{}),
+        title:x.name||"Document",
+        file_name:x.fileName||x.name||null,
+        category:x.category||"General",
+        mime_type:x.mimeType||null,
+        storage_path:x.fileUri||x.uri||null,
+        file_size:x.size??null,
+        amount:x.amount??null,
+        document_date:normalizeDate(x.documentDate),
+        notes:x.notes||null
+      };
+    }]
   ] as any[];
 
   for(const [table,items,mapper] of simpleRows){
@@ -1692,13 +1679,17 @@ export async function replaceCloudSnapshot(payload:any){
 
     const rows=items.map(mapper);
 
+    const conflictOptions=table==="savings_sweeps"?{onConflict:"user_id,sweep_month"}:undefined;
     const {error}=await supabase!
       .from(table)
-      .upsert(rows);
+      .upsert(rows,conflictOptions);
 
     if(error){
       const msg=String(error.message||"");
-      if((table==="fixed_deposits"||table==="documents")&&(msg.includes("does not exist")||msg.includes("schema cache"))){
+      if(
+        (table==="fixed_deposits"||table==="documents"||table==="investment_transactions"||table==="savings_sweeps")&&
+        (msg.includes("does not exist")||msg.includes("schema cache"))
+      ){
         continue;
       }
       throw error;

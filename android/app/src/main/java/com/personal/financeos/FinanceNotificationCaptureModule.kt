@@ -34,6 +34,10 @@ class FinanceNotificationCaptureModule(context: ReactApplicationContext) : React
     try {
       val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
       intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      if (intent.resolveActivity(reactApplicationContext.packageManager) == null) {
+        promise.resolve(false)
+        return
+      }
       reactApplicationContext.currentActivity?.startActivity(intent)
         ?: reactApplicationContext.startActivity(intent)
       promise.resolve(true)
@@ -134,6 +138,46 @@ class FinanceNotificationCaptureModule(context: ReactApplicationContext) : React
       promise.resolve(map)
     } catch (error: Exception) {
       promise.reject("SMS_DIAGNOSTICS_FAILED", error)
+    }
+  }
+
+  @ReactMethod
+  fun clearCapturedData(promise: Promise) {
+    try {
+      FinanceNotificationListenerService.clearCapturedData(reactApplicationContext)
+      promise.resolve(true)
+    } catch (error: Exception) {
+      promise.reject("NOTIFICATION_CLEAR_FAILED", error)
+    }
+  }
+
+  @ReactMethod
+  fun computeFileSha256(uriString: String, promise: Promise) {
+    try {
+      val parsedUri = android.net.Uri.parse(uriString)
+      val digest = java.security.MessageDigest.getInstance("SHA-256")
+      val buffer = ByteArray(64 * 1024)
+      val inputStream = if (parsedUri.scheme == "file" || parsedUri.scheme.isNullOrBlank()) {
+        val filePath = parsedUri.path ?: uriString
+        java.io.FileInputStream(java.io.File(filePath))
+      } else {
+        reactApplicationContext.contentResolver.openInputStream(parsedUri)
+      }
+      if (inputStream == null) {
+        promise.reject("SHA256_OPEN_FAILED", "Could not open downloaded file for checksum verification.")
+        return
+      }
+      inputStream.use { stream ->
+        while (true) {
+          val read = stream.read(buffer)
+          if (read <= 0) break
+          digest.update(buffer, 0, read)
+        }
+      }
+      val hex = digest.digest().joinToString("") { "%02x".format(it) }
+      promise.resolve(hex)
+    } catch (error: Exception) {
+      promise.reject("SHA256_FAILED", error)
     }
   }
 }

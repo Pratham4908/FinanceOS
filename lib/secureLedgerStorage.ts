@@ -13,6 +13,26 @@ let cachedMasterKeyHex: string | null = null;
 let pendingMasterKeyPromise: Promise<string> | null = null;
 let cachedWebCryptoKey: CryptoKey | null = null;
 let pendingWebCryptoKeyPromise: Promise<CryptoKey | null> | null = null;
+const storageWriteChains = new Map<string, Promise<unknown>>();
+
+function runSerializedForKey<T>(storageKey: string, task: () => Promise<T>): Promise<T> {
+  const prev = storageWriteChains.get(storageKey) ?? Promise.resolve();
+  const next = prev.catch(() => undefined).then(task);
+  const cleanup = next.then(
+    () => {
+      if (storageWriteChains.get(storageKey) === cleanup) {
+        storageWriteChains.delete(storageKey);
+      }
+    },
+    () => {
+      if (storageWriteChains.get(storageKey) === cleanup) {
+        storageWriteChains.delete(storageKey);
+      }
+    }
+  );
+  storageWriteChains.set(storageKey, cleanup);
+  return next;
+}
 
 // Compact, verified FIPS 180-4 SHA-256 implementation so authenticated encryption
 // works identically across Hermes (Android/iOS), Web, and Jest without native-bridge traps.
@@ -406,12 +426,16 @@ async function getOrCreateWebCryptoKey(): Promise<CryptoKey | null> {
         false,
         ["encrypt", "decrypt"]
       );
-      await new Promise<void>((resolve) => {
+      const persisted = await new Promise<boolean>((resolve) => {
         const tx = db.transaction(WEB_IDB_STORE_NAME, "readwrite");
         tx.objectStore(WEB_IDB_STORE_NAME).put(generated, WEB_IDB_KEY_ID);
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => resolve();
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+        tx.onabort = () => resolve(false);
       });
+      if (!persisted) {
+        return null;
+      }
       cachedWebCryptoKey = generated;
       return generated;
     } catch {
@@ -544,15 +568,18 @@ export function isEncryptedLedgerEnvelope(raw: string | null | undefined): boole
 
 /**
  * Writes JSON ledger payload to AsyncStorage inside an authenticated encrypted envelope.
+ * Serialized per key to prevent concurrent write races.
  */
-export async function writeSecureLedger(storageKey: string, payload: unknown): Promise<void> {
-  const json = typeof payload === "string" ? payload : JSON.stringify(payload);
-  const encrypted = await encryptLedgerPayload(json);
-  await AsyncStorage.setItem(storageKey, encrypted);
+export function writeSecureLedger(storageKey: string, payload: unknown): Promise<void> {
+  return runSerializedForKey(storageKey, async () => {
+    const json = typeof payload === "string" ? payload : JSON.stringify(payload);
+    const encrypted = await encryptLedgerPayload(json);
+    await AsyncStorage.setItem(storageKey, encrypted);
+  });
 }
 
 /**
- * Reads a ledger payload from AsyncStorage, decrypting `enc:v1:` envelopes and
+ * Reads a ledger payload from AsyncStorage, decrypting `enc:v1:` / `enc:v2:` envelopes and
  * transparently migrating legacy plaintext JSON records to encrypted storage.
  */
 export async function readSecureLedger<T = Record<string, any>>(
@@ -576,6 +603,44 @@ export async function readSecureLedger<T = Record<string, any>>(
     // Non-fatal: parsed data is still returned safely
   }
   return { data: parsed, migrated: true };
+}
+
+export async function clearAllSecureLedgerKeys(): Promise<void> {
+  resetCachedSecureLedgerKeyForTests();
+
+  if (Platform.OS !== "web") {
+    try {
+      const SecureStore = require("expo-secure-store");
+      if (typeof SecureStore.deleteItemAsync === "function") {
+        await SecureStore.deleteItemAsync(MASTER_KEY_STORE_NAME);
+      }
+    } catch {
+      // Ignore unavailable SecureStore in tests
+    }
+  } else {
+    try {
+      await AsyncStorage.removeItem(WEB_KEY_STORAGE_NAME);
+    } catch {
+      // Ignore storage error
+    }
+    if (typeof globalThis.indexedDB !== "undefined") {
+      try {
+        const db = await openWebKeyDatabase();
+        if (db) {
+          await new Promise<void>((resolve) => {
+            const tx = db.transaction(WEB_IDB_STORE_NAME, "readwrite");
+            tx.objectStore(WEB_IDB_STORE_NAME).delete(WEB_IDB_KEY_ID);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => resolve();
+            tx.onabort = () => resolve();
+          });
+          db.close();
+        }
+      } catch {
+        // Ignore IndexedDB wipe errors
+      }
+    }
+  }
 }
 
 export function resetCachedSecureLedgerKeyForTests() {

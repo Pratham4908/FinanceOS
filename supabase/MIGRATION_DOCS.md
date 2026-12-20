@@ -3,6 +3,7 @@
 ## Migrations Added
 - [20261207000001_financeos_v2_upgrade.sql](file:///c:/FinanceOS%20final/FinanceOS/supabase/migrations/20261207000001_financeos_v2_upgrade.sql)
 - [20261219000001_financeos_audit_fixes.sql](file:///c:/FinanceOS%20final/FinanceOS/supabase/migrations/20261219000001_financeos_audit_fixes.sql)
+- [20261220000001_financeos_complete_remediation.sql](file:///c:/FinanceOS%20final/FinanceOS/supabase/migrations/20261220000001_financeos_complete_remediation.sql)
 
 ## Changes Summary
 1. **Extended Existing Tables**:
@@ -25,5 +26,4 @@
 ## Deploying to Hosted Supabase Project
 1. Link your FinanceOS project (`amrdtpeawuyrkvgorvfo`): `supabase link --project-ref amrdtpeawuyrkvgorvfo`
 2. Apply migrations cleanly: `supabase db push`
-3. Set Gemini secret on backend only: `supabase secrets set GEMINI_API_KEY="your-key"`
-4. Deploy Edge Functions: `supabase functions deploy gemini-copilot`, `supabase functions deploy delete-account`, and `supabase functions deploy financial-provider`
+3. Deploy Edge Functions: `supabase functions deploy delete-account` and `supabase functions deploy financial-provider`

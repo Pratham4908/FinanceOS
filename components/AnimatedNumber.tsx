@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, StyleSheet, Text, TextStyle } from "react-native";
-import { formatCurrency, formatINR } from "@/lib/finance";
+import { AccessibilityInfo, Animated, Text, TextStyle } from "react-native";
+import { formatCurrency } from "@/lib/finance";
 
 interface AnimatedNumberProps {
   value: number;

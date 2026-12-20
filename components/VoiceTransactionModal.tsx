@@ -30,7 +30,7 @@ import {
   applyClarificationToDraft,
   parseVoiceTranscript,
 } from "@/lib/voiceParser";
-import { parseVoiceTranscriptWithGemini } from "@/lib/geminiService";
+import { parseVoiceTranscriptSmart } from "@/lib/advisorService";
 import {
   confirmDeleteVoiceTransaction,
   executeVoiceCommand,
@@ -101,7 +101,7 @@ export function VoiceLoggerPanel({
   const [clarificationInputs, setClarificationInputs] = useState<Record<string, string>>({});
   const [commandResult, setCommandResult] = useState<VoiceCommandExecutionResult | null>(null);
   const [lastSavedIds, setLastSavedIds] = useState<string[]>([]);
-  const [geminiParsing, setGeminiParsing] = useState(false);
+  const [smartParsing, setSmartParsing] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [bgContinuousActive, setBgContinuousActive] = useState(false);
@@ -246,28 +246,28 @@ export function VoiceLoggerPanel({
     };
   }, []);
 
-  const handleParseWithGemini = async () => {
+  const handleSmartParse = async () => {
     const clean = (transcript || "").trim();
-    if (!clean || geminiParsing) return;
-    setGeminiParsing(true);
+    if (!clean || smartParsing) return;
+    setSmartParsing(true);
     setCommandResult(null);
     try {
-      const res = await parseVoiceTranscriptWithGemini(clean, {
+      const res = await parseVoiceTranscriptSmart(clean, {
         accounts,
         customCategories,
         languageHint: language === "auto" ? undefined : language,
       });
       setDrafts(res.items);
-      if (res.provider !== "gemini_live") {
+      if (res.provider !== "live") {
         showAlert(
-          "Using On-Device Parser",
-          "Live Gemini AI is not configured yet (connect a Gemini key in Settings or sign in to Supabase)."
+          "On-Device Voice Parser",
+          "Could not reach live parser right now; parsed cleanly using the built-in voice engine."
         );
       } else {
         void triggerHaptic("success");
       }
     } finally {
-      setGeminiParsing(false);
+      setSmartParsing(false);
     }
   };
 
@@ -552,12 +552,12 @@ export function VoiceLoggerPanel({
             <Text style={s.parseBtnText}>Parse Voice Entry</Text>
           </Pressable>
           <Pressable
-            style={[s.samplePill, { paddingVertical: 10, paddingHorizontal: 12, opacity: geminiParsing ? 0.6 : 1 }]}
-            disabled={geminiParsing || !transcript.trim()}
-            onPress={() => void handleParseWithGemini()}
+            style={[s.samplePill, { paddingVertical: 10, paddingHorizontal: 12, opacity: smartParsing ? 0.6 : 1 }]}
+            disabled={smartParsing || !transcript.trim()}
+            onPress={() => void handleSmartParse()}
           >
             <Text style={s.samplePillText}>
-              {geminiParsing ? "Gemini…" : "✨ Gemini AI"}
+              {smartParsing ? "Parsing…" : "Smart Parse"}
             </Text>
           </Pressable>
           {transcript ? (

@@ -1,3 +1,13 @@
+import { budgetStatus, normalizeBudgetCategoryKey, spendingForBudgetCategory } from "./budget";
+import {
+  consolidatedNetWorth,
+  isExpenseCashflowTransaction,
+  isIncomeCashflowTransaction,
+  parseLedgerDate,
+  round2,
+  totalAssets as computeTotalAssets,
+  totalLiabilities as computeTotalLiabilities,
+} from "./finance";
 import { useFinanceStore } from "./store";
 import { Transaction, Account, FixedDeposit, Goal, Liability } from "./types";
 import { Holding, Budget, RecurringRule } from "./store";
@@ -9,7 +19,7 @@ export interface MetricDetail {
   color?: "green" | "blue" | "gold" | "rose" | "purple";
 }
 
-export interface CopilotActionCard {
+export interface AdvisorActionCard {
   type: "create_goal" | "adjust_budget" | "view_investments" | "deposit_savings" | "view_bills" | "view_transactions";
   title: string;
   subtitle: string;
@@ -18,15 +28,19 @@ export interface CopilotActionCard {
   payload?: Record<string, unknown>;
 }
 
-export interface CopilotMessage {
+export type CopilotActionCard = AdvisorActionCard;
+
+export interface AdvisorMessage {
   id: string;
-  sender: "user" | "copilot";
+  sender: "user" | "advisor";
   timestamp: string;
   text: string;
   metrics?: MetricDetail[];
-  actionCard?: CopilotActionCard;
+  actionCard?: AdvisorActionCard;
   followUps?: string[];
 }
+
+export type CopilotMessage = AdvisorMessage;
 
 export interface FinancialSnapshot {
   accountsCount: number;
@@ -75,15 +89,6 @@ export interface FinancialSnapshot {
 function finiteAmount(value: unknown): number {
   const amount = Number(value);
   return Number.isFinite(amount) ? amount : 0;
-}
-
-function parseLedgerDate(value: string | undefined): Date | null {
-  if (!value) return null;
-  const dateOnly = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  const parsed = dateOnly
-    ? new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]))
-    : new Date(value);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
 function toDateKey(date: Date): string {
@@ -148,23 +153,51 @@ export function buildFinancialSnapshot(
   const recurringRules: RecurringRule[] = state.recurring || [];
   const budgets: Budget[] = state.budgets || [];
 
-  const liquidCash = accounts
-    .filter((account) => account.type === "bank" || account.type === "cash" || account.type === "wallet")
-    .reduce((sum, account) => sum + Math.max(0, finiteAmount(account.balance)), 0);
-  const creditCardDebt = accounts
-    .filter((account) => account.type === "credit_card")
-    .reduce((sum, account) => sum + Math.abs(Math.min(0, finiteAmount(account.balance))), 0);
-  const loanDebt = liabilities.reduce((sum, liability) => sum + Math.max(0, finiteAmount(liability.outstandingAmount)), 0);
-  const totalLiabilities = loanDebt + creditCardDebt;
+  const liquidCash = round2(
+    accounts
+      .filter((account) => account.type !== "credit_card")
+      .reduce((sum, account) => sum + Math.max(0, finiteAmount(account.balance)), 0)
+  );
+  const creditCardDebt = round2(
+    accounts
+      .filter((account) => account.type === "credit_card")
+      .reduce((sum, account) => sum + Math.max(0, -finiteAmount(account.balance)), 0)
+  );
+  const overdraftDebt = round2(
+    accounts
+      .filter((account) => account.type !== "credit_card")
+      .reduce((sum, account) => sum + Math.max(0, -finiteAmount(account.balance)), 0)
+  );
+  const loanDebt = round2(
+    liabilities.reduce((sum, liability) => sum + Math.max(0, finiteAmount(liability.outstandingAmount)), 0)
+  );
+  const totalLiabilities = round2(computeTotalLiabilities(accounts, liabilities));
 
-  const holdingsInvested = holdings.reduce((sum, holding) => sum + Math.max(0, finiteAmount(holding.quantity) * finiteAmount(holding.averageCost)), 0);
-  const holdingsCurrent = holdings.reduce((sum, holding) => sum + Math.max(0, finiteAmount(holding.quantity) * finiteAmount(holding.currentPrice)), 0);
-  const holdingsGain = holdingsCurrent - holdingsInvested;
+  const holdingsInvested = round2(
+    holdings.reduce((sum, holding) => sum + Math.max(0, finiteAmount(holding.quantity) * finiteAmount(holding.averageCost)), 0)
+  );
+  const holdingsCurrent = round2(
+    holdings.reduce((sum, holding) => sum + Math.max(0, finiteAmount(holding.quantity) * finiteAmount(holding.currentPrice)), 0)
+  );
+  const holdingsGain = round2(holdingsCurrent - holdingsInvested);
   const holdingsGainPercent = holdingsInvested > 0 ? (holdingsGain / holdingsInvested) * 100 : null;
   const totalInvestments = holdingsCurrent;
-  const totalFDs = fixedDeposits.reduce((sum, deposit) => sum + Math.max(0, finiteAmount(deposit.depositAmount)), 0);
-  const otherAssets = (state.assets || []).reduce((sum, asset) => sum + finiteAmount(asset.currentValue), 0);
-  const totalAssets = liquidCash + totalInvestments + totalFDs + otherAssets;
+  const totalFDs = round2(
+    fixedDeposits.reduce((sum, deposit) => sum + Math.max(0, finiteAmount(deposit.depositAmount)), 0)
+  );
+  const totalAssets = round2(
+    computeTotalAssets(accounts, state.assets || [], holdings, fixedDeposits)
+  );
+  const netWorth = round2(
+    consolidatedNetWorth({
+      accounts,
+      assets: state.assets || [],
+      liabilities,
+      holdings,
+      fixedDeposits,
+    })
+  );
+  void overdraftDebt;
 
   const year = now.getFullYear();
   const month = now.getMonth();
@@ -175,15 +208,15 @@ export function buildFinancialSnapshot(
     const date = parseLedgerDate(transaction.date);
     return date !== null && date.getFullYear() === year && date.getMonth() === month;
   });
-  const incomeRows = thisMonthTxns.filter((transaction) => transaction.type === "income");
-  const expenseRows = thisMonthTxns.filter((transaction) => transaction.type === "expense");
+  const incomeRows = thisMonthTxns.filter((transaction) => isIncomeCashflowTransaction(transaction));
+  const expenseRows = thisMonthTxns.filter((transaction) => isExpenseCashflowTransaction(transaction));
   const transferLikeExpenseRows = expenseRows.filter((transaction) => {
     const description = `${transaction.merchant || ""} ${transaction.note || ""}`;
     return /\b(?:transfer|sweep|move|moved)\b/i.test(description)
       && /\b(?:savings?|own account|between accounts)\b/i.test(description);
   });
-  const thisMonthIncome = incomeRows.reduce((sum, transaction) => sum + Math.max(0, finiteAmount(transaction.amount)), 0);
-  const thisMonthExpense = expenseRows.reduce((sum, transaction) => sum + Math.max(0, finiteAmount(transaction.amount)), 0);
+  const thisMonthIncome = round2(incomeRows.reduce((sum, transaction) => sum + Math.max(0, finiteAmount(transaction.amount)), 0));
+  const thisMonthExpense = round2(expenseRows.reduce((sum, transaction) => sum + Math.max(0, finiteAmount(transaction.amount)), 0));
 
   const prevMonthDate = new Date(year, month - 1, 1);
   const prevYear = prevMonthDate.getFullYear();
@@ -192,24 +225,32 @@ export function buildFinancialSnapshot(
     const date = parseLedgerDate(transaction.date);
     return date !== null && date.getFullYear() === prevYear && date.getMonth() === prevMonth;
   });
-  const lastMonthIncome = lastMonthTxns
-    .filter((t) => t.type === "income")
-    .reduce((sum, t) => sum + Math.max(0, finiteAmount(t.amount)), 0);
-  const lastMonthExpense = lastMonthTxns
-    .filter((t) => t.type === "expense")
-    .reduce((sum, t) => sum + Math.max(0, finiteAmount(t.amount)), 0);
+  const lastMonthIncome = round2(
+    lastMonthTxns
+      .filter((t) => isIncomeCashflowTransaction(t))
+      .reduce((sum, t) => sum + Math.max(0, finiteAmount(t.amount)), 0)
+  );
+  const lastMonthExpense = round2(
+    lastMonthTxns
+      .filter((t) => isExpenseCashflowTransaction(t))
+      .reduce((sum, t) => sum + Math.max(0, finiteAmount(t.amount)), 0)
+  );
 
   const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6, 0, 0, 0, 0);
   const thisWeekTxns = transactions.filter((transaction) => {
     const date = parseLedgerDate(transaction.date);
     return date !== null && date.getTime() >= weekStart.getTime() && date.getTime() <= now.getTime();
   });
-  const thisWeekIncome = thisWeekTxns
-    .filter((t) => t.type === "income")
-    .reduce((sum, t) => sum + Math.max(0, finiteAmount(t.amount)), 0);
-  const thisWeekExpense = thisWeekTxns
-    .filter((t) => t.type === "expense")
-    .reduce((sum, t) => sum + Math.max(0, finiteAmount(t.amount)), 0);
+  const thisWeekIncome = round2(
+    thisWeekTxns
+      .filter((t) => isIncomeCashflowTransaction(t))
+      .reduce((sum, t) => sum + Math.max(0, finiteAmount(t.amount)), 0)
+  );
+  const thisWeekExpense = round2(
+    thisWeekTxns
+      .filter((t) => isExpenseCashflowTransaction(t))
+      .reduce((sum, t) => sum + Math.max(0, finiteAmount(t.amount)), 0)
+  );
   const savingsRate = thisMonthIncome > 0
     ? Math.round(((thisMonthIncome - thisMonthExpense) / thisMonthIncome) * 1000) / 10
     : null;
@@ -217,9 +258,12 @@ export function buildFinancialSnapshot(
   const categoryTotals = new Map<string, { name: string; amount: number }>();
   for (const transaction of expenseRows) {
     const name = (transaction.category || "Other").trim() || "Other";
-    const key = name.toLocaleLowerCase();
+    const key = normalizeBudgetCategoryKey(name);
     const current = categoryTotals.get(key);
-    categoryTotals.set(key, { name: current?.name ?? name, amount: (current?.amount ?? 0) + Math.max(0, finiteAmount(transaction.amount)) });
+    categoryTotals.set(key, {
+      name: current?.name ?? name,
+      amount: round2((current?.amount ?? 0) + Math.max(0, finiteAmount(transaction.amount))),
+    });
   }
   const topCategories = [...categoryTotals.values()]
     .map(({ name, amount }) => ({ category: name, amount, percent: thisMonthExpense > 0 ? Math.round((amount / thisMonthExpense) * 100) : 0 }))
@@ -245,18 +289,28 @@ export function buildFinancialSnapshot(
     .map((entry) => entry.rule);
   const upcomingBillsSum = upcomingBillOccurrences.reduce((sum, item) => sum + item.amount, 0);
 
+  const categoryRawSpending = new Map<string, number>();
+  for (const transaction of expenseRows) {
+    const name = (transaction.category || "Other").trim() || "Other";
+    categoryRawSpending.set(name, (categoryRawSpending.get(name) ?? 0) + Math.max(0, finiteAmount(transaction.amount)));
+  }
+  const spendingRecord = Object.fromEntries(categoryRawSpending.entries());
   const budgetLimits = new Map<string, { name: string; limit: number }>();
   for (const budget of budgets) {
     const name = (budget.category || "").trim();
     if (!name) continue;
-    const key = name.toLocaleLowerCase();
+    const key = normalizeBudgetCategoryKey(name);
+    const st = budgetStatus(budget, transactions, now, state.savingsSweeps || []);
+    const eff = st.effectiveLimit ?? Math.max(0, finiteAmount(budget.monthlyLimit));
     const current = budgetLimits.get(key);
-    budgetLimits.set(key, { name: current?.name ?? name, limit: (current?.limit ?? 0) + Math.max(0, finiteAmount(budget.monthlyLimit)) });
+    budgetLimits.set(key, { name: current?.name ?? name, limit: round2((current?.limit ?? 0) + eff) });
   }
-  const budgetLeft = [...budgetLimits.entries()].reduce((sum, [key, budget]) => {
-    const spent = categoryTotals.get(key)?.amount ?? 0;
-    return sum + Math.max(0, budget.limit - spent);
-  }, 0);
+  const budgetLeft = round2(
+    [...budgetLimits.values()].reduce((sum, budget) => {
+      const spent = spendingForBudgetCategory(spendingRecord, budget.name);
+      return sum + Math.max(0, budget.limit - spent);
+    }, 0)
+  );
   const hasBudgetPlan = budgetLimits.size > 0;
   const dailyBudgetPace = hasBudgetPlan ? Math.round(budgetLeft / remainingDaysInMonth) : 0;
   const weeklyBudgetPace = hasBudgetPlan ? Math.min(budgetLeft, dailyBudgetPace * 7) : 0;
@@ -275,7 +329,7 @@ export function buildFinancialSnapshot(
     totalInvestments,
     totalFDs,
     totalAssets,
-    netWorth: totalAssets - totalLiabilities,
+    netWorth,
     thisMonthIncome,
     thisMonthExpense,
     lastMonthIncome,
@@ -360,11 +414,11 @@ export function parseSavingsTarget(text: string): number | null {
 }
 
 let messageSequence = 0;
-function createMessage(text: string, extras: Partial<Omit<CopilotMessage, "id" | "sender" | "timestamp" | "text">> = {}): CopilotMessage {
+function createMessage(text: string, extras: Partial<Omit<AdvisorMessage, "id" | "sender" | "timestamp" | "text">> = {}): AdvisorMessage {
   messageSequence = (messageSequence + 1) % 1_000_000;
   return {
-    id: `coach_${Date.now()}_${messageSequence}`,
-    sender: "copilot",
+    id: `advisor_${Date.now()}_${messageSequence}`,
+    sender: "advisor",
     timestamp: new Date().toISOString(),
     text,
     ...extras,

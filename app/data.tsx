@@ -16,7 +16,7 @@ import { ThemeColors, useTheme } from "@/constants/theme";
 import { useFinanceStore } from "@/lib/store";
 import { pickTextFile, shareTextFile } from "@/lib/fileTransfer";
 import { csvToTransactions, validateBackup } from "@/lib/io";
-import { pullAll } from "@/lib/cloud";
+import { pullAll, replaceCloudSnapshot } from "@/lib/cloud";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import { showAlert, confirmAction } from "@/lib/dialog";
 
@@ -52,10 +52,21 @@ export default function Data() {
         return;
       }
       const ok = importBackup(data);
-      showAlert(
-        ok ? "Import Complete" : "Import Failed",
-        ok ? "Your backup was restored locally." : "The backup could not be applied."
-      );
+      if (!ok) {
+        showAlert("Import Failed", "The backup could not be applied.");
+        return;
+      }
+      if (isSupabaseConfigured()) {
+        try {
+          await replaceCloudSnapshot(useFinanceStore.getState());
+          showAlert("Import Complete", "Your backup was restored locally and synced to cloud.");
+          return;
+        } catch {
+          showAlert("Restored Locally", "Your backup was restored on this device. Cloud upload will retry on next sync.");
+          return;
+        }
+      }
+      showAlert("Import Complete", "Your backup was restored locally.");
       return;
     }
     const rows = csvToTransactions(text);

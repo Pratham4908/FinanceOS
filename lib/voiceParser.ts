@@ -1,5 +1,6 @@
 import { Account, TransactionType } from "./types";
 import { CustomCategory, detectVoiceCategory } from "./categories";
+import { createId } from "./id";
 import {
   VoiceLanguage,
   VoiceMissingField,
@@ -78,42 +79,61 @@ function parseWordOrDigitAmount(segment: string): { amount: number | null; match
     if (Number.isFinite(val) && val > 0) return { amount: val, matchedSpan: kMatch[0] };
   }
 
-  // Handle "150 rupaye", "Rs. 60", "₹30", "30 rupees", or standalone numeric token
-  const digitMatches = Array.from(
-    normalized.matchAll(/(?:(?:₹|rs\.?|inr)\s*(\d+(?:\.\d{1,2})?)|(\d+(?:\.\d{1,2})?)\s*(?:rupees?|rupaye|rupay|rs\.?|inr|bucks|रुपये|रुपए|रुपय)?)/gi)
+  // Handle "150 rupaye", "Rs. 60", "₹30", "30 rupees", or standalone numeric token.
+  // Prefer explicitly currency-tagged amounts over item counts like "2 coffees".
+  const currencyExplicitMatches = Array.from(
+    normalized.matchAll(/(?:(?:₹|rs\.?|inr)\s*(\d+(?:\.\d{1,2})?)|(\d+(?:\.\d{1,2})?)\s*(?:rupees?|rupaye|rupay|rs\.?|inr|bucks|रुपये|रुपए|रुपय)\b)/gi)
   );
-  for (const m of digitMatches) {
+  const genericDigitMatches = Array.from(
+    normalized.matchAll(/\b(\d+(?:\.\d{1,2})?)\b/g)
+  );
+  const candidates = currencyExplicitMatches.length > 0
+    ? [...currencyExplicitMatches, ...genericDigitMatches]
+    : genericDigitMatches;
+
+  for (const m of candidates) {
     const numStr = m[1] || m[2];
     if (!numStr) continue;
     const before = normalized.slice(Math.max(0, (m.index ?? 0) - 10), m.index ?? 0);
     const after = normalized.slice((m.index ?? 0) + m[0].length, (m.index ?? 0) + m[0].length + 6);
-    // Avoid mistaking clock times ("10:30") or masked account tails ("**4821") for amounts
     if (/^\s*:/.test(after) || /[:*xX]\s*$/.test(before)) continue;
     if (/^(?:am|pm)\b/i.test(after.trim())) continue;
+    if (/(?:a\/c|card|acct|ending|account)\s*(?:number|no\.?)?\s*$/i.test(before) && /^\d{4}$/.test(numStr)) continue;
     const val = Number(numStr);
     if (Number.isFinite(val) && val > 0) return { amount: val, matchedSpan: m[0] };
   }
 
-  // Compound word numbers: e.g. "ek sau pachaas", "two hundred fifty", "do hazaar"
+  // Compound word numbers: e.g. "ek sau pachaas", "two hundred fifty", "dedh hazaar"
   const tokens = lower.replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
   let total = 0;
   let current = 0;
   let foundAny = false;
-  for (const tok of tokens) {
+  for (let i = 0; i < tokens.length; i += 1) {
+    const tok = tokens[i];
     const val = WORD_NUMBERS[tok];
     if (val === undefined) {
       if (foundAny && current > 0) break;
       continue;
     }
     foundAny = true;
-    if (val === 100 || val === 1000 || val === 100000) {
+    if (val === 150 || val === 250) {
+      const nextToken = tokens[i + 1];
+      const nextVal = nextToken ? WORD_NUMBERS[nextToken] : undefined;
+      if (nextVal === 100) {
+        current += val;
+        i += 1;
+      } else if (nextVal === 1000 || nextVal === 100000) {
+        total += (val / 100) * nextVal;
+        i += 1;
+      } else {
+        current += val;
+      }
+    } else if (val === 100 || val === 1000 || val === 100000) {
       current = (current === 0 ? 1 : current) * val;
       if (val >= 1000) {
         total += current;
         current = 0;
       }
-    } else if (val === 150 || val === 250) {
-      current += val;
     } else {
       current += val;
     }
@@ -409,7 +429,7 @@ export function buildVoiceDraftFromSegment(
       );
 
   return {
-    tempId: `voice-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    tempId: `voice-${createId()}`,
     type: txType,
     amount,
     currency: "INR",

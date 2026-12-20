@@ -15,3 +15,4 @@ export { ReceiptAttachmentModal } from "./ReceiptAttachmentModal";
 export { SmartBillSplitterModal } from "./SmartBillSplitterModal";
 export { AmbientTimeThemeModal } from "./AmbientTimeThemeModal";
 export { AppIconSelectorModal } from "./AppIconSelectorModal";
+export { VoiceTransactionModal } from "./VoiceTransactionModal";

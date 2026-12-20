@@ -47,7 +47,8 @@ codeFiles.forEach(file => {
 
 console.log('Total route links audited.');
 if (missingLinks.length > 0) {
-  console.log('Potentially missing routes found:', missingLinks);
+  console.error('Potentially missing routes found:', missingLinks);
+  process.exit(1);
 } else {
   console.log('ALL ROUTE LINKS ARE 100% VALID AND REACHABLE!');
 }

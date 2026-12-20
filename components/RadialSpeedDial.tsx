@@ -78,8 +78,8 @@ const ACTIONS: ActionItem[] = [
   },
   {
     id: "ai",
-    label: "Money Coach",
-    icon: "sparkles",
+    label: "Wealth Advisor",
+    icon: "analytics",
     color: "#A855F7",
     bgColor: "rgba(168, 85, 247, 0.2)",
     angle: 20,
@@ -175,7 +175,7 @@ export function RadialSpeedDial({
 
         {/* Action Items Fan Container */}
         <View style={[styles.fanAnchor, { bottom: anchorBottom }]}>
-          {ACTIONS.map((item, idx) => {
+          {ACTIONS.map((item) => {
             const rad = (item.angle * Math.PI) / 180;
             const scaledDistance = item.distance * radiusScale;
             const targetX = -Math.cos(rad) * scaledDistance;

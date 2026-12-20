@@ -19,6 +19,7 @@ export function LogoReveal({ onFinish, duration = 950 }: LogoRevealProps) {
   const scale = useRef(new Animated.Value(0.85)).current;
   const wordmarkOpacity = useRef(new Animated.Value(0)).current;
   const glow = useRef(new Animated.Value(0)).current;
+  const finishTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
@@ -35,7 +36,7 @@ export function LogoReveal({ onFinish, duration = 950 }: LogoRevealProps) {
   useEffect(() => {
     if (reduceMotion) return;
 
-    Animated.sequence([
+    const anim = Animated.sequence([
       // 1. Logo fades in & scales gently
       Animated.parallel([
         Animated.timing(opacity, {
@@ -61,12 +62,22 @@ export function LogoReveal({ onFinish, duration = 950 }: LogoRevealProps) {
         duration: Math.round(duration * 0.35),
         useNativeDriver: true,
       }),
-    ]).start(() => {
-      if (onFinish) {
-        const finishTimer = setTimeout(onFinish, 200);
-    return () => clearTimeout(finishTimer);
+    ]);
+
+    anim.start(({ finished }) => {
+      if (finished && onFinish) {
+        if (finishTimerRef.current) clearTimeout(finishTimerRef.current);
+        finishTimerRef.current = setTimeout(onFinish, 200);
       }
     });
+
+    return () => {
+      anim.stop();
+      if (finishTimerRef.current) {
+        clearTimeout(finishTimerRef.current);
+        finishTimerRef.current = null;
+      }
+    };
   }, [duration, onFinish, opacity, scale, wordmarkOpacity, glow, reduceMotion]);
 
   return (

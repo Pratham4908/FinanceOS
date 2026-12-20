@@ -1,11 +1,18 @@
-import NetInfo from "@react-native-community/netinfo";
-import { loadSyncQueue, removeSyncOperation, updateSyncOperation } from "./syncQueue";
+import { getPrivateStorageUserId } from "./privateStorage";
+import { loadSyncQueue, removeSyncOperation, SyncOperation, updateSyncOperation } from "./syncQueue";
 import { supabase } from "./supabase";
 import { rememberExternalId } from "./idempotency";
 import {
+  deleteAccount as deleteCloudAccount,
+  deleteAsset as deleteCloudAsset,
+  deleteBudget as deleteCloudBudget,
   deleteDocument as deleteCloudDocument,
   deleteFixedDeposit as deleteCloudFixedDeposit,
+  deleteGoal as deleteCloudGoal,
+  deleteHolding as deleteCloudHolding,
   deleteInvestmentTransaction as deleteCloudInvestmentTransaction,
+  deleteLiability as deleteCloudLiability,
+  deleteRecurring as deleteCloudRecurring,
   deleteTransaction as deleteCloudTransaction,
   rememberCloudAccountId,
   rememberCloudEntityId,
@@ -13,6 +20,7 @@ import {
   saveDocument as saveCloudDocument,
   saveFixedDeposit as saveCloudFixedDeposit,
   saveInvestmentTransaction as saveCloudInvestmentTransaction,
+  saveRecurring as saveCloudRecurring,
   saveSavingsSweep as saveCloudSavingsSweep,
   saveTransaction,
 } from "./cloud";
@@ -20,6 +28,34 @@ import {
 export type EngineResult = { processed: number; failed: number; offline: boolean };
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function normalizeDateColumn(value: any): string | null {
+  if (!value) return null;
+  const trimmed = String(value).trim();
+  if (!trimmed) return null;
+  if (/^\d{4}$/.test(trimmed)) return `${trimmed}-01-01`;
+  if (/^\d{4}-\d{2}$/.test(trimmed)) return `${trimmed}-01`;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const parsed = new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString().slice(0, 10);
+}
+
+const ENTITY_DEPENDENCY_ORDER: Record<string, number> = {
+  accounts: 1,
+  holdings: 2,
+  assets: 3,
+  liabilities: 4,
+  goals: 5,
+  budgets: 6,
+  recurring: 7,
+  transactions: 8,
+  investment_transactions: 9,
+  fixed_deposits: 10,
+  savings_sweeps: 11,
+  documents: 12,
+};
+
+let processSyncMutex: Promise<EngineResult> | null = null;
 
 export function normalizeSyncEntity(entity: string): string {
   const key = (entity || "").trim().toLowerCase();
@@ -42,12 +78,15 @@ export function normalizeSyncEntity(entity: string): string {
     recurring_rules: "recurring",
     investment_transaction: "investment_transactions",
     investment_transactions: "investment_transactions",
+    investmenttransactions: "investment_transactions",
     fixed_deposit: "fixed_deposits",
     fixed_deposits: "fixed_deposits",
+    fixeddeposits: "fixed_deposits",
     fd: "fixed_deposits",
     fds: "fixed_deposits",
     savings_sweep: "savings_sweeps",
     savings_sweeps: "savings_sweeps",
+    savingssweeps: "savings_sweeps",
     document: "documents",
     documents: "documents",
   };
@@ -133,7 +172,7 @@ export function mapPayloadToDatabaseRow(
         type: payload.type ?? "other",
         purchase_value: Number(payload.purchaseValue ?? payload.purchase_value ?? 0),
         current_value: Number(payload.currentValue ?? payload.current_value ?? 0),
-        purchase_date: payload.purchaseDate ?? payload.purchase_date ?? null,
+        purchase_date: normalizeDateColumn(payload.purchaseDate ?? payload.purchase_date),
       };
     case "liabilities":
       return {
@@ -148,16 +187,21 @@ export function mapPayloadToDatabaseRow(
         name: payload.name,
         target: Number(payload.target ?? 0),
         current: Number(payload.current ?? 0),
-        deadline: payload.deadline ?? null,
+        deadline: normalizeDateColumn(payload.deadline),
       };
-    case "budgets":
+    case "budgets": {
+      const rollover = Boolean(payload.rollover);
       return {
         ...base,
         category: payload.category ?? "Other",
         monthly_limit: Number(payload.monthlyLimit ?? payload.monthly_limit ?? 0),
-        rollover: Boolean(payload.rollover),
-        unused_action: payload.unusedAction ?? payload.unused_action ?? "carry_over",
+        rollover,
+        unused_action:
+          payload.unusedAction ??
+          payload.unused_action ??
+          (rollover ? "carry_over" : "transfer_to_savings"),
       };
+    }
     case "holdings":
       return {
         ...base,
@@ -173,6 +217,7 @@ export function mapPayloadToDatabaseRow(
       return {
         ...base,
         name: payload.name,
+        account_id: payload.accountId ?? payload.account_id ?? null,
         amount: Number(payload.amount ?? 0),
         type: payload.type ?? "expense",
         category: payload.category ?? "Other",
@@ -223,39 +268,97 @@ export function mapPayloadToDatabaseRow(
       return {
         ...base,
         title: payload.name ?? payload.title ?? "Document",
+        file_name: payload.fileName ?? payload.file_name ?? payload.name ?? null,
         category: payload.category ?? "General",
         mime_type: payload.mimeType ?? payload.mime_type ?? null,
-        storage_path: payload.uri ?? payload.storage_path ?? null,
+        storage_path: payload.fileUri ?? payload.uri ?? payload.storage_path ?? null,
         file_size: payload.size ?? payload.file_size ?? null,
+        amount: payload.amount ?? null,
+        document_date: normalizeDateColumn(payload.documentDate ?? payload.document_date),
+        notes: payload.notes ?? null,
       };
     default:
       return { ...base, ...payload };
   }
 }
 
-export async function processSyncQueue(): Promise<EngineResult> {
-  const net = await NetInfo.fetch();
-  if (!net.isConnected) return { processed: 0, failed: 0, offline: true };
-  if (!supabase) return { processed: 0, failed: 0, offline: true };
+async function softDeleteEntityByCanonical(canonical: string, entityId: string): Promise<void> {
+  switch (canonical) {
+    case "accounts":
+      await deleteCloudAccount(entityId);
+      return;
+    case "assets":
+      await deleteCloudAsset(entityId);
+      return;
+    case "liabilities":
+      await deleteCloudLiability(entityId);
+      return;
+    case "goals":
+      await deleteCloudGoal(entityId);
+      return;
+    case "budgets":
+      await deleteCloudBudget(entityId);
+      return;
+    case "holdings":
+      await deleteCloudHolding(entityId);
+      return;
+    case "recurring":
+      await deleteCloudRecurring(entityId);
+      return;
+    default:
+      return;
+  }
+}
 
-  const q = await loadSyncQueue();
+async function processSyncQueueInternal(): Promise<EngineResult> {
+  if (!supabase) return { processed: 0, failed: 0, offline: true };
+  try {
+    const NetInfoMod = require("@react-native-community/netinfo");
+    const netFn = NetInfoMod?.default?.fetch || NetInfoMod?.fetch;
+    if (typeof netFn === "function") {
+      const net = await netFn();
+      if (net && net.isConnected === false) {
+        return { processed: 0, failed: 0, offline: true };
+      }
+    }
+  } catch {
+    // Allow sync attempt if NetInfo check is unavailable
+  }
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    const q = await loadSyncQueue().catch(() => []);
+    return { processed: 0, failed: q.length, offline: false };
+  }
+
+  const activeUid = getPrivateStorageUserId();
+  if (activeUid && activeUid !== user.id) {
+    return { processed: 0, failed: 0, offline: false };
+  }
+
+  const rawQueue = await loadSyncQueue();
+  const orderedQueue = [...rawQueue].sort((a: SyncOperation, b: SyncOperation) => {
+    const orderA = ENTITY_DEPENDENCY_ORDER[normalizeSyncEntity(a.entity)] ?? 99;
+    const orderB = ENTITY_DEPENDENCY_ORDER[normalizeSyncEntity(b.entity)] ?? 99;
+    if (orderA !== orderB) return orderA - orderB;
+    return a.version - b.version;
+  });
+
   let processed = 0;
   let failed = 0;
 
-  for (const op of q.slice(0, 50)) {
+  for (const op of orderedQueue) {
+    if (getPrivateStorageUserId() && getPrivateStorageUserId() !== user.id) {
+      break;
+    }
+
     try {
       const canonical = normalizeSyncEntity(op.entity);
       const table = tableFor(op.entity);
       if (!table || !canonical) {
         await removeSyncOperation(op.id);
-        continue;
-      }
-
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) {
-        failed++;
         continue;
       }
 
@@ -323,12 +426,18 @@ export async function processSyncQueue(): Promise<EngineResult> {
         continue;
       }
 
+      if (canonical === "recurring" && op.action !== "delete") {
+        await saveCloudRecurring(op.payload);
+        await removeSyncOperation(op.id);
+        processed++;
+        continue;
+      }
+
       const singular = singularFor(canonical);
       if (op.action === "delete") {
         const mappedId = await resolveOptionalCloudId(singular, op.entityId);
         if (mappedId && UUID_REGEX.test(mappedId)) {
-          const { error } = await supabase.from(table).delete().eq("id", mappedId).eq("user_id", user.id);
-          if (error) throw error;
+          await softDeleteEntityByCanonical(canonical, op.entityId);
         }
         await removeSyncOperation(op.id);
         processed++;
@@ -364,4 +473,12 @@ export async function processSyncQueue(): Promise<EngineResult> {
   }
 
   return { processed, failed, offline: false };
+}
+
+export async function processSyncQueue(): Promise<EngineResult> {
+  if (processSyncMutex) return processSyncMutex;
+  processSyncMutex = processSyncQueueInternal().finally(() => {
+    processSyncMutex = null;
+  });
+  return processSyncMutex;
 }

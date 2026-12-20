@@ -1,25 +1,28 @@
--- Generic versioning trigger: reject stale client writes.
--- Review each table's existing update/upsert policies before enabling in production.
+-- Generic versioning trigger: reject stale client writes without breaking INSERTs.
 create or replace function public.reject_stale_finance_version()
 returns trigger
 language plpgsql
+set search_path = public, pg_temp
 as $$
 begin
-  if TG_OP = 'UPDATE' and coalesce(NEW.client_version, 0) < coalesce(OLD.client_version, 0) then
+  if TG_OP = 'INSERT' then
+    NEW.client_version = greatest(coalesce(NEW.client_version, 1), 1);
+    NEW.updated_at = now();
+    return NEW;
+  end if;
+
+  if coalesce(NEW.client_version, 0) > 0
+     and coalesce(OLD.client_version, 0) > 0
+     and NEW.client_version < OLD.client_version then
     raise exception 'stale_version_conflict'
       using errcode = '40001',
             detail = format('incoming client_version %s is older than stored client_version %s', NEW.client_version, OLD.client_version);
   end if;
-  if TG_OP in ('INSERT', 'UPDATE') then
-    NEW.client_version = greatest(
-      coalesce(NEW.client_version, 0),
-      coalesce(OLD.client_version, 0) + case when TG_OP = 'UPDATE' then 1 else 0 end
-    );
-    NEW.updated_at = now();
-  end if;
+
+  NEW.client_version = greatest(
+    coalesce(NEW.client_version, 0),
+    coalesce(OLD.client_version, 0) + 1
+  );
+  NEW.updated_at = now();
   return NEW;
 end $$;
-
--- Apply only after reviewing schema/policies:
--- create trigger transactions_version_guard before update on public.transactions
--- for each row execute function public.reject_stale_finance_version();
