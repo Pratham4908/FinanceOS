@@ -14,7 +14,7 @@ module.exports = {
 
   android: {
     package: "com.personal.financeos",
-    versionCode: 2040,
+    versionCode: 2041,
     permissions: [
       "android.permission.RECEIVE_SMS",
       "android.permission.RECORD_AUDIO",
@@ -32,7 +32,7 @@ module.exports = {
 
   ios: {
     bundleIdentifier: "com.personal.financeos",
-    buildNumber: "2040",
+    buildNumber: "2041",
     icon: "./assets/financeos-icon.png",
     infoPlist: {
       NSMicrophoneUsageDescription: "Allow FinanceOS to use your microphone to dictate and log transactions by voice.",

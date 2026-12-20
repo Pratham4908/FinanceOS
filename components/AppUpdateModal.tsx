@@ -42,14 +42,26 @@ export function AppUpdateModal({
     setErrorMessage(null);
 
     try {
-      const targetUrl = manifest.apkUrl || manifest.directDownloadUrl || "";
-      const result = await downloadAndInstallApk(
-        targetUrl,
-        (pct) => {
-          setProgress(pct);
-        },
-        manifest.sha256
+      const primaryUrl = (manifest.apkUrl || "").trim();
+      const fallbackUrl = (manifest.directDownloadUrl || "").trim();
+      const candidateUrls = [primaryUrl, fallbackUrl].filter(
+        (u, idx, arr) => Boolean(u) && arr.indexOf(u) === idx
       );
+
+      let result: { success: boolean; error?: string } = {
+        success: false,
+        error: "Update download URL is missing from manifest.",
+      };
+      for (const candidate of candidateUrls) {
+        result = await downloadAndInstallApk(
+          candidate,
+          (pct) => {
+            setProgress(pct);
+          },
+          manifest.sha256
+        );
+        if (result.success) break;
+      }
 
       if (!result.success) {
         setErrorMessage(result.error || "Failed to download update APK.");

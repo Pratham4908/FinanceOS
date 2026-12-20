@@ -36,23 +36,26 @@ export interface CheckUpdateResult {
   currentBuild: number;
 }
 
-const UPDATE_MANIFEST_ENDPOINTS = [
-  "https://cdn.jsdelivr.net/gh/Pratham4908/FinanceOS@master/app-version.json",
-  "https://raw.githubusercontent.com/Pratham4908/FinanceOS/master/app-version.json",
+export const UPDATE_MANIFEST_ENDPOINTS = [
+  "https://github.com/Pratham4908/FinanceOS/releases/latest/download/app-version.json",
   "https://raw.githubusercontent.com/Pratham4908/FinanceOS/main/app-version.json",
+  "https://cdn.jsdelivr.net/gh/Pratham4908/FinanceOS@main/app-version.json",
 ];
 
 /**
- * Checks remote endpoints for a newer build of FinancesOS
+ * Checks remote endpoints for a newer build of FinanceOS
  */
 export async function checkForAppUpdate(ignoreDismissed = false): Promise<CheckUpdateResult> {
   let manifest: AppUpdateManifest | null = null;
 
   for (const url of UPDATE_MANIFEST_ENDPOINTS) {
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 8000) : null;
     try {
       const cacheBuster = `?_cb=${Date.now()}`;
       const res = await fetch(url + cacheBuster, {
         headers: { "Cache-Control": "no-cache" },
+        ...(controller ? { signal: controller.signal } : {}),
       });
       if (res.ok) {
         const data = await res.json();
@@ -63,6 +66,8 @@ export async function checkForAppUpdate(ignoreDismissed = false): Promise<CheckU
       }
     } catch {
       // Try next endpoint
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 
@@ -186,6 +191,16 @@ export async function downloadAndInstallApk(
     const downloadResult = await downloadResumable.downloadAsync();
     if (!downloadResult || !downloadResult.uri) {
       throw new Error("Download completed without valid file URI.");
+    }
+    if (
+      typeof downloadResult.status === "number" &&
+      (downloadResult.status < 200 || downloadResult.status >= 300)
+    ) {
+      await FileSystem.deleteAsync(downloadResult.uri, { idempotent: true }).catch(() => {});
+      return {
+        success: false,
+        error: `Update package download failed (HTTP ${downloadResult.status}).`,
+      };
     }
 
     const downloadedInfo = await FileSystem.getInfoAsync(downloadResult.uri, {

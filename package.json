@@ -31,6 +31,8 @@
     "release:prebuild": "npm run release:gate && npm run native:prebuild",
     "provider:check": "node scripts/provider-config-check.mjs",
     "package:apk": "powershell -ExecutionPolicy Bypass -File scripts/build-signed-apk.ps1",
+    "version:bump": "node scripts/bump-version.mjs",
+    "release:publish": "powershell -ExecutionPolicy Bypass -File scripts/publish-release.ps1",
     "release:handoff": "npm run release:gate && npm run provider:check"
   },
   "dependencies": {

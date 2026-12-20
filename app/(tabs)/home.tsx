@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  AppState,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -175,6 +176,7 @@ export default function Home() {
   // In-App APK Auto-Update State
   const [updateManifest, setUpdateManifest] = useState<AppUpdateManifest | null>(null);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
+  const lastUpdateCheckRef = useRef(0);
 
   const greeting = useMemo(() => {
     const hr = new Date().getHours();
@@ -184,13 +186,31 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    // Silent check for app update on startup
-    void checkForAppUpdate().then((res) => {
-      if (res.updateAvailable && res.manifest) {
-        setUpdateManifest(res.manifest);
-        setShowUpdateModal(true);
+    let active = true;
+    const checkUpdatesNow = (force = false) => {
+      const now = Date.now();
+      if (!force && now - lastUpdateCheckRef.current < 5 * 60_000) return;
+      lastUpdateCheckRef.current = now;
+      void checkForAppUpdate()
+        .then((res) => {
+          if (active && res.updateAvailable && res.manifest) {
+            setUpdateManifest(res.manifest);
+            setShowUpdateModal(true);
+          }
+        })
+        .catch(() => {});
+    };
+
+    checkUpdatesNow(true);
+    const sub = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active") {
+        checkUpdatesNow(false);
       }
-    }).catch(() => {});
+    });
+    return () => {
+      active = false;
+      sub.remove();
+    };
   }, []);
 
   // Update default account selection when accounts change

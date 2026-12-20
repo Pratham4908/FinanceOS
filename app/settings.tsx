@@ -29,12 +29,18 @@ import {
 import { getMessageCaptureAccess } from "@/lib/messageCapturePermissions";
 import { markMessageCaptureSetupSeen } from "@/lib/firstRunSetup";
 import { BrandLogo } from "@/components/BrandLogo";
+import { AppUpdateModal } from "@/components/AppUpdateModal";
 import { MessageCaptureSetupModal } from "@/components/MessageCaptureSetupModal";
 import { AppIconSelectorModal } from "@/components/AppIconSelectorModal";
 import { AmbientTimeThemeModal } from "@/components/AmbientTimeThemeModal";
 import { useAppIcon } from "@/constants/appIcons";
 import { useAmbientMood } from "@/constants/ambientTheme";
-import { CURRENT_APP_VERSION } from "@/lib/appUpdater";
+import {
+  AppUpdateManifest,
+  checkForAppUpdate,
+  CURRENT_APP_BUILD,
+  CURRENT_APP_VERSION,
+} from "@/lib/appUpdater";
 import * as LocalAuthentication from "expo-local-authentication";
 import { getAppLockEnabled, setAppLockEnabled } from "@/lib/appLock";
 import {
@@ -86,6 +92,9 @@ export default function Settings() {
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [hiddenPagePaths, setHiddenPagePaths] = useState<string[]>([]);
   const [manageVisiblePages, setManageVisiblePages] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateManifest, setUpdateManifest] = useState<AppUpdateManifest | null>(null);
+  const [showUpdateModal, setShowUpdateModal] = useState(false);
 
   const refreshImportPermissions = useCallback(async () => {
     if (Platform.OS !== "android") return;
@@ -655,6 +664,45 @@ export default function Settings() {
         </View>
       )}
 
+      <Pressable
+        style={({ pressed }) => [s.rowBtn, pressed && s.buttonPressed]}
+        disabled={checkingUpdate}
+        onPress={() => {
+          setCheckingUpdate(true);
+          void checkForAppUpdate(true)
+            .then((res) => {
+              if (res.updateAvailable && res.manifest) {
+                setUpdateManifest(res.manifest);
+                setShowUpdateModal(true);
+              } else {
+                showAlert(
+                  "Up to Date",
+                  `You are running the latest version (v${CURRENT_APP_VERSION} · Build ${CURRENT_APP_BUILD}).`
+                );
+              }
+            })
+            .catch(() => {
+              showAlert("Update Check Unavailable", "Could not reach the release server right now. Try again shortly.");
+            })
+            .finally(() => setCheckingUpdate(false));
+        }}
+        accessibilityRole="button"
+        accessibilityLabel="Check for FinanceOS app updates"
+      >
+        <View style={[s.rowIconBox, { backgroundColor: "rgba(16, 185, 129, 0.14)" }]}>
+          <Ionicons name="cloud-download-outline" size={18} color={colors.green} />
+        </View>
+        <View style={{ flex: 1, marginLeft: 12 }}>
+          <Text style={s.cardTitle}>Check for App Updates</Text>
+          <Text style={s.cardSub}>
+            {checkingUpdate
+              ? "Checking release manifest..."
+              : `Current build: v${CURRENT_APP_VERSION} (${CURRENT_APP_BUILD})`}
+          </Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={colors.secondary} />
+      </Pressable>
+
       {/* Sign Out Button */}
       <Pressable
         style={({ pressed }) => [s.logoutBtn, pressed && s.buttonPressed]}
@@ -676,6 +724,11 @@ export default function Settings() {
 
       <AmbientTimeThemeModal visible={showAmbientModal} onClose={() => setShowAmbientModal(false)} />
       <AppIconSelectorModal visible={showIconModal} onClose={() => setShowIconModal(false)} />
+      <AppUpdateModal
+        visible={showUpdateModal}
+        manifest={updateManifest}
+        onClose={() => setShowUpdateModal(false)}
+      />
       <MessageCaptureSetupModal
         visible={showMessageSetup}
         continueLabel="Done"

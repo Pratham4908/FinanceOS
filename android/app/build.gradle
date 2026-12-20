@@ -92,7 +92,7 @@ android {
         applicationId 'com.personal.financeos'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 2040
+        versionCode 2041
         versionName "2.0.0"
         externalNativeBuild {
             cmake {
