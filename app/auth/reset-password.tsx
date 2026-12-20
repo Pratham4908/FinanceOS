@@ -55,7 +55,7 @@ export default function ResetPassword() {
     const checkLinkRecovery = async () => {
       if (!supabase) return;
 
-      let code = first(params.code);
+      const code = first(params.code);
       let accessToken = first(params.access_token);
       let refreshToken = first(params.refresh_token);
 
@@ -315,7 +315,9 @@ export default function ResetPassword() {
         animationType="fade"
         onRequestClose={() => {
           setShowSuccessModal(false);
-          router.replace("/auth/login");
+          void supabase?.auth.signOut().catch(() => {}).finally(() => {
+            router.replace("/auth/login");
+          });
         }}
       >
         <View style={s.modalOverlay}>
@@ -332,7 +334,9 @@ export default function ResetPassword() {
             <Pressable
               onPress={() => {
                 setShowSuccessModal(false);
-                router.replace("/auth/login");
+                void supabase?.auth.signOut().catch(() => {}).finally(() => {
+                  router.replace("/auth/login");
+                });
               }}
               style={s.modalPrimaryBtn}
             >

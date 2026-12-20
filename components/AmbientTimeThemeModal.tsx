@@ -9,7 +9,7 @@ import {
   Text,
   View,
 } from "react-native";
-import * as Haptics from "expo-haptics";
+import { triggerHaptic } from "@/lib/haptics";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ThemeColors, useTheme } from "../constants/theme";
@@ -72,7 +72,7 @@ export const AmbientTimeThemeModal: React.FC<AmbientTimeThemeModalProps> = ({
   const handleSelect = async (mood: AmbientMoodId) => {
     try {
       if (Platform.OS !== "web") {
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        await triggerHaptic("medium");
       }
     } catch {}
     await selectMood(mood);

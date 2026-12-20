@@ -1,6 +1,5 @@
 import {useMemo,useState} from "react";
 import {
-  Alert,
   Modal,
   Platform,
   Pressable,
@@ -22,6 +21,8 @@ import {
   InvestmentTxn
 } from "@/lib/investmentLedger";
 import {useFinanceStore} from "@/lib/store";
+import {createId} from "@/lib/id";
+import {showAlert,confirmAction} from "@/lib/dialog";
 
 const types:InvestmentTxn["type"][]=[
   "buy",
@@ -38,10 +39,13 @@ export default function InvestmentLedger(){
   const {
     holdings,
     investmentTransactions,
+    hideBalances,
+    updateHolding,
     addInvestmentTransaction,
     updateInvestmentTransaction,
     deleteInvestmentTransaction
   }=useFinanceStore();
+  const mask=(v:number)=>hideBalances?"••••••":formatINR(v);
 
   const [show,setShow]=useState(false);
   const [editing,setEditing]=useState<InvestmentTxn|null>(null);
@@ -92,19 +96,36 @@ export default function InvestmentLedger(){
     setShow(true);
   };
 
+  const applyHoldingDelta=(targetHoldingId:string,txnType:InvestmentTxn["type"],deltaQty:number,tradePrice:number)=>{
+    const parent=holdings.find(h=>h.id===targetHoldingId);
+    if(!parent)return;
+    if(txnType==="buy"){
+      const nextQty=Math.max(0,parent.quantity+deltaQty);
+      const totalCost=parent.quantity*parent.averageCost+deltaQty*tradePrice;
+      const nextAvg=nextQty>0&&totalCost>=0?totalCost/nextQty:parent.averageCost;
+      updateHolding(parent.id,{quantity:nextQty,averageCost:Number(nextAvg.toFixed(4))});
+    }else if(txnType==="sell"){
+      const nextQty=Math.max(0,parent.quantity-deltaQty);
+      updateHolding(parent.id,{quantity:nextQty});
+    }
+  };
+
   const save=()=>{
     const q=Number(qty);
     const p=Number(price);
-    const f=Number(fees)||0;
+    const f=fees.trim()===""?0:Number(fees);
+    const needsQty=type==="buy"||type==="sell";
 
     if(
       !holdingId||
-      !q||
-      q<0||
+      !Number.isFinite(q)||
+      (needsQty?q<=0:q<0)||
+      !Number.isFinite(p)||
       p<0||
+      !Number.isFinite(f)||
       f<0
     ){
-      Alert.alert(
+      showAlert(
         "Invalid investment event",
         "Enter valid holding, quantity, price and fees."
       );
@@ -112,6 +133,10 @@ export default function InvestmentLedger(){
     }
 
     if(editing){
+      // Reverse old buy/sell quantity effect before applying edited quantity
+      if(editing.type==="buy") applyHoldingDelta(editing.holdingId,"sell",editing.quantity,editing.price);
+      else if(editing.type==="sell") applyHoldingDelta(editing.holdingId,"buy",editing.quantity,editing.price);
+
       updateInvestmentTransaction(
         editing.id,
         {
@@ -123,9 +148,10 @@ export default function InvestmentLedger(){
           note:note.trim()||undefined
         }
       );
+      applyHoldingDelta(holdingId,type,q,p);
     }else{
       addInvestmentTransaction({
-        id:`it_${Date.now()}`,
+        id:createId(),
         holdingId,
         date:new Date().toISOString(),
         type,
@@ -134,29 +160,24 @@ export default function InvestmentLedger(){
         fees:f,
         note:note.trim()||undefined
       });
+      applyHoldingDelta(holdingId,type,q,p);
     }
 
     reset();
   };
 
   const confirmDelete=(t:InvestmentTxn)=>{
-    Alert.alert(
-      "Delete investment event?",
-      `${t.type.toUpperCase()} · ${formatINR(t.quantity*t.price)}`,
-      [
-        {
-          text:"Cancel",
-          style:"cancel"
-        },
-        {
-          text:"Delete",
-          style:"destructive",
-          onPress:()=>{
-            deleteInvestmentTransaction(t.id);
-          }
-        }
-      ]
-    );
+    void confirmAction({
+      title:"Delete investment event?",
+      message:`${t.type.toUpperCase()} · ${hideBalances?"••••••":formatINR(t.quantity*t.price)}`,
+      confirmLabel:"Delete",
+      destructive:true,
+    }).then((confirmed)=>{
+      if(!confirmed)return;
+      if(t.type==="buy") applyHoldingDelta(t.holdingId,"sell",t.quantity,t.price);
+      else if(t.type==="sell") applyHoldingDelta(t.holdingId,"buy",t.quantity,t.price);
+      deleteInvestmentTransaction(t.id);
+    });
   };
 
   const grouped=useMemo(
@@ -272,7 +293,7 @@ export default function InvestmentLedger(){
 
                 <View style={s.summary}>
                   <Text style={s.amount}>
-                    {formatINR(
+                    {mask(
                       holding.quantity*
                       holding.currentPrice
                     )}
@@ -329,7 +350,7 @@ export default function InvestmentLedger(){
                         </Text>
 
                         <Text style={s.eventValue}>
-                          {formatINR(
+                          {mask(
                             t.quantity*t.price
                           )}
                         </Text>
@@ -342,12 +363,12 @@ export default function InvestmentLedger(){
                         {" · "}
                         Qty {t.quantity}
                         {" · "}
-                        Price {formatINR(t.price)}
+                        Price {mask(t.price)}
                       </Text>
 
                       {t.fees>0&&(
                         <Text style={s.meta}>
-                          Fees {formatINR(t.fees)}
+                          Fees {mask(t.fees)}
                         </Text>
                       )}
 

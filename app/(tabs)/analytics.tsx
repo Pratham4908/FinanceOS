@@ -80,8 +80,8 @@ export default function Analytics() {
         </View>
         <Text style={s.trackSub}>
           {cf.income - cf.expenses >= 0
-            ? `Retained +${formatINR(cf.income - cf.expenses)} from total income this month`
-            : `Outflow exceeded inflow by -${formatINR(cf.expenses - cf.income)}`}
+            ? `Retained ${hideBalances ? "••••••" : `+${formatINR(cf.income - cf.expenses)}`} from total income this month`
+            : `Outflow exceeded inflow by ${hideBalances ? "••••••" : `-${formatINR(cf.expenses - cf.income)}`}`}
         </Text>
       </View>
 
@@ -92,7 +92,7 @@ export default function Analytics() {
             <Ionicons name="arrow-down" size={16} color={colors.green} />
           </View>
           <Text style={s.label}>TOTAL INFLOW</Text>
-          <Text style={[s.metric, { color: colors.green }]}>+{formatINR(cf.income)}</Text>
+          <Text style={[s.metric, { color: colors.green }]}>{hideBalances ? "••••••" : `+${formatINR(cf.income)}`}</Text>
         </View>
 
         <View style={s.smallCard}>
@@ -100,7 +100,7 @@ export default function Analytics() {
             <Ionicons name="arrow-up" size={16} color={colors.rose} />
           </View>
           <Text style={s.label}>TOTAL OUTFLOW</Text>
-          <Text style={[s.metric, { color: colors.rose }]}>-{formatINR(cf.expenses)}</Text>
+          <Text style={[s.metric, { color: colors.rose }]}>{hideBalances ? "••••••" : `-${formatINR(cf.expenses)}`}</Text>
         </View>
       </View>
 

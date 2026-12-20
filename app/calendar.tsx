@@ -1,6 +1,5 @@
 import {useMemo, useState} from "react";
 import {
-  Alert,
   Modal,
   Platform,
   Pressable,
@@ -14,8 +13,9 @@ import {Ionicons} from "@expo/vector-icons";
 import {router} from "expo-router";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
 
-import {colors as themeColors, ThemeColors, useTheme} from "@/constants/theme";
+import {ThemeColors, useTheme} from "@/constants/theme";
 import {formatINR} from "@/lib/finance";
+import {nextOccurrence} from "@/lib/recurring";
 import {useFinanceStore} from "@/lib/store";
 
 type CalendarEvent = {
@@ -92,9 +92,12 @@ export default function Calendar(){
   const {
     recurring,
     goals,
+    holdings,
     investmentTransactions,
-    alerts
+    alerts,
+    hideBalances
   }=useFinanceStore();
+  const mask=(v:number)=>hideBalances?"••••••":formatINR(v);
 
   const [cursor,setCursor]=useState(
     new Date()
@@ -107,35 +110,53 @@ export default function Calendar(){
   const [selectedEvent,setSelectedEvent]=
     useState<CalendarEvent|null>(null);
 
+  const first=monthStart(cursor);
+  const last=monthEnd(cursor);
+  const monthWindowEnd=useMemo(
+    ()=>new Date(last.getFullYear(),last.getMonth(),last.getDate(),23,59,59,999),
+    [last]
+  );
+
   const events=useMemo<CalendarEvent[]>(()=>{
 
     const result:CalendarEvent[]=[];
+    const holdingMap=new Map(holdings.map(h=>[h.id,h]));
 
     /*
-     * Recurring income / expenses
+     * Projected recurring income / expenses within the visible calendar month
      */
     recurring
       .filter(r=>r.active)
       .forEach(r=>{
-
-        result.push({
-          id:`recurring_${r.id}`,
-          date:r.nextRun,
-          title:r.name,
-          subtitle:
-            `${r.type==="income"?"Income":"Expense"} · ${r.category}`,
-          amount:r.amount,
-          kind:
-            r.type==="income"
-              ?"income"
-              :"expense",
-          icon:eventIcon(
-            r.type==="income"
-              ?"income"
-              :"expense"
-          )
-        });
-
+        let cur=new Date(r.nextRun);
+        if(Number.isNaN(cur.getTime()))return;
+        let guard=0;
+        while(cur<=monthWindowEnd && guard<64){
+          if(cur>=first){
+            const occurrenceIso=cur.toISOString();
+            result.push({
+              id:`recurring_${r.id}_${occurrenceIso}`,
+              date:occurrenceIso,
+              title:r.name,
+              subtitle:
+                `${r.type==="income"?"Income":"Expense"} · ${r.category}`,
+              amount:r.amount,
+              kind:
+                r.type==="income"
+                  ?"income"
+                  :"expense",
+              icon:eventIcon(
+                r.type==="income"
+                  ?"income"
+                  :"expense"
+              )
+            });
+          }
+          const nextDate=new Date(nextOccurrence(r,cur));
+          if(Number.isNaN(nextDate.getTime())||nextDate<=cur)break;
+          cur=nextDate;
+          guard++;
+        }
       });
 
     /*
@@ -162,6 +183,8 @@ export default function Calendar(){
      */
     investmentTransactions
       .forEach(t=>{
+        const holding=holdingMap.get(t.holdingId);
+        const label=holding?`${holding.symbol} · ${holding.name}`:t.holdingId;
 
         result.push({
           id:`investment_${t.id}`,
@@ -170,7 +193,7 @@ export default function Calendar(){
             t.type.charAt(0).toUpperCase()+
             t.type.slice(1),
           subtitle:
-            `Investment transaction · ${t.holdingId}`,
+            `Investment · ${label}`,
           amount:
             t.quantity*t.price,
           kind:"investment",
@@ -205,12 +228,12 @@ export default function Calendar(){
   },[
     recurring,
     goals,
+    holdings,
     investmentTransactions,
-    alerts
+    alerts,
+    first,
+    monthWindowEnd
   ]);
-
-  const first=monthStart(cursor);
-  const last=monthEnd(cursor);
 
   const days=useMemo(()=>{
 
@@ -432,7 +455,7 @@ export default function Calendar(){
                 {color:colors.primary}
               ]}
             >
-              {formatINR(monthIncome)}
+              {mask(monthIncome)}
             </Text>
           </View>
 
@@ -447,7 +470,7 @@ export default function Calendar(){
                 {color:colors.red}
               ]}
             >
-              {formatINR(monthExpense)}
+              {mask(monthExpense)}
             </Text>
           </View>
 

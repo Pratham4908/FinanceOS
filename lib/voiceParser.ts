@@ -246,6 +246,34 @@ function detectTransactionType(segment: string): TransactionType {
   return "expense";
 }
 
+const MERCHANT_LEAD_CLASS = "[A-Za-z\\u0904-\\u0939\\u0950\\u0958-\\u0961\\u0971-\\u097F]";
+const DEV_COMBINING_MARKS =
+  "\\u0900|\\u0901|\\u0902|\\u0903|\\u093A|\\u093B|\\u093C|\\u093D|\\u093E|\\u093F|\\u0940|\\u0941|\\u0942|\\u0943|\\u0944|\\u0945|\\u0946|\\u0947|\\u0948|\\u0949|\\u094A|\\u094B|\\u094C|\\u094D|\\u094E|\\u094F|\\u0951|\\u0952|\\u0953|\\u0954|\\u0955|\\u0956|\\u0957|\\u0962|\\u0963";
+const MERCHANT_TRAIL_CHAR = `(?:${MERCHANT_LEAD_CLASS}|${DEV_COMBINING_MARKS})`;
+const MERCHANT_BODY_SPACE = `(?:${MERCHANT_LEAD_CLASS}|\\s|${DEV_COMBINING_MARKS})`;
+const MERCHANT_BODY_AMP = `(?:${MERCHANT_LEAD_CLASS}|\\s|&|${DEV_COMBINING_MARKS})`;
+
+const FROM_MERCHANT_REGEX = new RegExp(
+  `\\b(?:from|by)\\s+(?:my\\s+)?(${MERCHANT_LEAD_CLASS}${MERCHANT_BODY_SPACE}{1,30}?)(?=\\s+(?:via|by|using|today|yesterday|for|on|through|अज|आज|काल)\\b|[.,;!?]|$)`,
+  "i"
+);
+const TO_AT_MERCHANT_REGEX = new RegExp(
+  `\\b(?:to|at|towards|on|for)\\s+(${MERCHANT_LEAD_CLASS}${MERCHANT_BODY_AMP}{1,35}?)(?=\\s+(?:via|by|using|through|today|yesterday|with|from|on|in|for|pe|par)\\b|[.,;!?]|$)`,
+  "i"
+);
+const HINGLISH_FROM_REGEX = new RegExp(
+  `(${MERCHANT_LEAD_CLASS}${MERCHANT_TRAIL_CHAR}*(?:\\s+${MERCHANT_LEAD_CLASS}${MERCHANT_TRAIL_CHAR}*)?)\\s+se\\s+(?:aaya|aaye|mila|mile|prapt)`,
+  "i"
+);
+const HINGLISH_FOR_REGEX = new RegExp(
+  `\\b(?:ke\\s+liye|ka|ki|ke|pe|par|var|sathi|ला|साठी|वर)\\s+(${MERCHANT_LEAD_CLASS}${MERCHANT_BODY_AMP}{1,35}?)(?=\\s+(?:khaya|piya|liya|liye|diya|diye|kiya|kiye|kharch|khareeda|bharla|ghetle|dile|kele|tha|thi|ke\\s+liye|via|se|from)\\b|[.,;!?]|$)`,
+  "i"
+);
+const BEFORE_KE_LIYE_REGEX = new RegExp(
+  `^(${MERCHANT_LEAD_CLASS}${MERCHANT_BODY_AMP}{1,30}?)\\s+(?:ke\\s+liye|ke\\s+liya|sathi|साठी)\\b`,
+  "i"
+);
+
 function extractDescriptionAndMerchant(
   segment: string,
   txType: TransactionType,
@@ -258,11 +286,11 @@ function extractDescriptionAndMerchant(
 
   // Extract explicit merchant / person ("from my father", "to Swiggy", "at Amazon", "papa se")
   let merchant: string | null = null;
-  const fromMatch = cleaned.match(/\b(?:from|by)\s+(?:my\s+)?([A-Za-z\u0900-\u097F][A-Za-z\u0900-\u097F\s]{1,30}?)(?=\s+(?:via|by|using|today|yesterday|for|on|through|अज|आज|काल)\b|[.,;!?]|$)/i);
-  const toAtMatch = cleaned.match(/\b(?:to|at|towards|on|for)\s+([A-Za-z\u0900-\u097F][A-Za-z\u0900-\u097F\s\&]{1,35}?)(?=\s+(?:via|by|using|through|today|yesterday|with|from|on|in|for|pe|par)\b|[.,;!?]|$)/i);
-  const hinglishFrom = cleaned.match(/([A-Za-z\u0900-\u097F]+(?:\s+[A-Za-z\u0900-\u097F]+)?)\s+se\s+(?:aaya|aaye|mila|mile|prapt)/i);
-  const hinglishFor = cleaned.match(/\b(?:ke\s+liye|ka|ki|ke|pe|par|var|sathi|ला|साठी|वर)\s+([A-Za-z\u0900-\u097F][A-Za-z\u0900-\u097F\s\&]{1,35}?)(?=\s+(?:khaya|piya|liya|liye|diya|diye|kiya|kiye|kharch|khareeda|bharla|ghetle|dile|kele|tha|thi|ke\s+liye|via|se|from)\b|[.,;!?]|$)/i);
-  const beforeKeLiye = cleaned.match(/^([A-Za-z\u0900-\u097F][A-Za-z\u0900-\u097F\s\&]{1,30}?)\s+(?:ke\s+liye|ke\s+liya|sathi|साठी)\b/i);
+  const fromMatch = cleaned.match(FROM_MERCHANT_REGEX);
+  const toAtMatch = cleaned.match(TO_AT_MERCHANT_REGEX);
+  const hinglishFrom = cleaned.match(HINGLISH_FROM_REGEX);
+  const hinglishFor = cleaned.match(HINGLISH_FOR_REGEX);
+  const beforeKeLiye = cleaned.match(BEFORE_KE_LIYE_REGEX);
 
   if (txType === "income" || txType === "refund") {
     if (fromMatch?.[1]) merchant = capitalizeWords(fromMatch[1].trim());

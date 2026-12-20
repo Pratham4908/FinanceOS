@@ -1,9 +1,21 @@
-import { logger } from "./logger";
 import NetInfo from "@react-native-community/netinfo";
 import { loadSyncQueue, removeSyncOperation, updateSyncOperation } from "./syncQueue";
 import { supabase } from "./supabase";
-import { hasSeenExternalId, rememberExternalId } from "./idempotency";
-import { deleteTransaction as deleteCloudTransaction, saveTransaction } from "./cloud";
+import { rememberExternalId } from "./idempotency";
+import {
+  deleteDocument as deleteCloudDocument,
+  deleteFixedDeposit as deleteCloudFixedDeposit,
+  deleteInvestmentTransaction as deleteCloudInvestmentTransaction,
+  deleteTransaction as deleteCloudTransaction,
+  rememberCloudAccountId,
+  rememberCloudEntityId,
+  resolveCloudEntityId,
+  saveDocument as saveCloudDocument,
+  saveFixedDeposit as saveCloudFixedDeposit,
+  saveInvestmentTransaction as saveCloudInvestmentTransaction,
+  saveSavingsSweep as saveCloudSavingsSweep,
+  saveTransaction,
+} from "./cloud";
 
 export type EngineResult = { processed: number; failed: number; offline: boolean };
 
@@ -28,6 +40,16 @@ export function normalizeSyncEntity(entity: string): string {
     holdings: "holdings",
     recurring: "recurring",
     recurring_rules: "recurring",
+    investment_transaction: "investment_transactions",
+    investment_transactions: "investment_transactions",
+    fixed_deposit: "fixed_deposits",
+    fixed_deposits: "fixed_deposits",
+    fd: "fixed_deposits",
+    fds: "fixed_deposits",
+    savings_sweep: "savings_sweeps",
+    savings_sweeps: "savings_sweeps",
+    document: "documents",
+    documents: "documents",
   };
   return aliases[key] ?? "";
 }
@@ -42,7 +64,36 @@ const tableFor = (entity: string): string | undefined =>
     budgets: "budgets",
     holdings: "holdings",
     recurring: "recurring_rules",
+    investment_transactions: "investment_transactions",
+    fixed_deposits: "fixed_deposits",
+    savings_sweeps: "savings_sweeps",
+    documents: "documents",
   } as Record<string, string>)[normalizeSyncEntity(entity)];
+
+const singularFor = (canonical: string): string =>
+  ({
+    accounts: "account",
+    transactions: "transaction",
+    assets: "asset",
+    liabilities: "liability",
+    goals: "goal",
+    budgets: "budget",
+    holdings: "holding",
+    recurring: "recurring",
+    investment_transactions: "investment_transaction",
+    fixed_deposits: "fixed_deposit",
+    savings_sweeps: "savings_sweep",
+    documents: "document",
+  } as Record<string, string>)[canonical] ?? canonical;
+
+async function resolveOptionalCloudId(singular: string, entityId: string): Promise<string | null> {
+  if (UUID_REGEX.test(entityId)) return entityId;
+  try {
+    return await resolveCloudEntityId(singular, entityId);
+  } catch {
+    return null;
+  }
+}
 
 export function mapPayloadToDatabaseRow(
   entity: string,
@@ -130,6 +181,53 @@ export function mapPayloadToDatabaseRow(
         next_run: payload.nextRun ?? payload.next_run ?? nowIso.slice(0, 10),
         active: payload.active !== false,
       };
+    case "investment_transactions":
+      return {
+        ...base,
+        holding_id: payload.holdingId ?? payload.holding_id ?? null,
+        transaction_date: payload.date ?? payload.transaction_date ?? nowIso,
+        type: payload.type ?? "buy",
+        quantity: Number(payload.quantity ?? 0),
+        price: Number(payload.price ?? 0),
+        fees: Number(payload.fees ?? 0),
+        note: payload.note ?? null,
+      };
+    case "fixed_deposits":
+      return {
+        ...base,
+        bank_name: payload.bankName ?? payload.bank_name ?? "Bank",
+        account_number_last4: payload.accountNumber ?? payload.account_number_last4 ?? null,
+        deposit_amount: Number(payload.depositAmount ?? payload.deposit_amount ?? 0),
+        interest_rate: Number(payload.interestRate ?? payload.interest_rate ?? 0),
+        compounding_frequency: payload.compoundingFrequency ?? payload.compounding_frequency ?? "quarterly",
+        start_date: payload.startDate ?? payload.start_date ?? nowIso.slice(0, 10),
+        tenure_months: Number(payload.tenureMonths ?? payload.tenure_months ?? 12),
+        maturity_date: payload.maturityDate ?? payload.maturity_date ?? nowIso.slice(0, 10),
+        maturity_amount: Number(payload.maturityAmount ?? payload.maturity_amount ?? 0),
+        periodic_payout_amount: payload.periodicPayoutAmount ?? payload.periodic_payout_amount ?? null,
+        auto_renewal: Boolean(payload.autoRenewal ?? payload.auto_renewal),
+        payout_option: payload.payoutOption ?? payload.payout_option ?? "cumulative",
+        tax_saver_80c: Boolean(payload.taxSaver80C ?? payload.tax_saver_80c),
+        notes: payload.notes ?? null,
+      };
+    case "savings_sweeps":
+      return {
+        ...base,
+        sweep_month: payload.month ?? payload.sweep_month ?? nowIso.slice(0, 7),
+        swept_at: payload.sweptAt ?? payload.swept_at ?? nowIso,
+        total_swept: Number(payload.totalSwept ?? payload.total_swept ?? 0),
+        breakdown: Array.isArray(payload.breakdown) ? payload.breakdown : [],
+        destination_account_id: payload.destinationAccountId ?? payload.destination_account_id ?? null,
+      };
+    case "documents":
+      return {
+        ...base,
+        title: payload.name ?? payload.title ?? "Document",
+        category: payload.category ?? "General",
+        mime_type: payload.mimeType ?? payload.mime_type ?? null,
+        storage_path: payload.uri ?? payload.storage_path ?? null,
+        file_size: payload.size ?? payload.file_size ?? null,
+      };
     default:
       return { ...base, ...payload };
   }
@@ -163,13 +261,11 @@ export async function processSyncQueue(): Promise<EngineResult> {
 
       if (canonical === "transactions") {
         if (op.action === "delete") {
-          await deleteCloudTransaction(op.entityId);
+          if (await resolveOptionalCloudId("transaction", op.entityId)) {
+            await deleteCloudTransaction(op.entityId);
+          }
           await removeSyncOperation(op.id);
           processed++;
-          continue;
-        }
-        if (op.payload?.externalId && (await hasSeenExternalId(op.payload.externalId))) {
-          await removeSyncOperation(op.id);
           continue;
         }
         await saveTransaction(op.payload);
@@ -179,9 +275,59 @@ export async function processSyncQueue(): Promise<EngineResult> {
         continue;
       }
 
+      if (canonical === "investment_transactions") {
+        if (op.action === "delete") {
+          if (await resolveOptionalCloudId("investment_transaction", op.entityId)) {
+            await deleteCloudInvestmentTransaction(op.entityId);
+          }
+        } else {
+          await saveCloudInvestmentTransaction(op.payload);
+        }
+        await removeSyncOperation(op.id);
+        processed++;
+        continue;
+      }
+
+      if (canonical === "fixed_deposits") {
+        if (op.action === "delete") {
+          if (await resolveOptionalCloudId("fixed_deposit", op.entityId)) {
+            await deleteCloudFixedDeposit(op.entityId);
+          }
+        } else {
+          await saveCloudFixedDeposit(op.payload);
+        }
+        await removeSyncOperation(op.id);
+        processed++;
+        continue;
+      }
+
+      if (canonical === "savings_sweeps") {
+        if (op.action !== "delete") {
+          await saveCloudSavingsSweep(op.payload);
+        }
+        await removeSyncOperation(op.id);
+        processed++;
+        continue;
+      }
+
+      if (canonical === "documents") {
+        if (op.action === "delete") {
+          if (await resolveOptionalCloudId("document", op.entityId)) {
+            await deleteCloudDocument(op.entityId);
+          }
+        } else {
+          await saveCloudDocument(op.payload);
+        }
+        await removeSyncOperation(op.id);
+        processed++;
+        continue;
+      }
+
+      const singular = singularFor(canonical);
       if (op.action === "delete") {
-        if (UUID_REGEX.test(op.entityId)) {
-          const { error } = await supabase.from(table).delete().eq("id", op.entityId).eq("user_id", user.id);
+        const mappedId = await resolveOptionalCloudId(singular, op.entityId);
+        if (mappedId && UUID_REGEX.test(mappedId)) {
+          const { error } = await supabase.from(table).delete().eq("id", mappedId).eq("user_id", user.id);
           if (error) throw error;
         }
         await removeSyncOperation(op.id);
@@ -189,13 +335,22 @@ export async function processSyncQueue(): Promise<EngineResult> {
         continue;
       }
 
-      const row = mapPayloadToDatabaseRow(canonical, op.entityId, op.payload || {}, user.id, op.version);
-      if (canonical === "budgets" && !UUID_REGEX.test(op.entityId)) {
-        logger.info("SYNC SKIP LEGACY BUDGET ID");
-      }
+      const resolvedId = (await resolveOptionalCloudId(singular, op.entityId)) ?? op.entityId;
+      const row = mapPayloadToDatabaseRow(canonical, resolvedId, op.payload || {}, user.id, op.version);
 
-      const { error } = await supabase.from(table).upsert(row);
+      const query = row.id
+        ? supabase.from(table).upsert(row).select("id").single()
+        : supabase.from(table).insert(row).select("id").single();
+      const { data, error } = await query;
       if (error) throw error;
+
+      if (data?.id) {
+        if (canonical === "accounts") {
+          rememberCloudAccountId(op.entityId, String(data.id));
+        } else {
+          rememberCloudEntityId(singular, op.entityId, String(data.id));
+        }
+      }
 
       await removeSyncOperation(op.id);
       processed++;

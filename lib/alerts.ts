@@ -31,6 +31,15 @@ export type AlertRecurring={
   active:boolean;
 };
 
+export type AlertPreferences = {
+  largeTx?: boolean;
+  budget?: boolean;
+  lowBalance?: boolean;
+  goalDeadline?: boolean;
+  recurringDue?: boolean;
+  topCategory?: boolean;
+};
+
 const daysBetween=(a:Date,b:Date)=>{
   if(Number.isNaN(a.getTime())||Number.isNaN(b.getTime()))return Number.NaN;
   return Math.ceil(
@@ -44,11 +53,18 @@ export function buildAlerts(
   budgets:AlertBudget[]=[],
   accounts:Account[]=[],
   goals:Goal[]=[],
-  recurring:AlertRecurring[]=[]
+  recurring:AlertRecurring[]=[],
+  prefs?:AlertPreferences
 ):AlertItem[]{
 
   const out:AlertItem[]=[];
   const now=new Date();
+  const enableLargeTx=prefs?.largeTx !== false;
+  const enableBudget=prefs?.budget !== false;
+  const enableLowBalance=prefs?.lowBalance !== false;
+  const enableGoalDeadline=prefs?.goalDeadline !== false;
+  const enableRecurringDue=prefs?.recurringDue !== false;
+  const enableTopCategory=prefs?.topCategory !== false;
 
   const expenses=transactions.filter(
     t=>t.type==="expense"||t.type==="fee"
@@ -57,35 +73,38 @@ export function buildAlerts(
   /*
    * 1. LARGE TRANSACTIONS
    */
-  const avg=
-    expenses.reduce(
-      (sum,t)=>sum+t.amount,
-      0
-    )/(expenses.length||1);
+  if(enableLargeTx){
+    const avg=
+      expenses.reduce(
+        (sum,t)=>sum+t.amount,
+        0
+      )/(expenses.length||1);
 
-  expenses
-    .filter(
-      t=>t.amount>Math.max(avg*4,10000)
-    )
-    .slice(0,5)
-    .forEach(t=>{
+    expenses
+      .filter(
+        t=>t.amount>Math.max(avg*4,10000)
+      )
+      .slice(0,5)
+      .forEach(t=>{
 
-      out.push({
-        id:`anomaly_${t.id}`,
-        title:"Large transaction detected",
-        message:
-          `${t.merchant||t.category} is significantly above your normal transaction size.`,
-        severity:"warning",
-        createdAt:t.date,
-        read:false
+        out.push({
+          id:`anomaly_${t.id}`,
+          title:"Large transaction detected",
+          message:
+            `${t.merchant||t.category} is significantly above your normal transaction size.`,
+          severity:"warning",
+          createdAt:t.date,
+          read:false
+        });
+
       });
-
-    });
+  }
 
   /*
    * 2. BUDGET ALERTS
    */
-  for(const b of budgets){
+  if(enableBudget){
+    for(const b of budgets){
 
     if(b.monthlyLimit<=0)continue;
 
@@ -129,12 +148,14 @@ export function buildAlerts(
       });
 
     }
+    }
   }
 
   /*
    * 3. LOW ACCOUNT BALANCE
    */
-  for(const account of accounts){
+  if(enableLowBalance){
+    for(const account of accounts){
 
     if(
       account.type==="credit_card"||
@@ -156,12 +177,14 @@ export function buildAlerts(
       });
 
     }
+    }
   }
 
   /*
    * 4. GOAL DEADLINE
    */
-  for(const goal of goals){
+  if(enableGoalDeadline){
+    for(const goal of goals){
 
     if(!goal.deadline||goal.current>=goal.target)continue;
 
@@ -188,12 +211,14 @@ export function buildAlerts(
       });
 
     }
+    }
   }
 
   /*
    * 5. RECURRING PAYMENT DUE
    */
-  for(const rule of recurring){
+  if(enableRecurringDue){
+    for(const rule of recurring){
 
     if(!rule.active||rule.type!=="expense")continue;
 
@@ -215,39 +240,43 @@ export function buildAlerts(
       });
 
     }
+    }
   }
 
   /*
    * 6. TOP SPENDING CATEGORY
    */
-  const categoryTotals=
-    expenses.reduce<Record<string,number>>(
-      (out,t)=>{
-        if(isSameLocalMonth(t.date,now)){
-          out[t.category]=
-            (out[t.category]||0)+t.amount;
-        }
+  if(enableTopCategory){
+    const categoryTotals=
+      expenses.reduce<Record<string,number>>(
+        (acc,t)=>{
+          if(isSameLocalMonth(t.date,now)){
+            const cat = t.category || "Other";
+            acc[cat]=
+              (acc[cat]||0)+t.amount;
+          }
 
-        return out;
-      },
-      {}
-    );
+          return acc;
+        },
+        {}
+      );
 
-  const top=Object.entries(categoryTotals)
-    .sort((a,b)=>b[1]-a[1])[0];
+    const top=Object.entries(categoryTotals)
+      .sort((a,b)=>b[1]-a[1])[0];
 
-  if(top&&top[1]>0){
+    if(top&&top[1]>0){
 
-    out.push({
-      id:"top_category",
-      title:"Top spending category",
-      message:
-        `${top[0]} is your largest spending category this month.`,
-      severity:"info",
-      createdAt:now.toISOString(),
-      read:false
-    });
+      out.push({
+        id:"top_category",
+        title:"Top spending category",
+        message:
+          `${top[0]} is your largest spending category this month.`,
+        severity:"info",
+        createdAt:now.toISOString(),
+        read:false
+      });
 
+    }
   }
 
   return out;

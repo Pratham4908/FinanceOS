@@ -2,11 +2,17 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
 
 const ENVELOPE_PREFIX = "enc:v1:";
+const WEB_AES_GCM_PREFIX = "enc:v2:";
 const MASTER_KEY_STORE_NAME = "financeos_ledger_master_key_v1";
 const WEB_KEY_STORAGE_NAME = "financeos_web_ledger_key_v1";
+const WEB_IDB_DB_NAME = "financeos_keystore_v1";
+const WEB_IDB_STORE_NAME = "keys";
+const WEB_IDB_KEY_ID = "ledger_aes_gcm_key_v2";
 
 let cachedMasterKeyHex: string | null = null;
 let pendingMasterKeyPromise: Promise<string> | null = null;
+let cachedWebCryptoKey: CryptoKey | null = null;
+let pendingWebCryptoKeyPromise: Promise<CryptoKey | null> | null = null;
 
 // Compact, verified FIPS 180-4 SHA-256 implementation so authenticated encryption
 // works identically across Hermes (Android/iOS), Web, and Jest without native-bridge traps.
@@ -106,7 +112,7 @@ export function sha256Bytes(data: Uint8Array): Uint8Array {
   return out;
 }
 
-function hmacSha256(key: Uint8Array, message: Uint8Array): Uint8Array {
+export function hmacSha256(key: Uint8Array, message: Uint8Array): Uint8Array {
   const blockSize = 64;
   let k = key;
   if (k.length > blockSize) {
@@ -352,10 +358,98 @@ function xorWithKeystream(data: Uint8Array, encKey: Uint8Array): Uint8Array {
   return out;
 }
 
+async function openWebKeyDatabase(): Promise<IDBDatabase | null> {
+  if (typeof globalThis.indexedDB === "undefined") return null;
+  return new Promise((resolve) => {
+    try {
+      const req = globalThis.indexedDB.open(WEB_IDB_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(WEB_IDB_STORE_NAME)) {
+          db.createObjectStore(WEB_IDB_STORE_NAME);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+      req.onblocked = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function getOrCreateWebCryptoKey(): Promise<CryptoKey | null> {
+  if (Platform.OS !== "web") return null;
+  if (cachedWebCryptoKey) return cachedWebCryptoKey;
+  if (pendingWebCryptoKeyPromise) return pendingWebCryptoKeyPromise;
+  if (typeof globalThis.crypto?.subtle === "undefined" || typeof globalThis.indexedDB === "undefined") {
+    return null;
+  }
+
+  pendingWebCryptoKeyPromise = (async () => {
+    const db = await openWebKeyDatabase();
+    if (!db) return null;
+    try {
+      const existing = await new Promise<CryptoKey | null>((resolve) => {
+        const tx = db.transaction(WEB_IDB_STORE_NAME, "readonly");
+        const getReq = tx.objectStore(WEB_IDB_STORE_NAME).get(WEB_IDB_KEY_ID);
+        getReq.onsuccess = () => resolve((getReq.result as CryptoKey | undefined) ?? null);
+        getReq.onerror = () => resolve(null);
+      });
+      if (existing) {
+        cachedWebCryptoKey = existing;
+        return existing;
+      }
+
+      const generated = await globalThis.crypto.subtle.generateKey(
+        { name: "AES-GCM", length: 256 },
+        false,
+        ["encrypt", "decrypt"]
+      );
+      await new Promise<void>((resolve) => {
+        const tx = db.transaction(WEB_IDB_STORE_NAME, "readwrite");
+        tx.objectStore(WEB_IDB_STORE_NAME).put(generated, WEB_IDB_KEY_ID);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      });
+      cachedWebCryptoKey = generated;
+      return generated;
+    } catch {
+      return null;
+    } finally {
+      try {
+        db.close();
+      } catch {
+        // ignore close errors
+      }
+    }
+  })().finally(() => {
+    pendingWebCryptoKeyPromise = null;
+  });
+
+  return pendingWebCryptoKeyPromise;
+}
+
 export async function encryptLedgerPayload(
   plaintext: string,
   masterKeyHexOverride?: string
 ): Promise<string> {
+  if (!masterKeyHexOverride && Platform.OS === "web") {
+    const webKey = await getOrCreateWebCryptoKey();
+    if (webKey) {
+      const iv = await generateRandomBytes(12);
+      const plainBytes = utf8ToBytes(plaintext);
+      const ivBuf = new Uint8Array(iv).buffer;
+      const plainBuf = new Uint8Array(plainBytes).buffer;
+      const cipherBuf = await globalThis.crypto.subtle.encrypt(
+        { name: "AES-GCM", iv: ivBuf },
+        webKey,
+        plainBuf
+      );
+      return `${WEB_AES_GCM_PREFIX}${bytesToHex(iv)}:${bytesToBase64(new Uint8Array(cipherBuf))}`;
+    }
+  }
+
   const keyHex = masterKeyHexOverride || (await getOrCreateMasterKeyHex());
   const masterKey = hexToBytes(keyHex);
   const iv = await generateRandomBytes(16);
@@ -377,6 +471,35 @@ export async function decryptLedgerPayload(
   envelope: string,
   masterKeyHexOverride?: string
 ): Promise<string> {
+  if (envelope.startsWith(WEB_AES_GCM_PREFIX)) {
+    const webKey = await getOrCreateWebCryptoKey();
+    if (!webKey) {
+      throw new Error("Encrypted ledger integrity check failed");
+    }
+    const rest = envelope.slice(WEB_AES_GCM_PREFIX.length);
+    const parts = rest.split(":");
+    if (parts.length !== 2) {
+      throw new Error("Malformed encrypted ledger envelope");
+    }
+    const iv = hexToBytes(parts[0]);
+    const cipherBytes = base64ToBytes(parts[1]);
+    if (iv.length !== 12) {
+      throw new Error("Invalid envelope metadata");
+    }
+    try {
+      const ivBuf = new Uint8Array(iv).buffer;
+      const cipherBuf = new Uint8Array(cipherBytes).buffer;
+      const plainBuf = await globalThis.crypto.subtle.decrypt(
+        { name: "AES-GCM", iv: ivBuf },
+        webKey,
+        cipherBuf
+      );
+      return bytesToUtf8(new Uint8Array(plainBuf));
+    } catch {
+      throw new Error("Encrypted ledger integrity check failed");
+    }
+  }
+
   if (!envelope.startsWith(ENVELOPE_PREFIX)) {
     throw new Error("Not an encrypted ledger envelope");
   }
@@ -413,7 +536,10 @@ export async function decryptLedgerPayload(
 }
 
 export function isEncryptedLedgerEnvelope(raw: string | null | undefined): boolean {
-  return typeof raw === "string" && raw.startsWith(ENVELOPE_PREFIX);
+  return (
+    typeof raw === "string" &&
+    (raw.startsWith(ENVELOPE_PREFIX) || raw.startsWith(WEB_AES_GCM_PREFIX))
+  );
 }
 
 /**
@@ -455,5 +581,7 @@ export async function readSecureLedger<T = Record<string, any>>(
 export function resetCachedSecureLedgerKeyForTests() {
   cachedMasterKeyHex = null;
   pendingMasterKeyPromise = null;
+  cachedWebCryptoKey = null;
+  pendingWebCryptoKeyPromise = null;
 }
 

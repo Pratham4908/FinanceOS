@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  Alert,
   Keyboard,
   KeyboardAvoidingView,
   Modal,
@@ -15,7 +14,9 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ThemeColors, useTheme } from "@/constants/theme";
+import { showAlert } from "@/lib/dialog";
 import { formatINR } from "@/lib/finance";
+import { useFinanceStore } from "@/lib/store";
 import {
   buildTransactionEditPatch,
   isTransactionEditable,
@@ -34,6 +35,7 @@ const paymentMethods = ["UPI", "Debit Card", "Credit Card", "Cash", "NEFT / NetB
 
 export function EditTransactionModal({ transaction, accounts, onClose, onSave }: Props) {
   const { colors } = useTheme();
+  const hideBalances = useFinanceStore((s) => s.hideBalances);
   const insets = useSafeAreaInsets();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const [amount, setAmount] = useState("");
@@ -71,7 +73,7 @@ export function EditTransactionModal({ transaction, accounts, onClose, onSave }:
       destinationAccountId,
     }, accounts);
     if (!result.ok) {
-      Alert.alert("Check transaction details", result.message);
+      showAlert("Check transaction details", result.message);
       return;
     }
 
@@ -80,7 +82,7 @@ export function EditTransactionModal({ transaction, accounts, onClose, onSave }:
       await onSave(transaction.id, result.patch);
       Keyboard.dismiss();
     } catch (error) {
-      Alert.alert("Could not update transaction", error instanceof Error ? error.message : "Please try again.");
+      showAlert("Could not update transaction", error instanceof Error ? error.message : "Please try again.");
     } finally {
       setSaving(false);
     }
@@ -100,7 +102,7 @@ export function EditTransactionModal({ transaction, accounts, onClose, onSave }:
           <View style={styles.header}>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.title}>Edit transaction</Text>
-              {transaction ? <Text style={styles.subtitle}>{transaction.type.replace(/_/g, " ")} · {formatINR(transaction.amount)}</Text> : null}
+              {transaction ? <Text style={styles.subtitle}>{transaction.type.replace(/_/g, " ")} · {hideBalances ? "••••" : formatINR(transaction.amount)}</Text> : null}
             </View>
             <Pressable onPress={onClose} disabled={saving} style={styles.closeButton} accessibilityRole="button" accessibilityLabel="Close editor">
               <Ionicons name="close" size={21} color={colors.secondary} />

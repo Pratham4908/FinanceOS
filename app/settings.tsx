@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AppState,
   ActivityIndicator,
-  Alert,
   Modal,
   Platform,
   Pressable,
@@ -47,6 +46,17 @@ import {
 } from "@/lib/pinLock";
 import { safeGoBack } from "@/lib/navigationBack";
 import { getHiddenPagePaths, PAGE_VISIBILITY_ITEMS, setPageVisible } from "@/lib/pageVisibility";
+import { showAlert, confirmAction } from "@/lib/dialog";
+import {
+  clearPersonalGeminiApiKey,
+  DEFAULT_GEMINI_MODEL,
+  GEMINI_MODEL_OPTIONS,
+  GeminiModelId,
+  getGeminiConfig,
+  setPersonalGeminiApiKey,
+  setPreferredGeminiModel,
+} from "@/lib/geminiConfig";
+import { getActiveGeminiStatus, verifyGeminiConnection } from "@/lib/geminiService";
 
 export default function Settings() {
   const { colors, isLight } = useTheme();
@@ -84,6 +94,26 @@ export default function Settings() {
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [hiddenPagePaths, setHiddenPagePaths] = useState<string[]>([]);
   const [manageVisiblePages, setManageVisiblePages] = useState(false);
+  const [showGeminiModal, setShowGeminiModal] = useState(false);
+  const [geminiHasPersonalKey, setGeminiHasPersonalKey] = useState(false);
+  const [geminiSourceMode, setGeminiSourceMode] = useState<"personal_key" | "supabase_edge" | "on_device">("on_device");
+  const [geminiModelDraft, setGeminiModelDraft] = useState<GeminiModelId>(DEFAULT_GEMINI_MODEL);
+  const [geminiKeyDraft, setGeminiKeyDraft] = useState("");
+  const [geminiKeyVisible, setGeminiKeyVisible] = useState(false);
+  const [geminiSaving, setGeminiSaving] = useState(false);
+  const [geminiTesting, setGeminiTesting] = useState(false);
+  const [geminiTestFeedback, setGeminiTestFeedback] = useState<string | null>(null);
+
+  const refreshGeminiStatus = useCallback(async () => {
+    try {
+      const [status, cfg] = await Promise.all([getActiveGeminiStatus(), getGeminiConfig()]);
+      setGeminiHasPersonalKey(status.hasPersonalKey);
+      setGeminiSourceMode(status.source);
+      setGeminiModelDraft(cfg.preferredModel);
+    } catch {
+      setGeminiSourceMode("on_device");
+    }
+  }, []);
 
   const refreshImportPermissions = useCallback(async () => {
     if (Platform.OS !== "android") return;
@@ -106,6 +136,7 @@ export default function Settings() {
       if (active) setSmsAutoPrefs(preferences);
     });
     void refreshImportPermissions();
+    void refreshGeminiStatus();
     void Promise.all([
       getAppLockEnabled(),
       hasAppPin(),
@@ -136,7 +167,7 @@ export default function Settings() {
     try {
       setSmsAutoPrefs(await updateSmsAutoImportPreferences({ enabled }));
     } catch {
-      Alert.alert("Preference not saved", "Automatic message import could not be updated. Please try again.");
+      showAlert("Preference not saved", "Automatic message import could not be updated. Please try again.");
     } finally {
       setSmsPreferenceUpdating(false);
     }
@@ -148,7 +179,7 @@ export default function Settings() {
     try {
       setSmsAutoPrefs(await updateSmsAutoImportPreferences({ defaultAccountId }));
     } catch {
-      Alert.alert("Preference not saved", "The default import account could not be updated. Please try again.");
+      showAlert("Preference not saved", "The default import account could not be updated. Please try again.");
     } finally {
       setSmsPreferenceUpdating(false);
     }
@@ -165,13 +196,13 @@ export default function Settings() {
       await setSecurityPrefs(updates);
       if (typeof updates.privacyMode === "boolean") setHideBalances(updates.privacyMode);
     } catch {
-      Alert.alert("Privacy setting not saved", "Please try changing this setting again.");
+      showAlert("Privacy setting not saved", "Please try changing this setting again.");
     }
   };
 
   const handleAppLockToggle = async (enabled: boolean) => {
     if (!deviceAuthAvailable || Platform.OS === "web") {
-      Alert.alert("Phone screen lock required", "Set up a fingerprint, face unlock, or phone PIN first, then turn on FinanceOS app lock.");
+      showAlert("Phone screen lock required", "Set up a fingerprint, face unlock, or phone PIN first, then turn on FinanceOS app lock.");
       return;
     }
     try {
@@ -184,7 +215,7 @@ export default function Settings() {
       await setAppLockEnabled(enabled);
       setAppLockEnabledState(enabled);
     } catch {
-      Alert.alert("App lock not changed", "The phone could not verify your screen lock. Please try again.");
+      showAlert("App lock not changed", "The phone could not verify your screen lock. Please try again.");
     }
   };
 
@@ -192,34 +223,31 @@ export default function Settings() {
     try {
       setHiddenPagePaths(await setPageVisible(path, visible));
     } catch {
-      Alert.alert("Preference not saved", "The page visibility setting could not be saved.");
+      showAlert("Preference not saved", "The page visibility setting could not be saved.");
     }
   };
 
   const handleSignOut = async () => {
-    Alert.alert("Sign Out", "Are you sure you want to sign out of Finance OS?", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Sign Out",
-        style: "destructive",
-        onPress: async () => {
-          await signOut();
-          router.replace("/auth");
-        },
-      },
-    ]);
+    const confirmed = await confirmAction({
+      title: "Sign Out",
+      message: "Are you sure you want to sign out of Finance OS?",
+      confirmLabel: "Sign Out",
+      destructive: true,
+    });
+    if (!confirmed) return;
+    await signOut();
+    router.replace("/auth");
   };
 
   const handleManualSync = async () => {
     try {
       const result = await triggerFullFinancialSync();
-      Alert.alert(
+      showAlert(
         result.success ? "Cloud Sync Complete" : "Sync Not Complete",
-        result.message,
-        [{ text: "OK" }]
+        result.message
       );
     } catch (err: any) {
-      Alert.alert("Sync Error", err?.message || "Failed to complete financial auto-sync.");
+      showAlert("Sync Error", err?.message || "Failed to complete financial auto-sync.");
     }
   };
 
@@ -228,7 +256,7 @@ export default function Settings() {
       await resetOnboarding();
       router.replace("/(tabs)/home");
     } catch {
-      Alert.alert("Could not open the tour", "Please try again in a moment.");
+      showAlert("Could not open the tour", "Please try again in a moment.");
     }
   };
 
@@ -583,6 +611,32 @@ export default function Settings() {
 
       <Pressable
         style={({ pressed }) => [s.rowBtn, pressed && s.buttonPressed]}
+        onPress={() => {
+          setGeminiTestFeedback(null);
+          setGeminiKeyDraft("");
+          setShowGeminiModal(true);
+        }}
+        accessibilityRole="button"
+        accessibilityLabel="Configure Google Gemini AI integration"
+      >
+        <View style={[s.rowIconBox, { backgroundColor: "rgba(56, 189, 248, 0.14)" }]}>
+          <Ionicons name="sparkles-outline" size={18} color={colors.primary} />
+        </View>
+        <View style={{ flex: 1, marginLeft: 12 }}>
+          <Text style={s.cardTitle}>Google Gemini AI Integration</Text>
+          <Text style={s.cardSub}>
+            {geminiSourceMode === "personal_key"
+              ? `Connected (Personal Key · ${geminiModelDraft})`
+              : geminiSourceMode === "supabase_edge"
+              ? `Supabase Edge Proxy (${geminiModelDraft})`
+              : "On-device mode — add Gemini key for live AI coaching & receipt OCR"}
+          </Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={colors.secondary} />
+      </Pressable>
+
+      <Pressable
+        style={({ pressed }) => [s.rowBtn, pressed && s.buttonPressed]}
         onPress={() => router.push("/data" as any)}
         accessibilityRole="button"
         accessibilityLabel="Export or restore data backups"
@@ -692,7 +746,7 @@ export default function Settings() {
         <View style={s.modalBackdrop}>
           <View style={s.modalCard}>
             <Text style={s.cardTitle}>App PIN Lock</Text>
-            <Text style={s.cardSub}>Stored solely as a salted SHA-256 hash inside device secure storage.</Text>
+            <Text style={s.cardSub}>Stored solely as a salted PBKDF2-HMAC-SHA256 hash inside device secure storage.</Text>
             <TextInput
               style={s.modalInput}
               value={pinDraft}
@@ -715,7 +769,7 @@ export default function Settings() {
                       setPinDraft("");
                       setShowPinModal(false);
                     })
-                    .catch((e: any) => Alert.alert("Invalid PIN", e?.message || "Use 4–8 digits."));
+                    .catch((e: any) => showAlert("Invalid PIN", e?.message || "Use 4–8 digits."));
                 }}
               >
                 <Text style={s.syncBtnText}>Save PIN</Text>
@@ -724,8 +778,12 @@ export default function Settings() {
                 <Pressable
                   style={[s.syncBtn, { flex: 1, backgroundColor: colors.rose }]}
                   onPress={() => {
-                    void clearAppPin().then(() => {
+                    void clearAppPin().then(async () => {
                       setPinConfigured(false);
+                      if (!deviceAuthAvailable || Platform.OS === "web") {
+                        await setAppLockEnabled(false);
+                        setAppLockEnabledState(false);
+                      }
                       setShowPinModal(false);
                     });
                   }}
@@ -759,6 +817,166 @@ export default function Settings() {
         </View>
       </Modal>
 
+      {/* Google Gemini AI Configuration Modal */}
+      <Modal visible={showGeminiModal} transparent animationType="slide" onRequestClose={() => setShowGeminiModal(false)}>
+        <View style={s.modalBackdrop}>
+          <View style={[s.modalCard, { maxHeight: "88%" }]}>
+            <Text style={[s.cardTitle, { fontSize: 17 }]}>Google Gemini AI Setup</Text>
+            <Text style={[s.cardSub, { marginTop: 4, lineHeight: 17 }]}>
+              FinanceOS routes AI requests through the signed-in Supabase Edge proxy or your optional personal Google AI Studio key (encrypted locally on this device).
+            </Text>
+
+            <ScrollView style={{ marginTop: 12, maxHeight: 360 }} showsVerticalScrollIndicator={false}>
+              <Text style={[s.cardSub, { fontWeight: "800", marginBottom: 8, textTransform: "uppercase", letterSpacing: 0.6 }]}>
+                Active Model (Interactions API)
+              </Text>
+              <View style={{ gap: 8, marginBottom: 14 }}>
+                {GEMINI_MODEL_OPTIONS.map((opt) => {
+                  const selected = geminiModelDraft === opt.id;
+                  return (
+                    <Pressable
+                      key={opt.id}
+                      style={[
+                        s.rowBtn,
+                        {
+                          marginBottom: 0,
+                          paddingVertical: 10,
+                          borderColor: selected ? colors.primary : colors.border,
+                          backgroundColor: selected ? colors.lightBlue : colors.surface,
+                        },
+                      ]}
+                      onPress={() => {
+                        setGeminiModelDraft(opt.id);
+                        void setPreferredGeminiModel(opt.id).then(() => refreshGeminiStatus());
+                      }}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={[s.cardTitle, { fontSize: 13 }]}>{opt.label}</Text>
+                        <Text style={[s.cardSub, { fontSize: 10.5 }]}>{opt.subtitle}</Text>
+                      </View>
+                      <Ionicons
+                        name={selected ? "checkmark-circle" : "ellipse-outline"}
+                        size={18}
+                        color={selected ? colors.primary : colors.muted}
+                      />
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <Text style={[s.cardSub, { fontWeight: "800", marginBottom: 4, textTransform: "uppercase", letterSpacing: 0.6 }]}>
+                {geminiHasPersonalKey ? "Replace Personal Gemini API Key" : "Personal Gemini API Key (Optional)"}
+              </Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <TextInput
+                  style={[s.modalInput, { flex: 1, marginVertical: 6 }]}
+                  value={geminiKeyDraft}
+                  onChangeText={setGeminiKeyDraft}
+                  placeholder={geminiHasPersonalKey ? "•••••••••••••••• (saved encrypted)" : "Paste AIza... API key"}
+                  placeholderTextColor={colors.muted}
+                  secureTextEntry={!geminiKeyVisible}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <Pressable
+                  style={[s.rowIconBox, { height: 46, width: 46, borderWidth: 1, borderColor: colors.border }]}
+                  onPress={() => setGeminiKeyVisible((v) => !v)}
+                  accessibilityLabel={geminiKeyVisible ? "Hide API key" : "Show API key"}
+                >
+                  <Ionicons name={geminiKeyVisible ? "eye-off-outline" : "eye-outline"} size={18} color={colors.secondary} />
+                </Pressable>
+              </View>
+
+              {geminiTestFeedback ? (
+                <Text
+                  style={[
+                    s.cardSub,
+                    {
+                      marginTop: 6,
+                      padding: 10,
+                      borderRadius: 10,
+                      backgroundColor: colors.surface,
+                      color: colors.text,
+                      lineHeight: 16,
+                    },
+                  ]}
+                >
+                  {geminiTestFeedback}
+                </Text>
+              ) : null}
+            </ScrollView>
+
+            <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
+              <Pressable
+                style={[s.syncBtn, { flex: 1, backgroundColor: colors.surface }]}
+                disabled={geminiTesting}
+                onPress={() => {
+                  setGeminiTesting(true);
+                  setGeminiTestFeedback("Testing connection via Interactions API...");
+                  void verifyGeminiConnection(geminiKeyDraft.trim() || undefined, geminiModelDraft)
+                    .then((res) => setGeminiTestFeedback(res.message))
+                    .finally(() => setGeminiTesting(false));
+                }}
+              >
+                <Text style={[s.syncBtnText, { color: colors.text }]}>
+                  {geminiTesting ? "Testing…" : "Test Key / Proxy"}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                style={[s.syncBtn, { flex: 1, opacity: geminiSaving ? 0.6 : 1 }]}
+                disabled={geminiSaving}
+                onPress={() => {
+                  const candidate = geminiKeyDraft.trim();
+                  setGeminiSaving(true);
+                  const actionPromise = candidate
+                    ? setPersonalGeminiApiKey(candidate, geminiModelDraft)
+                    : setPreferredGeminiModel(geminiModelDraft);
+                  void actionPromise
+                    .then(async () => {
+                      await refreshGeminiStatus();
+                      setGeminiKeyDraft("");
+                      setShowGeminiModal(false);
+                      showAlert(
+                        "Gemini AI Updated",
+                        candidate
+                          ? `Encrypted personal Gemini key saved with ${geminiModelDraft}.`
+                          : `Preferred model set to ${geminiModelDraft}.`
+                      );
+                    })
+                    .catch((e: any) => showAlert("Invalid Gemini Key", e?.message || "Could not save Gemini configuration."))
+                    .finally(() => setGeminiSaving(false));
+                }}
+              >
+                <Text style={s.syncBtnText}>{geminiSaving ? "Saving…" : "Save"}</Text>
+              </Pressable>
+            </View>
+
+            <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
+              {geminiHasPersonalKey && (
+                <Pressable
+                  style={[s.syncBtn, { flex: 1, backgroundColor: colors.rose }]}
+                  onPress={() => {
+                    void clearPersonalGeminiApiKey().then(async () => {
+                      await refreshGeminiStatus();
+                      setGeminiTestFeedback("Removed personal Gemini API key from this device.");
+                    });
+                  }}
+                >
+                  <Text style={s.syncBtnText}>Remove Key</Text>
+                </Pressable>
+              )}
+              <Pressable
+                style={[s.syncBtn, { flex: 1, backgroundColor: colors.surface }]}
+                onPress={() => setShowGeminiModal(false)}
+              >
+                <Text style={[s.syncBtnText, { color: colors.text }]}>Close</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       {/* Permanent Account Deletion Modal */}
       <Modal visible={showDeleteModal} transparent animationType="fade" onRequestClose={() => setShowDeleteModal(false)}>
         <View style={s.modalBackdrop}>
@@ -784,10 +1002,10 @@ export default function Settings() {
                   void deleteAccountAndWipeLocalData()
                     .then((res) => {
                       setShowDeleteModal(false);
-                      Alert.alert("Account Deleted", res.message);
+                      showAlert("Account Deleted", res.message);
                       router.replace("/auth");
                     })
-                    .catch((e: any) => Alert.alert("Deletion Blocked", e?.message || "Could not delete cloud account."))
+                    .catch((e: any) => showAlert("Deletion Blocked", e?.message || "Could not delete cloud account."))
                     .finally(() => setDeletingAccount(false));
                 }}
               >

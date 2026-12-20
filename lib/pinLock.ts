@@ -1,10 +1,12 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
 import {
+  hmacSha256,
   readSecureLedger,
   sha256Bytes,
   writeSecureLedger,
 } from "./secureLedgerStorage";
+import { wipeAllGeminiConfig } from "./geminiConfig";
 import { supabase } from "./supabase";
 import { useFinanceStore } from "./store";
 
@@ -13,6 +15,7 @@ const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_MS = 30_000;
 
 export type StoredPinRecord = {
+  version?: 1 | 2;
   saltHex: string;
   hashHex: string;
   failedAttempts: number;
@@ -54,14 +57,37 @@ async function randomSaltHex(): Promise<string> {
   throw new Error("Cryptographic random generator unavailable for PIN creation.");
 }
 
-function hashPinWithSalt(pin: string, saltHex: string): string {
+const PBKDF2_ITERATIONS = 10_000;
+
+function pbkdf2Sha256SingleBlock(password: Uint8Array, salt: Uint8Array, iterations: number): Uint8Array {
+  const block = new Uint8Array(salt.length + 4);
+  block.set(salt, 0);
+  block[salt.length + 3] = 1;
+  let u = hmacSha256(password, block);
+  const result = new Uint8Array(u);
+  for (let i = 1; i < iterations; i++) {
+    u = hmacSha256(password, u);
+    for (let j = 0; j < 32; j++) {
+      result[j] ^= u[j];
+    }
+  }
+  return result;
+}
+
+function hashPinLegacyV1(pin: string, saltHex: string): string {
   const utf8 = new TextEncoder().encode(`financeos-pin-v1:${saltHex}:${pin}`);
-  // Stretch through 1024 iterations of SHA-256 for fast but brute-force-resistant client PIN derivation
   let digest = sha256Bytes(utf8);
   for (let i = 0; i < 1024; i++) {
     digest = sha256Bytes(digest);
   }
   return bytesToHex(digest);
+}
+
+function hashPinWithSalt(pin: string, saltHex: string): string {
+  const encoder = new TextEncoder();
+  const password = encoder.encode(`financeos-pin-v2:${pin}`);
+  const salt = encoder.encode(saltHex);
+  return bytesToHex(pbkdf2Sha256SingleBlock(password, salt, PBKDF2_ITERATIONS));
 }
 
 async function readPinRecord(): Promise<StoredPinRecord | null> {
@@ -111,6 +137,7 @@ export async function setAppPin(pin: string): Promise<void> {
   const saltHex = await randomSaltHex();
   const hashHex = hashPinWithSalt(clean, saltHex);
   await writePinRecord({
+    version: 2,
     saltHex,
     hashHex,
     failedAttempts: 0,
@@ -137,9 +164,24 @@ export async function verifyAppPin(
     };
   }
 
-  const candidateHash = hashPinWithSalt((pin || "").trim(), rec.saltHex);
+  const cleanPin = (pin || "").trim();
+  const isV2 = rec.version === 2;
+  const candidateHash = isV2
+    ? hashPinWithSalt(cleanPin, rec.saltHex)
+    : hashPinLegacyV1(cleanPin, rec.saltHex);
+
   if (constantTimeStringEqual(candidateHash, rec.hashHex)) {
-    await writePinRecord({ ...rec, failedAttempts: 0, lockedUntil: 0 });
+    // Transparently upgrade legacy SHA-256 PIN hashes to PBKDF2-HMAC-SHA256 on successful verify
+    const nextSalt = isV2 ? rec.saltHex : await randomSaltHex();
+    const nextHash = isV2 ? rec.hashHex : hashPinWithSalt(cleanPin, nextSalt);
+    await writePinRecord({
+      version: 2,
+      saltHex: nextSalt,
+      hashHex: nextHash,
+      failedAttempts: 0,
+      lockedUntil: 0,
+      updatedAt: new Date().toISOString(),
+    });
     return { valid: true, lockedRemainingSeconds: 0, message: "Unlocked." };
   }
 
@@ -186,6 +228,7 @@ export async function deleteAccountAndWipeLocalData(): Promise<{ cloudDeleted: b
 
   useFinanceStore.getState().clearUserData();
   await clearAppPin();
+  await wipeAllGeminiConfig();
   const keys = await AsyncStorage.getAllKeys();
   const appKeys = keys.filter(
     (k) => k.startsWith("financeos") || k.startsWith("finance-os") || k.startsWith("sb-")

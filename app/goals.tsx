@@ -1,6 +1,5 @@
 import {useMemo,useState} from "react";
 import {
-  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -18,7 +17,9 @@ import {formatINR} from "@/lib/finance";
 import {useFinanceStore} from "@/lib/store";
 import {Goal} from "@/lib/types";
 import {getGoalInsight} from "@/lib/goalInsights";
-import * as Haptics from "expo-haptics";
+import {createId} from "@/lib/id";
+import {showAlert,confirmAction} from "@/lib/dialog";
+import {triggerHaptic} from "@/lib/haptics";
 
 export default function Goals(){
   const { colors, isLight } = useTheme();
@@ -91,22 +92,22 @@ export default function Goals(){
     const c=Number(current)||0;
 
     if(!cleanName){
-      Alert.alert("Goal name required","Enter a name for this goal.");
+      showAlert("Goal name required","Enter a name for this goal.");
       return;
     }
 
     if(!Number.isFinite(t)||t<=0){
-      Alert.alert("Invalid target","Enter a target amount greater than ₹0.");
+      showAlert("Invalid target","Enter a target amount greater than ₹0.");
       return;
     }
 
     if(!Number.isFinite(c)||c<0){
-      Alert.alert("Invalid amount","Saved amount cannot be negative.");
+      showAlert("Invalid amount","Saved amount cannot be negative.");
       return;
     }
 
     if(c>t){
-      Alert.alert(
+      showAlert(
         "Amount is too high",
         "Already saved cannot be greater than the target."
       );
@@ -124,7 +125,7 @@ export default function Goals(){
       updateGoal(editing.id,value);
     }else{
       addGoal({
-        id:`g_${Date.now()}`,
+        id:createId(),
         ...value
       });
     }
@@ -167,7 +168,7 @@ export default function Goals(){
     const amount=Number(amountValue);
 
     if(!Number.isFinite(amount)||amount<=0){
-      Alert.alert(
+      showAlert(
         "Invalid amount",
         "Enter an amount greater than ₹0."
       );
@@ -180,7 +181,7 @@ export default function Goals(){
         : amountGoal.current-amount;
 
     if(next>amountGoal.target){
-      Alert.alert(
+      showAlert(
         "Amount exceeds target",
         `You can add at most ${formatINR(
           amountGoal.target-amountGoal.current
@@ -190,7 +191,7 @@ export default function Goals(){
     }
 
     if(next<0){
-      Alert.alert(
+      showAlert(
         "Invalid amount",
         `You can remove at most ${formatINR(
           amountGoal.current
@@ -212,36 +213,30 @@ export default function Goals(){
       const milestones = [100, 75, 50, 25];
       const crossed = milestones.find((m) => prevPct < m && nextPct >= m);
       if (crossed) {
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        triggerHaptic("success");
         setCelebrationGoal({
           goalName: amountGoal.name,
           milestone: crossed,
           target: amountGoal.target,
         });
       } else {
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+        triggerHaptic("light");
       }
     } else {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+      triggerHaptic("medium");
     }
   };
 
   const confirmDelete=(goal:Goal)=>{
-    Alert.alert(
-      "Delete goal?",
-      `${goal.name}\n${formatINR(goal.current)} of ${formatINR(goal.target)}`,
-      [
-        {
-          text:"Cancel",
-          style:"cancel"
-        },
-        {
-          text:"Delete",
-          style:"destructive",
-          onPress:()=>deleteGoal(goal.id)
-        }
-      ]
-    );
+    void confirmAction({
+      title:"Delete goal?",
+      message:`${goal.name}\n${formatINR(goal.current)} of ${formatINR(goal.target)}`,
+      confirmLabel:"Delete",
+      destructive:true,
+    }).then((confirmed)=>{
+      if(!confirmed)return;
+      deleteGoal(goal.id);
+    });
   };
 
   const refresh=async()=>{

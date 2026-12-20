@@ -1,6 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -24,6 +23,7 @@ import { useFinanceStore } from "@/lib/store";
 import { Account, MonthlySavingsSweep } from "@/lib/types";
 import { getSavingsAccounts, getSavingsFundingAccounts } from "@/lib/savings";
 import { createId } from "@/lib/id";
+import { showAlert, confirmAction } from "@/lib/dialog";
 
 export default function SavingsScreen() {
   const { colors, isLight } = useTheme();
@@ -181,7 +181,7 @@ export default function SavingsScreen() {
       setSetupDestinationAccountId(account.id);
       setManualVaultId(account.id);
     } catch {
-      Alert.alert("Could Not Create Savings", "The Savings account could not be created.");
+      showAlert("Could Not Create Savings", "The Savings account could not be created.");
     } finally {
       setCreatingVault(false);
     }
@@ -189,20 +189,20 @@ export default function SavingsScreen() {
 
   const saveSweepSetup = async () => {
     if (!setupSourceAccountId || !setupDestinationAccountId || setupSourceAccountId === setupDestinationAccountId) {
-      Alert.alert("Choose Two Accounts", "Select different funding and Savings accounts.");
+      showAlert("Choose Two Accounts", "Select different funding and Savings accounts.");
       return;
     }
     setSavingSweepSetup(true);
     try {
       await setSavingsSweepAccounts(setupSourceAccountId, setupDestinationAccountId);
-      Alert.alert(
+      showAlert(
         "Accounts saved",
         isAutoSweepEnabled
           ? "Automatic month-end transfers remain on for these accounts."
           : "Automatic transfers are off. Turn them on below whenever you want."
       );
     } catch {
-      Alert.alert("Could Not Save", "The Savings account setup could not be saved. Please try again.");
+      showAlert("Could Not Save", "The Savings account setup could not be saved. Please try again.");
     } finally {
       setSavingSweepSetup(false);
     }
@@ -214,10 +214,10 @@ export default function SavingsScreen() {
     try {
       const saved = await setSavingsSweepEnabled(enabled);
       if (!saved) {
-        Alert.alert("Save accounts first", "Choose and save different funding and Savings accounts before turning on automatic transfers.");
+        showAlert("Save accounts first", "Choose and save different funding and Savings accounts before turning on automatic transfers.");
       }
     } catch {
-      Alert.alert("Could Not Update", "The automatic transfer setting could not be saved. Please try again.");
+      showAlert("Could Not Update", "The automatic transfer setting could not be saved. Please try again.");
     } finally {
       setSavingSweepSetup(false);
     }
@@ -232,11 +232,11 @@ export default function SavingsScreen() {
   const handleExecuteSweep = async () => {
     const sweepableAmount = totalSavingsSweepSurplus;
     if (sweepableAmount <= 0) {
-      Alert.alert("No Savings Surplus", "No unspent budget is currently assigned to transfer to Savings. Carry-forward categories are excluded.");
+      showAlert("No Savings Surplus", "No unspent budget is currently assigned to transfer to Savings. Carry-forward categories are excluded.");
       return;
     }
     if (!isSweepConfigured) {
-      Alert.alert("Set Up Savings Accounts", "Choose and save a funding account and a Savings account first.");
+      showAlert("Set Up Savings Accounts", "Choose and save a funding account and a Savings account first.");
       return;
     }
 
@@ -244,54 +244,44 @@ export default function SavingsScreen() {
       sweepableAmount
     )} from your categories directly to your Savings Vault?`;
 
-    const proceed = () => {
-      setSweeping(true);
-      void sweepBudgetToSavings(now, configuredDestinationAccount?.id, configuredSourceAccount?.id)
-        .then((res) => {
-          if (res.success) {
-            Alert.alert("Savings Sweep Complete", res.message);
-          } else {
-            Alert.alert("Sweep Notice", res.message);
-          }
-        })
-        .catch((err) => {
-          Alert.alert("Sweep Failed", err?.message || "Could not complete rollover.");
-        })
-        .finally(() => {
-          setSweeping(false);
-        });
-    };
+    const confirmed = await confirmAction({
+      title: "Confirm Budget Sweep",
+      message: confirmMsg,
+      confirmLabel: "Sweep to Savings",
+    });
+    if (!confirmed) return;
 
-    if (Platform.OS === "web") {
-      if (window.confirm(confirmMsg)) {
-        proceed();
-      }
-    } else {
-      Alert.alert("Confirm Budget Sweep", confirmMsg, [
-        { text: "Cancel", style: "cancel" },
-        { text: "Sweep to Savings", onPress: proceed },
-      ]);
-    }
+    setSweeping(true);
+    void sweepBudgetToSavings(now, configuredDestinationAccount?.id, configuredSourceAccount?.id)
+      .then((res) => {
+        showAlert(res.success ? "Savings Sweep Complete" : "Sweep Notice", res.message);
+      })
+      .catch((err) => {
+        showAlert("Sweep Failed", err?.message || "Could not complete rollover.");
+      })
+      .finally(() => {
+        setSweeping(false);
+      });
   };
 
   // Handle Manual Deposit / Withdrawal
   const handleManualTransfer = async () => {
     if (savingTransfer) return;
     const amt = Number(transferAmount);
-    if (isNaN(amt) || amt <= 0) {
-      Alert.alert("Invalid Amount", "Please enter a valid transfer amount.");
+    if (!Number.isFinite(amt) || amt <= 0) {
+      showAlert("Invalid Amount", "Please enter a valid transfer amount.");
       return;
     }
 
     let vault = selectedManualVault;
     const sourceId = selectedSourceId || savingsSweepSourceAccountId || sourceAccounts.find((a) => a.id !== vault?.id)?.id;
     if (!sourceId || !sourceAccounts.some((account) => account.id === sourceId)) {
-      Alert.alert("Account Required", "Please select a funding account.");
+      showAlert("Account Required", "Please select a funding account.");
       return;
     }
     const sourceAccount = accounts.find((account) => account.id === sourceId);
     if (transferType === "deposit" && sourceAccount && amt > sourceAccount.balance) {
-      Alert.alert("Insufficient Balance", `The selected account has ${formatINR(Math.max(0, sourceAccount.balance))} available.`);
+      showAlert("Insufficient Balance", `The selected account has ${formatINR(Math.max(0, sourceAccount.balance))} available.`);
       return;
     }
     if (!vault && transferType === "deposit") {
@@ -306,7 +296,7 @@ export default function SavingsScreen() {
       addAccount(vault);
     }
     if (!vault) {
-      Alert.alert("Savings Account Required", "Create a Savings account before making a withdrawal.");
+      showAlert("Savings Account Required", "Create a Savings account before making a withdrawal.");
       return;
     }
 
@@ -314,20 +304,20 @@ export default function SavingsScreen() {
     try {
       if (transferType === "deposit") {
         await addTransfer(sourceId, vault.id, amt, transferNote || "Manual deposit to Savings Vault");
-        Alert.alert("Deposit Recorded", `${formatINR(amt)} transferred from ${sourceAccount?.name || "your account"} to ${vault.name} in this ledger.`);
+        showAlert("Deposit Recorded", `${formatINR(amt)} transferred from ${sourceAccount?.name || "your account"} to ${vault.name} in this ledger.`);
       } else {
         if (amt > vault.balance) {
-          Alert.alert("Insufficient Savings", `This Savings account has ${formatINR(Math.max(0, vault.balance))} available.`);
+          showAlert("Insufficient Savings", `This Savings account has ${formatINR(Math.max(0, vault.balance))} available.`);
           return;
         }
         await addTransfer(vault.id, sourceId, amt, transferNote || "Withdrawal from Savings Vault");
-        Alert.alert("Withdrawal Recorded", `${formatINR(amt)} transferred from ${vault.name} to ${sourceAccount?.name || "your account"} in this ledger.`);
+        showAlert("Withdrawal Recorded", `${formatINR(amt)} transferred from ${vault.name} to ${sourceAccount?.name || "your account"} in this ledger.`);
       }
       setShowManualModal(false);
       setTransferAmount("");
       setTransferNote("");
     } catch (error: any) {
-      Alert.alert("Transfer Failed", error?.message || "The transfer could not be recorded.");
+      showAlert("Transfer Failed", error?.message || "The transfer could not be recorded.");
     } finally {
       setSavingTransfer(false);
     }
@@ -358,7 +348,7 @@ export default function SavingsScreen() {
         <Pressable
           style={s.infoButton}
           onPress={() =>
-            Alert.alert(
+            showAlert(
               "Month-End Savings Transfer",
               "FinanceOS transfers only budgets marked Transfer to Savings. It uses the funding account you select and records a transfer to your Savings account. Android may delay background work, so it runs when the system next allows it. Carry-forward budgets are excluded."
             )

@@ -1,10 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   AppState,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,6 +12,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme, ThemeColors } from "@/constants/theme";
+import { showAlert } from "@/lib/dialog";
 import {
   getMessageCaptureAccess,
   getMissingPermissionKeys,
@@ -56,8 +55,11 @@ export function MessageCaptureSetupModal({
 
   const refresh = useCallback(async () => {
     setChecking(true);
-    setAccess(await getMessageCaptureAccess());
-    setChecking(false);
+    try {
+      setAccess(await getMessageCaptureAccess());
+    } finally {
+      setChecking(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -81,7 +83,7 @@ export function MessageCaptureSetupModal({
     try {
       await onComplete();
     } catch {
-      Alert.alert("Setup not saved", "FinanceOS could not save this choice. Please try again.");
+      showAlert("Setup not saved", "FinanceOS could not save this choice. Please try again.");
     } finally {
       setWorking(false);
     }
@@ -120,7 +122,7 @@ export function MessageCaptureSetupModal({
     try {
       const opened = await openNotificationAccessSettings();
       if (!opened) {
-        Alert.alert("Settings unavailable", "Open Notification Access in Android Settings anytime if you want UPI app capture.");
+        showAlert("Settings unavailable", "Open Notification Access in Android Settings anytime if you want UPI app capture.");
       }
     } catch {
       // Non-fatal

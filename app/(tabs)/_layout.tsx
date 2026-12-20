@@ -6,17 +6,16 @@ import { Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/constants/theme";
 import { getQuickActionRoute } from "@/lib/quickActions";
-import * as Haptics from "expo-haptics";
+import { triggerHaptic } from "@/lib/haptics";
 
 export default function TabsLayout() {
-  const { colors, themeMode } = useTheme();
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const [showSpeedDial, setShowSpeedDial] = useState(false);
 
   return (
     <>
     <Tabs
-      key={themeMode}
       backBehavior="initialRoute"
       screenOptions={{
         headerShown: false,
@@ -81,7 +80,7 @@ export default function TabsLayout() {
           tabBarButton: () => (
             <Pressable
               onPress={() => {
-                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+                triggerHaptic("medium");
                 setShowSpeedDial(true);
               }}
               accessibilityRole="button"

@@ -1,9 +1,9 @@
 {
-  "version": "0.1.0",
-  "versionCode": 2034,
-  "releaseDate": "2026-12-02",
-  "minRequiredVersion": "0.1.0",
-  "title": "FinancesOS Major Update",
+  "version": "2.0.0",
+  "versionCode": 2040,
+  "releaseDate": "2026-12-19",
+  "minRequiredVersion": "2.0.0",
+  "title": "FinanceOS 2.0",
   "changelog": [
     "Living Net Worth smooth counter & animations",
     "Live Indian Bank SMS Tracker & instant clipboard sync",

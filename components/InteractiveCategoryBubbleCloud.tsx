@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
-  Dimensions,
   Easing,
   Modal,
   Platform,
@@ -11,10 +10,10 @@ import {
   Text,
   View,
 } from "react-native";
-import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
 import { ThemeColors, useTheme } from "@/constants/theme";
 import { formatINR } from "@/lib/finance";
+import { triggerHaptic } from "@/lib/haptics";
 import { Transaction } from "@/lib/types";
 
 export interface CategoryBubbleData {
@@ -239,7 +238,7 @@ export function InteractiveCategoryBubbleCloud({
   };
 
   const handleBubblePress = (bubble: CategoryBubbleData) => {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    void triggerHaptic("medium");
     setSelectedBubble(bubble);
   };
 
@@ -261,7 +260,7 @@ export function InteractiveCategoryBubbleCloud({
           <Pressable
             style={[s.modeBtn, viewMode === "cloud" && s.modeBtnActive]}
             onPress={() => {
-              void Haptics.selectionAsync();
+              void triggerHaptic("selection");
               setViewMode("cloud");
             }}
           >
@@ -274,7 +273,7 @@ export function InteractiveCategoryBubbleCloud({
           <Pressable
             style={[s.modeBtn, viewMode === "list" && s.modeBtnActive]}
             onPress={() => {
-              void Haptics.selectionAsync();
+              void triggerHaptic("selection");
               setViewMode("list");
             }}
           >
@@ -361,6 +360,7 @@ export function InteractiveCategoryBubbleCloud({
             <Ionicons name="finger-print" size={12} color={colors.green} />
             <Text style={s.cloudFooterText}>
               Tap bubble to inspect itemized transactions & velocity
+              {categoryData.length > 8 ? ` · Top 8 shown (${categoryData.length - 8} more in List)` : ""}
             </Text>
           </View>
         </View>
@@ -478,7 +478,9 @@ export function InteractiveCategoryBubbleCloud({
                   <View style={s.statBox}>
                     <Text style={s.statLabel}>Avg / Txn</Text>
                     <Text style={s.statVal}>
-                      {selectedBubble.transactions.length > 0
+                      {hideBalances
+                        ? "••••••"
+                        : selectedBubble.transactions.length > 0
                         ? formatINR(
                             Math.round(
                               selectedBubble.amount / selectedBubble.transactions.length
@@ -497,7 +499,7 @@ export function InteractiveCategoryBubbleCloud({
                       <Ionicons
                         name="receipt-outline"
                         size={28}
-                        color="#64748B"
+                        color={colors.muted}
                       />
                       <Text style={s.emptyTxText}>
                         Default budget allocation for {selectedBubble.name}
@@ -519,7 +521,7 @@ export function InteractiveCategoryBubbleCloud({
                           </Text>
                         </View>
                         <Text style={s.txAmount}>
-                          -{formatINR(tx.amount)}
+                          -{hideBalances ? "••••" : formatINR(tx.amount)}
                         </Text>
                       </View>
                     ))

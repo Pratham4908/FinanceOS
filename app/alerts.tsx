@@ -13,6 +13,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ThemeColors, useTheme } from "@/constants/theme";
 import { safeGoBack } from "@/lib/navigationBack";
+import { saveUserPreferences } from "@/lib/cloud";
 import { readSecureLedger, writeSecureLedger } from "@/lib/secureLedgerStorage";
 import { useFinanceStore } from "@/lib/store";
 
@@ -49,10 +50,12 @@ export default function AlertsScreen() {
       .catch(() => {});
   }, []);
 
-  const updateAlertPref = (key: keyof AlertPrefs, value: boolean) => {
+  const updateAlertPref = async (key: keyof AlertPrefs, value: boolean) => {
     const next = { ...prefs, [key]: value };
     setPrefs(next);
-    void writeSecureLedger(ALERT_PREFS_KEY, next).catch(() => {});
+    await writeSecureLedger(ALERT_PREFS_KEY, next).catch(() => {});
+    void saveUserPreferences({ notificationPrefs: next }).catch(() => {});
+    void refreshAlerts();
   };
 
   const refresh = async () => {
@@ -123,7 +126,7 @@ export default function AlertsScreen() {
           ).map((item) => (
             <View key={item.key} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
               <Text style={[s.msg, { flex: 1, marginTop: 0, color: colors.text, fontWeight: "700" }]}>{item.label}</Text>
-              <Switch value={prefs[item.key]} onValueChange={(val) => updateAlertPref(item.key, val)} />
+              <Switch value={prefs[item.key]} onValueChange={(val) => void updateAlertPref(item.key, val)} />
             </View>
           ))}
         </View>

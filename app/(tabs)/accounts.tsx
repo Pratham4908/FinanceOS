@@ -2,7 +2,6 @@ import { logger } from "@/lib/logger";
 import {useMemo,useState} from "react";
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -21,17 +20,8 @@ import {colors, useTheme, ThemeColors} from "@/constants/theme";
 import {formatCurrency} from "@/lib/finance";
 import {useFinanceStore} from "@/lib/store";
 import {Account,AccountType} from "@/lib/types";
-
-function createAccountId(){
-  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(
-    /[xy]/g,
-    c=>{
-      const r=Math.random()*16|0;
-      const v=c==="x"?r:(r&0x3)|0x8;
-      return v.toString(16);
-    }
-  );
-}
+import {createId} from "@/lib/id";
+import {showAlert,confirmAction} from "@/lib/dialog";
 
 const types:AccountType[]=[
   "bank",
@@ -146,14 +136,14 @@ export default function Accounts(){
 
   const save=()=>{
     if(!name.trim()){
-      Alert.alert("Account name required","Please enter an account name.");
+      showAlert("Account name required","Please enter an account name.");
       return;
     }
 
     const parsed=Number(balance);
 
     if(!Number.isFinite(parsed)){
-      Alert.alert("Invalid balance","Please enter a valid balance.");
+      showAlert("Invalid balance","Please enter a valid balance.");
       return;
     }
 
@@ -167,7 +157,7 @@ export default function Accounts(){
         });
         const isInflow=delta>0;
         void addTransaction({
-          id:createAccountId(),
+          id:createId(),
           accountId:edit.id,
           amount:Number(Math.abs(delta).toFixed(2)),
           type:isInflow?"income":"expense",
@@ -189,7 +179,7 @@ export default function Accounts(){
       }
     }else{
       addAccount({
-        id:createAccountId(),
+        id:createId(),
         name:name.trim(),
         institution:institution.trim()||"Personal",
         type,
@@ -211,48 +201,38 @@ export default function Accounts(){
       Number(useFinanceStore.getState().savingsSweepDestinationAccountId===account.id);
 
     if(linkedTransactions>0&&!linkedRecurring&&!linkedSweeps){
-      Alert.alert(
-        "Keep this account’s history?",
-        `${linkedTransactions} saved transaction(s) still use this account. Archive it to remove it from active balances and payment choices while keeping its history. You can restore it from the Archived filter.`,
-        [
-          {text:"Cancel",style:"cancel"},
-          {text:"Archive account",onPress:()=>{
-            if(!archiveAccount(account.id))Alert.alert("Could not archive account","Update any recurring rules or Savings setup that still uses this account, then try again.");
-          }},
-        ]
-      );
+      void confirmAction({
+        title:"Keep this account’s history?",
+        message:`${linkedTransactions} saved transaction(s) still use this account. Archive it to remove it from active balances and payment choices while keeping its history. You can restore it from the Archived filter.`,
+        confirmLabel:"Archive account",
+      }).then((confirmed)=>{
+        if(!confirmed)return;
+        if(!archiveAccount(account.id))showAlert("Could not archive account","Update any recurring rules or Savings setup that still uses this account, then try again.");
+      });
       return;
     }
 
-    Alert.alert(
-      "Delete account?",
-      `This will remove "${account.name}" from Finance OS.`,
-      [
-        {
-          text:"Cancel",
-          style:"cancel"
-        },
-        {
-          text:"Delete",
-          style:"destructive",
-          onPress:()=>{
-            const removed=deleteAccount(account.id);
-            if(!removed){
-              const references=[];
-              if(linkedTransactions)references.push(`${linkedTransactions} transaction(s)`);
-              if(linkedRecurring)references.push(`${linkedRecurring} recurring rule(s)`);
-              if(linkedSweeps)references.push("Savings automation");
-              Alert.alert(
-                "Account is in use",
-                `${references.join(", ")||"Saved records"} still use this account. Update recurring rules or Savings automation first. Transaction history is kept safe.`
-              );
-            }else{
-              Alert.alert("Account deleted", `${account.name} was removed.`);
-            }
-          }
-        }
-      ]
-    );
+    void confirmAction({
+      title:"Delete account?",
+      message:`This will remove "${account.name}" from Finance OS.`,
+      confirmLabel:"Delete",
+      destructive:true,
+    }).then((confirmed)=>{
+      if(!confirmed)return;
+      const removed=deleteAccount(account.id);
+      if(!removed){
+        const references=[];
+        if(linkedTransactions)references.push(`${linkedTransactions} transaction(s)`);
+        if(linkedRecurring)references.push(`${linkedRecurring} recurring rule(s)`);
+        if(linkedSweeps)references.push("Savings automation");
+        showAlert(
+          "Account is in use",
+          `${references.join(", ")||"Saved records"} still use this account. Update recurring rules or Savings automation first. Transaction history is kept safe.`
+        );
+      }else{
+        showAlert("Account deleted", `${account.name} was removed.`);
+      }
+    });
   };
 
   const showingArchived=filter==="archived";
@@ -263,12 +243,12 @@ export default function Accounts(){
     setRefreshing(true);
 
     try{
-      await Promise.all([
-        refreshAccounts(),
-        triggerFullFinancialSync().catch(() => {}),
-      ]);
+      const syncRes = await triggerFullFinancialSync().catch(() => null);
+      if(!syncRes?.success){
+        await refreshAccounts();
+      }
     }catch{
-      Alert.alert(
+      showAlert(
         "Refresh failed",
         "Finance OS could not refresh your accounts."
       );
@@ -324,14 +304,14 @@ export default function Accounts(){
               onPress={async () => {
                 try {
                   const res = await triggerFullFinancialSync();
-                  Alert.alert(
+                  showAlert(
                     res.success ? "Cloud Sync Complete" : "Sync Not Complete",
                     res.success
                       ? `Synced ${res.accountsSynced ?? 0} local account record(s) with your cloud backup.`
                       : res.message
                   );
                 } catch (err: any) {
-                  Alert.alert("Sync Error", err?.message || "Failed to sync accounts.");
+                  showAlert("Sync Error", err?.message || "Failed to sync accounts.");
                 }
               }}
               disabled={isAutoSyncing}
@@ -608,7 +588,7 @@ export default function Accounts(){
                 <Pressable
                   style={s.editButton}
                   onPress={() => {
-                    if (!restoreAccount(account.id)) Alert.alert("Could not restore account", "Please try again.");
+                    if (!restoreAccount(account.id)) showAlert("Could not restore account", "Please try again.");
                   }}
                   accessibilityRole="button"
                   accessibilityLabel={`Restore ${account.name} to active accounts`}

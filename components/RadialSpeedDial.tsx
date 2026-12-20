@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   Modal,
@@ -9,9 +9,10 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ThemeColors, useTheme } from "@/constants/theme";
+import { triggerHaptic } from "@/lib/haptics";
 
 export interface RadialSpeedDialProps {
   visible: boolean;
@@ -91,9 +92,12 @@ export function RadialSpeedDial({
   onClose,
   onSelectAction,
 }: RadialSpeedDialProps) {
+  const { colors, isLight } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isLight), [colors, isLight]);
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
   const radiusScale = Math.min(1.06, Math.max(0.82, (screenWidth - 108) / 240));
+  const [modalVisible, setModalVisible] = useState(visible);
   const animValue = useRef(new Animated.Value(0)).current;
   const rotateAnim = useRef(new Animated.Value(0)).current;
   const tabBarHeight = 60 + Math.max(insets.bottom, Platform.OS === "android" ? 6 : 10);
@@ -101,7 +105,8 @@ export function RadialSpeedDial({
 
   useEffect(() => {
     if (visible) {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      setModalVisible(true);
+      void triggerHaptic("medium");
 
       Animated.parallel([
         Animated.spring(animValue, {
@@ -117,7 +122,7 @@ export function RadialSpeedDial({
           useNativeDriver: Platform.OS !== "web",
         }),
       ]).start();
-    } else {
+    } else if (modalVisible) {
       Animated.parallel([
         Animated.timing(animValue, {
           toValue: 0,
@@ -129,11 +134,15 @@ export function RadialSpeedDial({
           duration: 180,
           useNativeDriver: Platform.OS !== "web",
         }),
-      ]).start();
+      ]).start(({ finished }) => {
+        if (finished) {
+          setModalVisible(false);
+        }
+      });
     }
-  }, [visible]);
+  }, [visible, modalVisible, animValue, rotateAnim]);
 
-  if (!visible) return null;
+  if (!modalVisible) return null;
 
   const closeButtonRotate = rotateAnim.interpolate({
     inputRange: [0, 1],
@@ -148,7 +157,7 @@ export function RadialSpeedDial({
   return (
     <Modal
       transparent
-      visible={visible}
+      visible={modalVisible}
       animationType="none"
       statusBarTranslucent
       onRequestClose={onClose}
@@ -213,7 +222,7 @@ export function RadialSpeedDial({
                     pressed && { transform: [{ scale: 0.92 }] },
                   ]}
                   onPress={() => {
-                    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    void triggerHaptic("light");
                     onSelectAction(item.id);
                   }}
                   accessibilityRole="button"
@@ -236,7 +245,7 @@ export function RadialSpeedDial({
           <Pressable
             style={styles.closeBtn}
             onPress={() => {
-              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              void triggerHaptic("light");
               onClose();
             }}
             accessibilityRole="button"
@@ -252,7 +261,7 @@ export function RadialSpeedDial({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isLight: boolean) => StyleSheet.create({
   overlay: {
     ...StyleSheet.absoluteFillObject,
     justifyContent: "flex-end",
@@ -260,7 +269,7 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: "#050B14",
+    backgroundColor: isLight ? "rgba(15, 23, 42, 0.72)" : "#050B14",
   },
   fanAnchor: {
     position: "absolute",
@@ -288,19 +297,19 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   labelPill: {
-    backgroundColor: "rgba(15, 23, 42, 0.92)",
+    backgroundColor: isLight ? colors.card : "rgba(15, 23, 42, 0.92)",
     width: 96,
     paddingHorizontal: 6,
     paddingVertical: 3,
     borderRadius: 8,
     marginTop: 4,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.15)",
+    borderColor: isLight ? colors.border : "rgba(255, 255, 255, 0.15)",
   },
   labelText: {
     fontSize: 9.5,
     fontWeight: "800",
-    color: "#FFFFFF",
+    color: isLight ? colors.text : "#FFFFFF",
     letterSpacing: 0.3,
     textAlign: "center",
   },
@@ -308,15 +317,15 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 30,
-    backgroundColor: "#10B981",
+    backgroundColor: colors.green,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#10B981",
+    shadowColor: colors.green,
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.6,
     shadowRadius: 12,
     elevation: 10,
     borderWidth: 3,
-    borderColor: "#064E3B",
+    borderColor: colors.background,
   },
 });

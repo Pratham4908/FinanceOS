@@ -63,7 +63,8 @@ export function LogoReveal({ onFinish, duration = 950 }: LogoRevealProps) {
       }),
     ]).start(() => {
       if (onFinish) {
-        setTimeout(onFinish, 200);
+        const finishTimer = setTimeout(onFinish, 200);
+    return () => clearTimeout(finishTimer);
       }
     });
   }, [duration, onFinish, opacity, scale, wordmarkOpacity, glow, reduceMotion]);

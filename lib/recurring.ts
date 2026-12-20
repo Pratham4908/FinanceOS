@@ -14,25 +14,60 @@ export type RecurringRule={
   active:boolean;
 };
 
+const MAX_CATCHUP_OCCURRENCES = 500;
+const ALLOWED_FREQUENCIES = new Set<RecurringRule["frequency"]>([
+  "weekly",
+  "monthly",
+  "yearly",
+]);
+
+function addMonthsClampedUTC(base: Date, monthsToAdd: number): Date {
+  const year = base.getUTCFullYear();
+  const month = base.getUTCMonth();
+  const day = base.getUTCDate();
+
+  const totalMonths = month + monthsToAdd;
+  const targetYear = year + Math.floor(totalMonths / 12);
+  const targetMonth = ((totalMonths % 12) + 12) % 12;
+  const maxDayInTargetMonth = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+  const clampedDay = Math.min(day, maxDayInTargetMonth);
+
+  return new Date(
+    Date.UTC(
+      targetYear,
+      targetMonth,
+      clampedDay,
+      base.getUTCHours(),
+      base.getUTCMinutes(),
+      base.getUTCSeconds(),
+      base.getUTCMilliseconds()
+    )
+  );
+}
+
 export function nextOccurrence(
   rule:RecurringRule,
   from=new Date()
 ){
   const d=new Date(from);
+  if (Number.isNaN(d.getTime())) {
+    return new Date().toISOString();
+  }
 
   if(rule.frequency==="weekly"){
-    d.setDate(d.getDate()+7);
+    d.setUTCDate(d.getUTCDate()+7);
+    return d.toISOString();
   }
 
   if(rule.frequency==="monthly"){
-    d.setMonth(d.getMonth()+1);
+    return addMonthsClampedUTC(d, 1).toISOString();
   }
 
   if(rule.frequency==="yearly"){
-    d.setFullYear(d.getFullYear()+1);
+    return addMonthsClampedUTC(d, 12).toISOString();
   }
 
-  return d.toISOString();
+  throw new Error(`Unsupported recurring frequency: ${String((rule as any).frequency)}`);
 }
 
 export function materializeDueRules(
@@ -42,7 +77,7 @@ export function materializeDueRules(
   const due:RecurringRule[]=[];
 
   const updated=rules.map(rule=>{
-    if(!rule.active){
+    if(!rule.active || !ALLOWED_FREQUENCIES.has(rule.frequency)){
       return rule;
     }
 
@@ -62,15 +97,21 @@ export function materializeDueRules(
      * We intentionally materialize each occurrence separately
      * instead of jumping directly from the old date to "now".
      */
-    while(nextRun<=now){
+    let count = 0;
+    while(nextRun<=now && count < MAX_CATCHUP_OCCURRENCES){
       due.push({
         ...rule,
         nextRun:nextRun.toISOString()
       });
 
-      nextRun=new Date(
+      const candidate = new Date(
         nextOccurrence(rule,nextRun)
       );
+      if (Number.isNaN(candidate.getTime()) || candidate.getTime() <= nextRun.getTime()) {
+        break;
+      }
+      nextRun = candidate;
+      count += 1;
     }
 
     return {

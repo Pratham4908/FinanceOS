@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   Easing,
@@ -8,8 +8,9 @@ import {
   Text,
   View,
 } from "react-native";
-import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
+import { ThemeColors, useTheme } from "@/constants/theme";
+import { triggerHaptic } from "@/lib/haptics";
 
 export interface MagneticPullRefreshProps {
   onRefresh: () => Promise<void>;
@@ -25,30 +26,59 @@ export function MagneticPullRefresh({
   children,
   refreshing = false,
 }: MagneticPullRefreshProps) {
-  const [isPulling, setIsPulling] = useState(false);
+  const { colors } = useTheme();
+  const s = useMemo(() => createStyles(colors), [colors]);
+  const [_isPulling, setIsPulling] = useState(false);
   const [isRefreshingInternal, setIsRefreshingInternal] = useState(false);
+  const isRefreshingRef = useRef(false);
   const [statusMessage, setStatusMessage] = useState("Pull down to sync...");
   const pullAnim = useRef(new Animated.Value(0)).current;
   const spinAnim = useRef(new Animated.Value(0)).current;
   const hasTriggeredSnap = useRef(false);
+  const spinLoopRef = useRef<Animated.CompositeAnimation | null>(null);
+  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  isRefreshingRef.current = isRefreshingInternal || refreshing;
 
   // Spin animation for magnetic ring during refresh
   const startSpin = () => {
+    spinLoopRef.current?.stop();
     spinAnim.setValue(0);
-    Animated.loop(
+    const loop = Animated.loop(
       Animated.timing(spinAnim, {
         toValue: 1,
         duration: 900,
         easing: Easing.linear,
         useNativeDriver: Platform.OS !== "web",
       })
-    ).start();
+    );
+    spinLoopRef.current = loop;
+    loop.start();
   };
 
   const stopSpin = () => {
+    spinLoopRef.current?.stop();
+    spinLoopRef.current = null;
     spinAnim.stopAnimation();
     spinAnim.setValue(0);
   };
+
+  useEffect(() => {
+    if (refreshing && !isRefreshingInternal) {
+      setStatusMessage("Synchronizing...");
+      startSpin();
+    } else if (!refreshing && !isRefreshingInternal) {
+      stopSpin();
+    }
+  }, [refreshing, isRefreshingInternal]);
+
+  useEffect(() => {
+    return () => {
+      if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
+      spinLoopRef.current?.stop();
+      pullAnim.stopAnimation();
+    };
+  }, []);
 
   const spinInterpolation = spinAnim.interpolate({
     inputRange: [0, 1],
@@ -60,14 +90,14 @@ export function MagneticPullRefresh({
       onStartShouldSetPanResponder: () => false,
       onMoveShouldSetPanResponder: (_, gestureState) => {
         // Only activate if dragging downward from near the top
-        return gestureState.dy > 8 && Math.abs(gestureState.dx) < 16 && !isRefreshingInternal;
+        return gestureState.dy > 8 && Math.abs(gestureState.dx) < 16 && !isRefreshingRef.current;
       },
       onPanResponderGrant: () => {
         setIsPulling(true);
         hasTriggeredSnap.current = false;
       },
       onPanResponderMove: (_, gestureState) => {
-        if (gestureState.dy <= 0 || isRefreshingInternal) return;
+        if (gestureState.dy <= 0 || isRefreshingRef.current) return;
 
         // Apply magnetic spring resistance (logarithmic decay)
         const resistance = 0.52;
@@ -82,7 +112,7 @@ export function MagneticPullRefresh({
           setStatusMessage("Release to Sync!");
           if (!hasTriggeredSnap.current) {
             hasTriggeredSnap.current = true;
-            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+            void triggerHaptic("heavy");
           }
         }
       },
@@ -90,8 +120,9 @@ export function MagneticPullRefresh({
         setIsPulling(false);
         const pullDistance = gestureState.dy * 0.52;
 
-        if (pullDistance >= PULL_THRESHOLD && !isRefreshingInternal) {
+        if (pullDistance >= PULL_THRESHOLD && !isRefreshingRef.current) {
           // Snap to refresh position
+          isRefreshingRef.current = true;
           setIsRefreshingInternal(true);
           setStatusMessage("Synchronizing balances & SMS...");
           startSpin();
@@ -100,24 +131,26 @@ export function MagneticPullRefresh({
             toValue: 65,
             friction: 7,
             tension: 40,
-            useNativeDriver: Platform.OS !== "web",
+            useNativeDriver: false,
           }).start();
 
           try {
             await onRefresh();
             setStatusMessage("Sync Complete ✨");
-            void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            void triggerHaptic("success");
           } catch {
             setStatusMessage("Sync error");
           } finally {
-            setTimeout(() => {
+            if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
+            resetTimerRef.current = setTimeout(() => {
               stopSpin();
+              isRefreshingRef.current = false;
               setIsRefreshingInternal(false);
               Animated.spring(pullAnim, {
                 toValue: 0,
                 friction: 8,
                 tension: 50,
-                useNativeDriver: Platform.OS !== "web",
+                useNativeDriver: false,
               }).start();
             }, 600);
           }
@@ -127,7 +160,7 @@ export function MagneticPullRefresh({
             toValue: 0,
             friction: 8,
             tension: 50,
-            useNativeDriver: Platform.OS !== "web",
+            useNativeDriver: false,
           }).start();
         }
       },
@@ -137,7 +170,7 @@ export function MagneticPullRefresh({
           toValue: 0,
           friction: 8,
           tension: 50,
-          useNativeDriver: Platform.OS !== "web",
+          useNativeDriver: false,
         }).start();
       },
     })
@@ -196,7 +229,7 @@ export function MagneticPullRefresh({
                   : "arrow-down"
               }
               size={18}
-              color={hasTriggeredSnap.current ? "#34D399" : "#10B981"}
+              color={hasTriggeredSnap.current ? colors.primary : colors.green}
             />
           </View>
         </Animated.View>
@@ -219,7 +252,7 @@ export function MagneticPullRefresh({
   );
 }
 
-const s = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   container: {
     flex: 1,
     position: "relative",
@@ -246,20 +279,20 @@ const s = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: "rgba(16, 185, 129, 0.2)",
+    backgroundColor: colors.lightGreen,
     borderWidth: 1,
-    borderColor: "rgba(16, 185, 129, 0.4)",
+    borderColor: colors.green,
   },
   magneticRing: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: "#0F172A",
+    backgroundColor: colors.card,
     borderWidth: 2,
-    borderColor: "#10B981",
+    borderColor: colors.green,
     justifyContent: "center",
     alignItems: "center",
-    shadowColor: "#10B981",
+    shadowColor: colors.green,
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.6,
     shadowRadius: 8,
@@ -268,7 +301,7 @@ const s = StyleSheet.create({
   statusText: {
     fontSize: 11,
     fontWeight: "800",
-    color: "#34D399",
+    color: colors.green,
     marginTop: 6,
     letterSpacing: 0.3,
   },

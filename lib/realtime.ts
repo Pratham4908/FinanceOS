@@ -3,7 +3,10 @@ import {supabase} from "./supabase";
 import {persistCurrentStoreState,useFinanceStore} from "./store";
 import {
   normalizeAccount,
-  normalizeTransaction
+  normalizeBudget,
+  normalizeDocument,
+  normalizeFixedDeposit,
+  normalizeTransaction,
 } from "./normalize";
 import {
   setRealtimeStatus
@@ -39,7 +42,7 @@ export function subscribeToFinanceChanges(
 
         if(!row?.id)return;
 
-        if(payload.eventType==="DELETE"){
+        if(payload.eventType==="DELETE" || row.is_deleted===true){
 
           useFinanceStore.setState({
             transactions:
@@ -121,14 +124,25 @@ export function subscribeToFinanceChanges(
           const account=
             normalizeAccount(row);
 
-          useFinanceStore.setState({
-            accounts:[
-              account,
-              ...state.accounts.filter(
-                x=>x.id!==account.id
-              )
-            ]
-          });
+          if(account.archived){
+            useFinanceStore.setState({
+              accounts:state.accounts.filter(x=>x.id!==account.id),
+              archivedAccounts:[
+                account,
+                ...(state.archivedAccounts||[]).filter(x=>x.id!==account.id)
+              ]
+            });
+          }else{
+            useFinanceStore.setState({
+              accounts:[
+                account,
+                ...state.accounts.filter(
+                  x=>x.id!==account.id
+                )
+              ],
+              archivedAccounts:(state.archivedAccounts||[]).filter(x=>x.id!==account.id)
+            });
+          }
           void persistCurrentStoreState().catch(()=>{});
 
         }
@@ -165,12 +179,7 @@ export function subscribeToFinanceChanges(
 
           if(!row.user_id)return;
 
-          const budget={
-            id:String(row.id),
-            category:String(row.category||"Other"),
-            monthlyLimit:Number(row.monthly_limit||0),
-            rollover:Boolean(row.rollover)
-          };
+          const budget=normalizeBudget(row);
 
           const existingIndex=
             state.budgets.findIndex(
@@ -201,6 +210,42 @@ export function subscribeToFinanceChanges(
           void persistCurrentStoreState().catch(()=>{});
 
           logger.info("REALTIME BUDGET UPSERT");
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event:"*", schema:"public", table:"fixed_deposits" },
+        payload=>{
+          const state=useFinanceStore.getState();
+          const row:any=payload.new||payload.old;
+          if(!row?.id)return;
+          if(payload.eventType==="DELETE"){
+            useFinanceStore.setState({ fixedDeposits:(state.fixedDeposits||[]).filter(x=>x.id!==row.id) });
+            void persistCurrentStoreState().catch(()=>{});
+            return;
+          }
+          if(!row.user_id)return;
+          const fd=normalizeFixedDeposit(row);
+          useFinanceStore.setState({ fixedDeposits:[fd, ...(state.fixedDeposits||[]).filter(x=>x.id!==fd.id)] });
+          void persistCurrentStoreState().catch(()=>{});
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event:"*", schema:"public", table:"documents" },
+        payload=>{
+          const state=useFinanceStore.getState();
+          const row:any=payload.new||payload.old;
+          if(!row?.id)return;
+          if(payload.eventType==="DELETE"){
+            useFinanceStore.setState({ documents:(state.documents||[]).filter(x=>x.id!==row.id) });
+            void persistCurrentStoreState().catch(()=>{});
+            return;
+          }
+          if(!row.user_id)return;
+          const doc=normalizeDocument(row);
+          useFinanceStore.setState({ documents:[doc, ...(state.documents||[]).filter(x=>x.id!==doc.id)] });
+          void persistCurrentStoreState().catch(()=>{});
         }
       )
     .subscribe((status,error)=>{

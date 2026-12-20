@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   ActivityIndicator,
-  Alert,
   Animated,
   Modal,
   Platform,
@@ -14,9 +13,10 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { useTheme, ThemeColors } from "@/constants/theme";
+import { showAlert } from "@/lib/dialog";
+import { triggerHaptic } from "@/lib/haptics";
 import { useFinanceStore } from "@/lib/store";
 import { APP_TOUR_ROUTES, APP_TOUR_STEPS } from "@/lib/appTour";
 import { BrandLogo } from "./BrandLogo";
@@ -93,14 +93,14 @@ export function OnboardingModal({ visible }: OnboardingModalProps) {
       await completeOnboarding();
       setCurrentStep(0);
     } catch {
-      Alert.alert("Tour not saved", "FinanceOS could not save this preference. You can close the tour and try again later.");
+      showAlert("Tour not saved", "FinanceOS could not save this preference. You can close the tour and try again later.");
     } finally {
       setFinishing(false);
     }
   };
 
   const goNext = () => {
-    void Haptics.selectionAsync().catch(() => {});
+    void triggerHaptic("selection");
     if (currentStep < APP_TOUR_STEPS.length - 1) {
       setCurrentStep((index) => Math.min(index + 1, APP_TOUR_STEPS.length - 1));
       AccessibilityInfo.announceForAccessibility(`${APP_TOUR_STEPS[currentStep + 1].title}. Step ${currentStep + 2} of ${APP_TOUR_STEPS.length}.`);
@@ -110,7 +110,7 @@ export function OnboardingModal({ visible }: OnboardingModalProps) {
   };
 
   const goBack = () => {
-    void Haptics.selectionAsync().catch(() => {});
+    void triggerHaptic("selection");
     setCurrentStep((index) => Math.max(0, index - 1));
   };
 

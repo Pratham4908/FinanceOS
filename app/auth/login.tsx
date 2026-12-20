@@ -16,7 +16,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ThemeColors, useTheme } from "@/constants/theme";
 import { supabase } from "@/lib/supabase";
-import { useFinanceStore } from "@/lib/store";
+import { useFinanceStore, getActiveUserId } from "@/lib/store";
 import { BrandLogo } from "@/components/BrandLogo";
 import { resolveAuthRouteIdentity } from "@/lib/authPrefill";
 import {
@@ -95,9 +95,14 @@ export default function Login() {
       try {
         const data = await signInWithEmail(trimmedEmail, password);
         if (data?.user?.id) {
-          useFinanceStore.getState().clearUserData();
-          await useFinanceStore.getState().hydrate(data.user.id);
-          void useFinanceStore.getState().refreshTransactions();
+          const prevUid = getActiveUserId();
+          if (prevUid && prevUid !== data.user.id) {
+            useFinanceStore.getState().clearUserData();
+          }
+          if (getActiveUserId() !== data.user.id || !useFinanceStore.getState().hydrated) {
+            await useFinanceStore.getState().hydrate(data.user.id);
+            void useFinanceStore.getState().refreshTransactions();
+          }
         }
         setLoading(false);
         router.replace("/(tabs)/home");
@@ -127,9 +132,14 @@ export default function Login() {
         const formatted = normalizePhone(cleanPhone);
         const data = await signInWithPhone(formatted, password);
         if (data?.user?.id) {
-          useFinanceStore.getState().clearUserData();
-          await useFinanceStore.getState().hydrate(data.user.id);
-          void useFinanceStore.getState().refreshTransactions();
+          const prevUid = getActiveUserId();
+          if (prevUid && prevUid !== data.user.id) {
+            useFinanceStore.getState().clearUserData();
+          }
+          if (getActiveUserId() !== data.user.id || !useFinanceStore.getState().hydrated) {
+            await useFinanceStore.getState().hydrate(data.user.id);
+            void useFinanceStore.getState().refreshTransactions();
+          }
         }
         setLoading(false);
         router.replace("/(tabs)/home");
@@ -223,9 +233,14 @@ export default function Login() {
       }
 
       if (data?.user?.id) {
-        useFinanceStore.getState().clearUserData();
-        await useFinanceStore.getState().hydrate(data.user.id);
-        void useFinanceStore.getState().refreshTransactions();
+        const prevUid = getActiveUserId();
+        if (prevUid && prevUid !== data.user.id) {
+          useFinanceStore.getState().clearUserData();
+        }
+        if (getActiveUserId() !== data.user.id || !useFinanceStore.getState().hydrated) {
+          await useFinanceStore.getState().hydrate(data.user.id);
+          void useFinanceStore.getState().refreshTransactions();
+        }
       }
       setLoading(false);
       router.replace("/(tabs)/home");

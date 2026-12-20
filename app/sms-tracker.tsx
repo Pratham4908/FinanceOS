@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Alert,
   PermissionsAndroid,
   Platform,
   Pressable,
@@ -11,6 +10,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { showAlert } from "@/lib/dialog";
 import * as Clipboard from "expo-clipboard";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
@@ -132,7 +132,7 @@ export default function SMSTrackerScreen() {
       const saved = await updateSmsAutoImportPreferences({ enabled });
       setAutoImportEnabled(saved.enabled);
     } catch {
-      Alert.alert("Setting not saved", "Automatic import could not be changed. Please try again.");
+      showAlert("Setting not saved", "Automatic import could not be changed. Please try again.");
     } finally {
       setAutoImportUpdating(false);
     }
@@ -179,7 +179,7 @@ export default function SMSTrackerScreen() {
     if (loadingNotifications) return;
     const refreshed = await refreshNotifications();
     if (!refreshed) {
-      Alert.alert("Sync unavailable", "Finance messages could not be refreshed. Existing saved alerts have been kept; check Android access and try again.");
+      showAlert("Sync unavailable", "Finance messages could not be refreshed. Existing saved alerts have been kept; check Android access and try again.");
       return;
     }
 
@@ -189,21 +189,21 @@ export default function SMSTrackerScreen() {
         imported = await processCapturedFinanceMessages();
         const refreshedAfterImport = await refreshNotifications();
         if (!refreshedAfterImport) {
-          Alert.alert("Sync partly complete", `${imported} completed transaction${imported === 1 ? " was" : "s were"} added. Some captured alerts are still available for review.`);
+          showAlert("Sync partly complete", `${imported} completed transaction${imported === 1 ? " was" : "s were"} added. Some captured alerts are still available for review.`);
           return;
         }
       } catch {
         setNotificationError(true);
-        Alert.alert("Sync needs review", "The captured messages are still saved. FinanceOS could not finish automatic import, so please review them here.");
+        showAlert("Sync needs review", "The captured messages are still saved. FinanceOS could not finish automatic import, so please review them here.");
         return;
       }
-      Alert.alert("Sync complete", imported > 0
+      showAlert("Sync complete", imported > 0
         ? `${imported} completed transaction${imported === 1 ? " was" : "s were"} added. Unclear or unmatched messages remain for review.`
         : "Captured messages were checked. Unclear or unmatched messages remain for review.");
       return;
     }
 
-    Alert.alert("Messages refreshed", "Newly captured finance alerts are ready for review. Automatic import is off.");
+    showAlert("Messages refreshed", "Newly captured finance alerts are ready for review. Automatic import is off.");
   };
 
   useEffect(() => {
@@ -219,7 +219,7 @@ export default function SMSTrackerScreen() {
     if (alert) {
       setClipboardAlert(alert);
     } else {
-      Alert.alert(
+      showAlert(
         "Clipboard Checked",
         "No transaction SMS or UPI alert detected on your clipboard. Copy a bank/UPI message or use a sample bank preset below."
       );
@@ -240,9 +240,9 @@ export default function SMSTrackerScreen() {
     try {
       await removeCapturedFinanceNotifications(duplicateIds);
       setCapturedNotifications((items) => items.filter((item) => !duplicateIds.includes(item.id)));
-      Alert.alert("Queue Cleaned", `Removed ${duplicateIds.length} already-recorded alert${duplicateIds.length === 1 ? "" : "s"}.`);
+      showAlert("Queue Cleaned", `Removed ${duplicateIds.length} already-recorded alert${duplicateIds.length === 1 ? "" : "s"}.`);
     } catch {
-      Alert.alert("Cleanup Failed", "Could not remove recorded alerts right now. Please try again.");
+      showAlert("Cleanup Failed", "Could not remove recorded alerts right now. Please try again.");
     }
   };
 
@@ -263,18 +263,18 @@ export default function SMSTrackerScreen() {
       if (pendingNotification && unconfirmedIds.includes(pendingNotification.id)) {
         setPendingNotification(null);
       }
-      Alert.alert(
+      showAlert(
         "Non-Transaction Alerts Removed",
         `Dismissed ${unconfirmedIds.length} promotional or unconfirmed alert${unconfirmedIds.length === 1 ? "" : "s"}.`
       );
     } catch {
-      Alert.alert("Cleanup Failed", "Could not clear non-transaction alerts right now. Please try again.");
+      showAlert("Cleanup Failed", "Could not clear non-transaction alerts right now. Please try again.");
     }
   };
 
   const handleParseInput = () => {
     if (!inputText.trim()) {
-      Alert.alert("Empty Text", "Please paste one or more transactional SMS messages.");
+      showAlert("Empty Text", "Please paste one or more transactional SMS messages.");
       return;
     }
     if (pendingNotification) {
@@ -295,7 +295,7 @@ export default function SMSTrackerScreen() {
       if (inspection.parsed) {
         setParsedList([inspection.parsed]);
       } else {
-        Alert.alert(
+        showAlert(
           `Ignored (${inspection.messageClass.toUpperCase()})`,
           inspection.reason || "Could not detect a completed financial transaction."
         );
@@ -306,6 +306,8 @@ export default function SMSTrackerScreen() {
   };
 
   const handleImportItem = async (alert: ParsedSMSAlert) => {
+    if (importing || importedIds.has(alert.id)) return;
+    setImporting(true);
     try {
       const res = await importParsedSMSAlert(
         alert,
@@ -323,13 +325,15 @@ export default function SMSTrackerScreen() {
       }
       if (res.isDuplicate) {
         setImportedIds((prev) => new Set(prev).add(alert.id));
-        Alert.alert("Already Recorded", `This transaction${alert.referenceNo ? ` (${alert.referenceNo})` : ""} is already saved in your ledger.${queueCleanupFailed ? " The captured alert remains in the review queue." : ""}`);
+        showAlert("Already Recorded", `This transaction${alert.referenceNo ? ` (${alert.referenceNo})` : ""} is already saved in your ledger.${queueCleanupFailed ? " The captured alert remains in the review queue." : ""}`);
       } else {
         setImportedIds((prev) => new Set(prev).add(alert.id));
-        Alert.alert("Added to Ledger", `Saved ${alert.merchant} for ${formatINR(alert.amount)} in this app.${queueCleanupFailed ? " The captured alert remains in the review queue." : ""}`);
+        showAlert("Added to Ledger", `Saved ${alert.merchant} for ${formatINR(alert.amount)} in this app.${queueCleanupFailed ? " The captured alert remains in the review queue." : ""}`);
       }
     } catch (e: any) {
-      Alert.alert("Import Error", e?.message || "Could not save transaction");
+      showAlert("Import Error", e?.message || "Could not save transaction");
+    } finally {
+      setImporting(false);
     }
   };
 
@@ -362,12 +366,12 @@ export default function SMSTrackerScreen() {
         setInputText("");
         setPendingNotification(null);
       }
-      Alert.alert(
+      showAlert(
         "Batch Complete",
         `Imported ${result.importedCount}; skipped ${result.duplicateCount} duplicate(s); could not save ${result.failedCount}.${queueCleanupFailed ? " Some saved alerts remain in the review queue." : ""}`
       );
     } catch {
-      Alert.alert("Import Failed", "Some messages could not be saved. Check that you have an account in Finance OS and try again.");
+      showAlert("Import Failed", "Some messages could not be saved. Check that you have an account in Finance OS and try again.");
     } finally {
       setImporting(false);
     }
@@ -384,7 +388,7 @@ export default function SMSTrackerScreen() {
     });
     setParsedList(parsed ? [parsed] : []);
     if (!parsed) {
-      Alert.alert(
+      showAlert(
         "Not added to your ledger",
         "FinanceOS could not confirm a completed transaction in this alert, so it was not imported. If it is a real transaction, check the message and account before saving; otherwise dismiss it."
       );
@@ -397,7 +401,7 @@ export default function SMSTrackerScreen() {
       setCapturedNotifications((items) => items.filter((item) => item.id !== id));
       if (pendingNotification?.id === id) setPendingNotification(null);
     } catch {
-      Alert.alert("Alert not removed", "FinanceOS could not update the saved review queue. Try again.");
+      showAlert("Alert not removed", "FinanceOS could not update the saved review queue. Try again.");
     }
   };
 
@@ -409,12 +413,12 @@ export default function SMSTrackerScreen() {
       const summary = await runManualSmsResync();
       await refreshNotifications();
       await loadRulesAndDiagnostics();
-      Alert.alert(
+      showAlert(
         "Manual Resync Complete",
         summary.logEntry.message
       );
     } catch {
-      Alert.alert("Resync Failed", "Could not finish resynchronizing captured SMS alerts.");
+      showAlert("Resync Failed", "Could not finish resynchronizing captured SMS alerts.");
     } finally {
       setResyncing(false);
     }
@@ -427,7 +431,7 @@ export default function SMSTrackerScreen() {
       setSenderRules(updated);
       setNewTrustedSender("");
     } catch (e: any) {
-      Alert.alert("Invalid Sender", e?.message || "Enter a valid sender ID.");
+      showAlert("Invalid Sender", e?.message || "Enter a valid sender ID.");
     }
   };
 
@@ -438,7 +442,7 @@ export default function SMSTrackerScreen() {
       setSenderRules(updated);
       setNewBlockedSender("");
     } catch (e: any) {
-      Alert.alert("Invalid Sender", e?.message || "Enter a valid sender ID.");
+      showAlert("Invalid Sender", e?.message || "Enter a valid sender ID.");
     }
   };
 

@@ -58,6 +58,17 @@ class FinanceVoiceForegroundService : Service() {
         return START_STICKY
       }
       ACTION_RESUME, ACTION_START -> {
+        if (!PipeSpeechTranscriber.canUsePipe()) {
+          setShouldRunInBackground(this, false)
+          updateState(
+            this,
+            running = false,
+            paused = false,
+            error = "Background continuous VAD requires Android 13 or newer. Use Foreground Voice Entry on this device."
+          )
+          stopSelf()
+          return START_NOT_STICKY
+        }
         if (!hasAudioPermission()) {
           setShouldRunInBackground(this, false)
           updateState(this, running = false, paused = false, error = "Microphone permission not granted.")
@@ -204,7 +215,7 @@ class FinanceVoiceForegroundService : Service() {
     isPausedState = false
     stopContinuousDetector()
     updateStateSync(this, running = false, paused = false, error = null)
-    stopForeground(STOP_FOREGROUND_REMOVE)
+    ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
     stopSelf()
   }
 

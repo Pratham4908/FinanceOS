@@ -3,7 +3,7 @@ import path from 'node:path';
 
 function walk(dir, out = []) {
   for (const name of fs.readdirSync(dir)) {
-    if (['node_modules', '.git', '.expo', 'dist', 'build'].includes(name)) continue;
+    if (['node_modules', '.git', '.expo', 'dist', 'build', 'android', 'ios'].includes(name) || name.startsWith('dist-')) continue;
     const p = path.join(dir, name);
     if (fs.statSync(p).isDirectory()) walk(p, out);
     else if (/\.(tsx|ts|jsx|js)$/.test(name)) out.push(p);

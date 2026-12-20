@@ -344,6 +344,7 @@ export async function saveAccount(account:any){
     balance:Number(account?.balance||0),
     currency:account?.currency||"INR",
     connected:!!account?.connected,
+    archived:!!account?.archived,
     last_synced_at:account?.lastSyncedAt||null
   };
 
@@ -430,21 +431,15 @@ export async function resolveCloudAccountId(
     logger.warn("Account self-resolution fallback notice:");
   }
 
-  // Graceful resolution: if local ID looks like a UUID, return it
+  // If this looks like a valid UUID, preserve it directly without generating a fake fallback
   if (isUuid(localId)) {
     cloudAccountIds.set(localId, localId);
     return localId;
   }
 
-  // Deterministic RFC-compliant v4-style hex fallback UUID (only hex digits 0-9a-f)
-  let hash = 2166136261;
-  for (let i = 0; i < localId.length; i++) {
-    hash = Math.imul(hash ^ localId.charCodeAt(i), 16777619) >>> 0;
-  }
-  const hexTail = `${hash.toString(16).padStart(8, "0")}${(hash ^ 0x5f3759df).toString(16).padStart(4, "0")}`.slice(0, 12);
-  const fallbackUuid = `00000000-0000-4000-8000-${hexTail}`;
-  cloudAccountIds.set(localId, fallbackUuid);
-  return fallbackUuid;
+  throw new Error(
+    `Cloud account UUID not resolved for local account ${localId}`
+  );
 }
 
 
@@ -499,11 +494,13 @@ export async function saveBudget(budget:any){
    * When the local ID is not a UUID, omit it and let
    * Supabase generate a UUID.
    */
+  const rollover = Boolean(budget.rollover);
   const row:any={
     user_id:uid,
     category:budget.category,
     monthly_limit:budget.monthlyLimit,
-    rollover:budget.rollover??false
+    rollover,
+    unused_action:budget.unusedAction ?? (rollover ? "carry_over" : "none"),
   };
 
   if(isUuid(budget?.id)){
@@ -970,7 +967,7 @@ export async function saveTransaction(t:any){
 
   logger.info("FINANCE SAVE TRANSACTION BEFORE ACCOUNT RESOLUTION");
 
-  const cloudAccountId=
+  let cloudAccountId=
     await resolveCloudAccountId(
       String(t.accountId)
     );
@@ -993,9 +990,14 @@ export async function saveTransaction(t:any){
     amount:t.amount,
     type:t.type,
     category:t.category??null,
+    subcategory:t.subcategory??null,
     merchant:t.merchant??null,
     description:t.note??null,
+    note:t.note??null,
+    receipt_uri:t.receiptUri??null,
     payment_method:t.paymentMethod??null,
+    currency:t.currency??"INR",
+    tags:Array.isArray(t.tags)?t.tags:[],
     transaction_date:t.date,
     source:t.source,
     external_id:t.externalId??null
@@ -1009,7 +1011,9 @@ export async function saveTransaction(t:any){
 
   const response=await supabase!
     .from("transactions")
-    .upsert(row);
+    .upsert(row)
+    .select("id")
+    .single();
 
   logger.info("FINANCE SAVE TRANSACTION AFTER SUPABASE UPSERT");
 
@@ -1017,20 +1021,27 @@ export async function saveTransaction(t:any){
     logger.error("SAVE TRANSACTION SUPABASE ERROR");
 
     if (String(response.error.message || "").includes("transactions_account_id_fkey")) {
-      try {
-        const { useFinanceStore } = await import("./store");
-        const acc = useFinanceStore.getState().accounts.find(a => a.id === t.accountId);
-        if (acc) {
-          logger.info("Self-healing missing parent account for transaction:");
-          await saveAccount(acc);
-          const retryRes = await supabase!.from("transactions").upsert(row);
-          if (!retryRes.error) {
-            logger.info("Successfully self-healed and saved transaction after account provisioning");
-            return;
-          }
+      const { useFinanceStore } = await import("./store");
+      const acc =
+        useFinanceStore.getState().accounts.find(a => a.id === t.accountId) ||
+        useFinanceStore.getState().archivedAccounts?.find(a => a.id === t.accountId);
+      if (acc) {
+        logger.info("Self-healing missing parent account for transaction:");
+        const savedAccount = await saveAccount(acc);
+        if (savedAccount?.cloudId) {
+          cloudAccountId = savedAccount.cloudId;
+          row.account_id = savedAccount.cloudId;
         }
-      } catch (selfHealErr) {
-        logger.warn("Self heal account error:");
+        const retryRes = await supabase!.from("transactions").upsert(row).select("id").single();
+        if (!retryRes.error) {
+          const localId = String(t?.id || "");
+          const retryCloudId = retryRes.data?.id ? String(retryRes.data.id) : localId;
+          if (isUuid(retryCloudId)) {
+            rememberCloudEntityId("transaction", localId, retryCloudId);
+          }
+          logger.info("Successfully self-healed and saved transaction after account provisioning");
+          return { localId, cloudId: retryCloudId };
+        }
       }
     }
 
@@ -1039,19 +1050,23 @@ export async function saveTransaction(t:any){
 
   const localId=String(t?.id||"");
 
-  let cloudId=localId;
+  let cloudId=response.data?.id?String(response.data.id):localId;
 
   if(!isUuid(cloudId)){
-    const lookup=await supabase!
+    let lookupQuery=supabase!
       .from("transactions")
       .select("id")
       .eq("user_id",uid)
       .eq("account_id",cloudAccountId)
       .eq("amount",t.amount)
       .eq("transaction_date",t.date)
-      .eq("type",t.type)
-      .eq("external_id",t.externalId??null)
-      .limit(1);
+      .eq("type",t.type);
+
+    lookupQuery = t.externalId
+      ? lookupQuery.eq("external_id", t.externalId)
+      : lookupQuery.is("external_id", null);
+
+    const lookup=await lookupQuery.limit(1);
 
     if(lookup.error)throw lookup.error;
 
@@ -1103,6 +1118,113 @@ export async function deleteTransaction(id:string){
   logger.info("DELETE TRANSACTION CLOUD RESULT");
 }
 
+export async function saveFixedDeposit(fd: any) {
+  const uid = await userId();
+  if (!uid) return;
+  const row: any = {
+    user_id: uid,
+    bank_name: String(fd.bankName || "Bank"),
+    account_number_last4: fd.accountNumber ?? null,
+    deposit_amount: Number(fd.depositAmount || 0),
+    interest_rate: Number(fd.interestRate || 0),
+    compounding_frequency: fd.compoundingFrequency || "quarterly",
+    start_date: normalizeDate(fd.startDate) || new Date().toISOString().slice(0, 10),
+    tenure_months: Number(fd.tenureMonths || 12),
+    maturity_date: normalizeDate(fd.maturityDate) || new Date().toISOString().slice(0, 10),
+    maturity_amount: Number(fd.maturityAmount || 0),
+    periodic_payout_amount: fd.periodicPayoutAmount ?? null,
+    auto_renewal: Boolean(fd.autoRenewal),
+    payout_option: fd.payoutOption || "cumulative",
+    tax_saver_80c: Boolean(fd.taxSaver80C),
+    notes: fd.notes ?? null,
+  };
+  if (isUuid(fd?.id)) row.id = String(fd.id);
+  const { data, error } = await supabase!.from("fixed_deposits").upsert(row).select("id").single();
+  if (error) throw error;
+  const localId = String(fd?.id || "");
+  const cloudId = String(data.id);
+  rememberCloudEntityId("fixed_deposit", localId, cloudId);
+  return { localId, cloudId };
+}
+
+export async function deleteFixedDeposit(id: string) {
+  const uid = await userId();
+  if (!uid) return;
+  const cloudId = await resolveCloudEntityId("fixed_deposit", id);
+  const { error } = await supabase!.from("fixed_deposits").delete().eq("id", cloudId).eq("user_id", uid);
+  if (error) throw error;
+}
+
+export async function saveSavingsSweep(sweep: any) {
+  const uid = await userId();
+  if (!uid) return;
+  const destinationCloudId = sweep?.destinationAccountId
+    ? await resolveCloudAccountId(String(sweep.destinationAccountId))
+    : null;
+  const row: any = {
+    user_id: uid,
+    sweep_month: String(sweep.month),
+    swept_at: sweep.sweptAt || new Date().toISOString(),
+    total_swept: Number(sweep.totalSwept || 0),
+    breakdown: Array.isArray(sweep.breakdown) ? sweep.breakdown : [],
+    destination_account_id: destinationCloudId,
+  };
+  if (isUuid(sweep?.id)) row.id = String(sweep.id);
+  const { data, error } = await supabase!
+    .from("savings_sweeps")
+    .upsert(row, { onConflict: "user_id,sweep_month" })
+    .select("id")
+    .single();
+  if (error) throw error;
+  const localId = String(sweep?.id || "");
+  const cloudId = String(data.id);
+  rememberCloudEntityId("savings_sweep", localId, cloudId);
+  return { localId, cloudId };
+}
+
+export async function saveDocument(doc: any) {
+  const uid = await userId();
+  if (!uid) return;
+  const row: any = {
+    user_id: uid,
+    title: String(doc.name || "Document"),
+    category: String(doc.category || "General"),
+    mime_type: doc.mimeType ?? null,
+    storage_path: doc.uri ?? null,
+    file_size: doc.size ?? null,
+  };
+  if (isUuid(doc?.id)) row.id = String(doc.id);
+  const { data, error } = await supabase!.from("documents").upsert(row).select("id").single();
+  if (error) throw error;
+  const localId = String(doc?.id || "");
+  const cloudId = String(data.id);
+  rememberCloudEntityId("document", localId, cloudId);
+  return { localId, cloudId };
+}
+
+export async function deleteDocument(id: string) {
+  const uid = await userId();
+  if (!uid) return;
+  const cloudId = await resolveCloudEntityId("document", id);
+  const { error } = await supabase!.from("documents").delete().eq("id", cloudId).eq("user_id", uid);
+  if (error) throw error;
+}
+
+export async function saveUserPreferences(prefs: {
+  themeMode?: string;
+  hideBalances?: boolean;
+  notificationPrefs?: Record<string, any>;
+}) {
+  const uid = await userId();
+  if (!uid) return;
+  const row: Record<string, any> = { user_id: uid };
+  if (prefs.themeMode !== undefined) row.theme_mode = prefs.themeMode;
+  if (prefs.hideBalances !== undefined) row.hide_balances = Boolean(prefs.hideBalances);
+  if (prefs.notificationPrefs !== undefined) row.notification_prefs = prefs.notificationPrefs;
+  const { error } = await supabase!.from("user_preferences").upsert(row);
+  if (error) throw error;
+}
+
 export async function pullAll(uid?:string){
 
   logger.info("FINANCE PULLALL ENTERED");
@@ -1126,7 +1248,7 @@ export async function pullAll(uid?:string){
     return null;
   }
 
-  const tables=[
+  const coreTables=[
     "accounts",
     "transactions",
     "assets",
@@ -1137,9 +1259,17 @@ export async function pullAll(uid?:string){
     "recurring_rules"
   ] as const;
 
+  const optionalV2Tables=[
+    "investment_transactions",
+    "fixed_deposits",
+    "savings_sweeps",
+    "documents",
+    "user_preferences"
+  ] as const;
+
   const out:any={};
 
-  for(const table of tables){
+  for(const table of coreTables){
 
     const startedAt=Date.now();
 
@@ -1225,6 +1355,32 @@ export async function pullAll(uid?:string){
     }
   }
 
+  for(const table of optionalV2Tables){
+    try{
+      const {data,error}=await supabase!
+        .from(table)
+        .select("*")
+        .eq("user_id",resolvedUid);
+      if(error){
+        const msg=String(error.message||"");
+        if(msg.includes("does not exist")||msg.includes("schema cache")){
+          out[table]=[];
+          continue;
+        }
+        throw error;
+      }
+      out[table]=data??[];
+    }catch(error:any){
+      const msg=String(error?.message||"");
+      if(msg.includes("does not exist")||msg.includes("schema cache")){
+        out[table]=[];
+      }else{
+        logger.warn(`Optional table pull failed (${table})`);
+        out[table]=[];
+      }
+    }
+  }
+
   logger.info("FINANCE PULLALL ALL TABLES COMPLETE");
 
   return {
@@ -1235,7 +1391,12 @@ export async function pullAll(uid?:string){
     goals:out.goals,
     budgets:out.budgets,
     holdings:out.holdings,
-    recurring:out.recurring_rules
+    recurring:out.recurring_rules,
+    investmentTransactions:out.investment_transactions||[],
+    fixedDeposits:out.fixed_deposits||[],
+    savingsSweeps:out.savings_sweeps||[],
+    documents:out.documents||[],
+    userPreferences:out.user_preferences?.[0]||null
   };
 }
 
@@ -1399,6 +1560,10 @@ export async function replaceCloudSnapshot(payload:any){
         subcategory:t.subcategory||null,
         merchant:t.merchant||null,
         description:t.note||null,
+        note:t.note||null,
+        receipt_uri:t.receiptUri||null,
+        currency:t.currency||"INR",
+        tags:Array.isArray(t.tags)?t.tags:[],
         payment_method:t.paymentMethod||null,
         transaction_date:t.date,
         source:t.source||"manual",
@@ -1462,7 +1627,8 @@ export async function replaceCloudSnapshot(payload:any){
       ...(isUuid(x.id)?{id:x.id}:{}),
       category:x.category||"Other",
       monthly_limit:Number(x.monthlyLimit||0),
-      rollover:!!x.rollover
+      rollover:!!x.rollover,
+      unused_action:x.unusedAction??(x.rollover?"carry_over":"none")
     })],
 
     ["holdings",payload.holdings||[],(x:any)=>({
@@ -1475,6 +1641,49 @@ export async function replaceCloudSnapshot(payload:any){
       current_price:Number(x.currentPrice||0),
       asset_class:x.assetClass||"other",
       currency:x.currency||"INR"
+    })],
+
+    ["recurring_rules",payload.recurring||[],(x:any)=>({
+      user_id:uid,
+      ...(isUuid(x.id)?{id:x.id}:{}),
+      name:x.name||"Recurring",
+      account_id:accountIdMap.get(String(x.accountId||""))||null,
+      amount:Number(x.amount||0),
+      type:x.type||"expense",
+      category:x.category||"Other",
+      merchant:x.merchant||null,
+      frequency:x.frequency||"monthly",
+      next_run:x.nextRun||new Date().toISOString(),
+      active:x.active!==false
+    })],
+
+    ["fixed_deposits",payload.fixedDeposits||[],(x:any)=>({
+      user_id:uid,
+      ...(isUuid(x.id)?{id:x.id}:{}),
+      bank_name:x.bankName||"Bank",
+      account_number_last4:x.accountNumber||null,
+      deposit_amount:Number(x.depositAmount||0),
+      interest_rate:Number(x.interestRate||0),
+      compounding_frequency:x.compoundingFrequency||"quarterly",
+      start_date:normalizeDate(x.startDate)||new Date().toISOString().slice(0,10),
+      tenure_months:Number(x.tenureMonths||12),
+      maturity_date:normalizeDate(x.maturityDate)||new Date().toISOString().slice(0,10),
+      maturity_amount:Number(x.maturityAmount||0),
+      periodic_payout_amount:x.periodicPayoutAmount??null,
+      auto_renewal:!!x.autoRenewal,
+      payout_option:x.payoutOption||"cumulative",
+      tax_saver_80c:!!x.taxSaver80C,
+      notes:x.notes||null
+    })],
+
+    ["documents",payload.documents||[],(x:any)=>({
+      user_id:uid,
+      ...(isUuid(x.id)?{id:x.id}:{}),
+      title:x.name||"Document",
+      category:x.category||"General",
+      mime_type:x.mimeType||null,
+      storage_path:x.uri||null,
+      file_size:x.size??null
     })]
   ] as any[];
 
@@ -1487,7 +1696,13 @@ export async function replaceCloudSnapshot(payload:any){
       .from(table)
       .upsert(rows);
 
-    if(error)throw error;
+    if(error){
+      const msg=String(error.message||"");
+      if((table==="fixed_deposits"||table==="documents")&&(msg.includes("does not exist")||msg.includes("schema cache"))){
+        continue;
+      }
+      throw error;
+    }
   }
 }
 
@@ -1497,6 +1712,17 @@ export async function purgeCloudUserData(uid?: string) {
   if (!resolvedUid) return;
 
   const tables = [
+    "audit_logs",
+    "ai_analyses",
+    "listening_schedules",
+    "reconciliation_links",
+    "sms_sync_logs",
+    "sms_sender_rules",
+    "user_preferences",
+    "documents",
+    "custom_categories",
+    "savings_sweeps",
+    "fixed_deposits",
     "investment_transactions",
     "transactions",
     "recurring_rules",
@@ -1510,12 +1736,24 @@ export async function purgeCloudUserData(uid?: string) {
     "financial_connections",
   ];
 
+  const failedTables: string[] = [];
   for (const table of tables) {
     try {
-      await supabase.from(table).delete().eq("user_id", resolvedUid);
-    } catch (e) {
-      logger.warn("Application event");
+      const { error } = await supabase.from(table).delete().eq("user_id", resolvedUid);
+      if (error) {
+        const msg = String(error.message || "");
+        if (!msg.includes("does not exist") && !msg.includes("schema cache")) {
+          failedTables.push(`${table}: ${msg}`);
+        }
+      }
+    } catch (e: any) {
+      failedTables.push(`${table}: ${e?.message || "delete failed"}`);
     }
+  }
+
+  if (failedTables.length > 0) {
+    logger.error("Cloud user data purge had errors");
+    throw new Error(`Could not purge cloud tables: ${failedTables.join("; ")}`);
   }
 }
 

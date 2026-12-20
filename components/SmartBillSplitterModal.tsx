@@ -1,7 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -12,12 +11,15 @@ import {
   TextInput,
   View,
 } from "react-native";
-import * as Haptics from "expo-haptics";
 import * as Clipboard from "expo-clipboard";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ThemeColors, useTheme } from "@/constants/theme";
+import { showAlert } from "@/lib/dialog";
 import { formatINR } from "@/lib/finance";
+import { triggerHaptic } from "@/lib/haptics";
+import { createId } from "@/lib/id";
+import { useFinanceStore } from "@/lib/store";
 import { Transaction } from "@/lib/types";
 import {
   CategorySplitItem,
@@ -107,8 +109,18 @@ export const SmartBillSplitterModal: React.FC<SmartBillSplitterModalProps> = ({
   onSplitCategories,
 }) => {
   const { colors, isLight } = useTheme();
+  const hideBalances = useFinanceStore((s) => s.hideBalances);
   const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors, isLight), [colors, isLight]);
+  const copyFeedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyFeedbackTimerRef.current) {
+        clearTimeout(copyFeedbackTimerRef.current);
+      }
+    };
+  }, []);
 
   const effectiveAmount = transaction?.amount ?? initialAmount;
   const effectiveTitle = transaction?.merchant || transaction?.category || initialTitle;
@@ -203,7 +215,7 @@ export const SmartBillSplitterModal: React.FC<SmartBillSplitterModalProps> = ({
   const handleTogglePaid = (id: string) => {
     try {
       if (Platform.OS !== "web") {
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        void triggerHaptic("light");
       }
     } catch {}
 
@@ -215,7 +227,7 @@ export const SmartBillSplitterModal: React.FC<SmartBillSplitterModalProps> = ({
   const handleAddPerson = () => {
     const name = newPersonName.trim();
     if (!name) {
-      Alert.alert("Name required", "Enter a participant name first.");
+      showAlert("Name required", "Enter a participant name first.");
       return;
     }
     if (
@@ -223,19 +235,19 @@ export const SmartBillSplitterModal: React.FC<SmartBillSplitterModalProps> = ({
         (participant) => participant.name.toLocaleLowerCase() === name.toLocaleLowerCase()
       )
     ) {
-      Alert.alert("Already added", "That participant is already in this split.");
+      showAlert("Already added", "That participant is already in this split.");
       return;
     }
     try {
       if (Platform.OS !== "web") {
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        void triggerHaptic("medium");
       }
     } catch {}
 
     setParticipants((prev) => [
       ...prev,
       {
-        id: `p-${Date.now()}-${prev.length}`,
+        id: `p-${createId()}`,
         name,
         isPaid: false,
         customAmount:
@@ -273,12 +285,13 @@ export const SmartBillSplitterModal: React.FC<SmartBillSplitterModalProps> = ({
       );
       await Clipboard.setStringAsync(text);
       if (Platform.OS !== "web") {
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        void triggerHaptic("success");
       }
       setCopyFeedback("Split breakdown copied.");
-      setTimeout(() => setCopyFeedback(null), 2500);
+      if (copyFeedbackTimerRef.current) clearTimeout(copyFeedbackTimerRef.current);
+      copyFeedbackTimerRef.current = setTimeout(() => setCopyFeedback(null), 2500);
     } catch {
-      Alert.alert("Copy failed", "Could not copy the split breakdown.");
+      showAlert("Copy failed", "Could not copy the split breakdown.");
     }
   };
 
@@ -286,7 +299,7 @@ export const SmartBillSplitterModal: React.FC<SmartBillSplitterModalProps> = ({
     if (!canSplitPeople || !onUpdateShare || submitting) return;
     const myShare = summary.participants[0]?.amount || 0;
     if (myShare <= 0) {
-      Alert.alert("Invalid Share", "Your share must be greater than zero.");
+      showAlert("Invalid Share", "Your share must be greater than zero.");
       return;
     }
     setSubmitting(true);
@@ -305,7 +318,7 @@ export const SmartBillSplitterModal: React.FC<SmartBillSplitterModalProps> = ({
     setCategoryRows((prev) => [
       ...prev,
       {
-        id: `cat-${Date.now()}-${prev.length}`,
+        id: `cat-${createId()}`,
         category: nextCat,
         amount: fill,
         note: "",
@@ -333,18 +346,18 @@ export const SmartBillSplitterModal: React.FC<SmartBillSplitterModalProps> = ({
   const handleApplyCategorySplit = async () => {
     if (!transaction || !onSplitCategories || submitting) return;
     if (!categoryValidation.valid) {
-      Alert.alert("Check Split Amounts", categoryValidation.error || "Please balance all category splits.");
+      showAlert("Check Split Amounts", categoryValidation.error || "Please balance all category splits.");
       return;
     }
     setSubmitting(true);
     try {
       await onSplitCategories(transaction, parsedCategoryItems);
       if (Platform.OS !== "web") {
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        void triggerHaptic("success");
       }
       onClose();
     } catch (err: any) {
-      Alert.alert("Split Failed", err?.message || "Could not split this transaction.");
+      showAlert("Split Failed", err?.message || "Could not split this transaction.");
     } finally {
       setSubmitting(false);
     }
@@ -673,7 +686,7 @@ export const SmartBillSplitterModal: React.FC<SmartBillSplitterModalProps> = ({
                         pressed && { opacity: 0.85 },
                       ]}
                       accessibilityRole="button"
-                      accessibilityLabel={`Update transaction to my share, ${formatINR(summary.participants[0]?.amount || 0)}`}
+                      accessibilityLabel={`Update transaction to my share, ${hideBalances ? "hidden amount" : formatINR(summary.participants[0]?.amount || 0)}`}
                     >
                       {submitting ? (
                         <ActivityIndicator size="small" color={colors.onPrimary} />
@@ -681,7 +694,7 @@ export const SmartBillSplitterModal: React.FC<SmartBillSplitterModalProps> = ({
                         <>
                           <Ionicons name="wallet-outline" size={16} color={colors.onPrimary} />
                           <Text style={styles.applyShareBtnText}>
-                            Keep Only My Share ({formatINR(summary.participants[0]?.amount || 0)})
+                            Keep Only My Share ({hideBalances ? "••••" : formatINR(summary.participants[0]?.amount || 0)})
                           </Text>
                         </>
                       )}
@@ -727,7 +740,7 @@ export const SmartBillSplitterModal: React.FC<SmartBillSplitterModalProps> = ({
                   <View style={styles.catTotalPill}>
                     <Text style={styles.catTotalLabel}>TOTAL</Text>
                     <Text style={styles.catTotalValue}>
-                      {formatINR(transaction?.amount || parsedTotal)}
+                      {hideBalances ? "••••" : formatINR(transaction?.amount || parsedTotal)}
                     </Text>
                   </View>
                 </View>
@@ -750,7 +763,7 @@ export const SmartBillSplitterModal: React.FC<SmartBillSplitterModalProps> = ({
                     ]}
                   >
                     {categoryValidation.valid
-                      ? `Allocated ${formatINR(categoryValidation.assignedTotal)} — Ready to split ✓`
+                      ? `Allocated ${hideBalances ? "••••" : formatINR(categoryValidation.assignedTotal)} — Ready to split ✓`
                       : categoryValidation.error}
                   </Text>
                 </View>

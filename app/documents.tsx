@@ -1,7 +1,7 @@
 import {useMemo,useState} from "react";
 import {
-  Alert,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -21,6 +21,8 @@ import {router} from "expo-router";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {ThemeColors, useTheme} from "@/constants/theme";
 import {formatINR} from "@/lib/finance";
+import {createId} from "@/lib/id";
+import {showAlert,confirmAction} from "@/lib/dialog";
 import {
   DocumentCategory,
   FinanceDocument,
@@ -87,7 +89,7 @@ export default function Documents(){
 
     }catch(e:any){
 
-      Alert.alert(
+      showAlert(
         "Unable to select file",
         e?.message||"The file picker could not be opened."
       );
@@ -105,10 +107,10 @@ export default function Documents(){
     setShow(false);
   };
 
-  const save=()=>{
+  const save=async()=>{
 
     if(!file){
-      Alert.alert(
+      showAlert(
         "Select a file",
         "Choose a document before saving."
       );
@@ -116,7 +118,7 @@ export default function Documents(){
     }
 
     if(!name.trim()){
-      Alert.alert(
+      showAlert(
         "Enter a name",
         "Give this document a name."
       );
@@ -132,19 +134,34 @@ export default function Documents(){
       parsedAmount!==undefined&&
       (!Number.isFinite(parsedAmount)||parsedAmount<0)
     ){
-      Alert.alert(
+      showAlert(
         "Invalid amount",
         "Enter a valid amount."
       );
       return;
     }
 
+    const docId=createId();
+    let storedUri=file.uri;
+    if(Platform.OS!=="web"&&FileSystem.documentDirectory&&file.uri){
+      try{
+        const vaultDir=`${FileSystem.documentDirectory}vault/`;
+        await FileSystem.makeDirectoryAsync(vaultDir,{intermediates:true});
+        const safeFile=(file.name||"document").replace(/[^a-zA-Z0-9._-]/g,"_");
+        const destUri=`${vaultDir}${docId}_${safeFile}`;
+        await FileSystem.copyAsync({from:file.uri,to:destUri});
+        storedUri=destUri;
+      }catch{
+        // Keep original URI if FileSystem copy is unsupported on this device
+      }
+    }
+
     const document:FinanceDocument={
-      id:`doc_${Date.now()}`,
+      id:docId,
       name:name.trim(),
       category:docCategory,
       fileName:file.name,
-      fileUri:file.uri,
+      fileUri:storedUri,
       mimeType:file.mimeType,
       size:file.size,
       amount:parsedAmount,
@@ -156,7 +173,7 @@ export default function Documents(){
     addDocument(document);
     reset();
 
-    Alert.alert(
+    showAlert(
       "Document saved",
       `${document.name} has been added to your vault.`
     );
@@ -167,10 +184,24 @@ export default function Documents(){
     try{
 
       if(!d.fileUri){
-        Alert.alert(
+        showAlert(
           "File unavailable",
           "This document does not have a local file."
         );
+        return;
+      }
+
+      if(Platform.OS==="web"){
+        await Linking.openURL(d.fileUri);
+        return;
+      }
+
+      if(Platform.OS==="ios"){
+        if(await Sharing.isAvailableAsync()){
+          await Sharing.shareAsync(d.fileUri,{mimeType:d.mimeType,dialogTitle:d.name});
+        }else{
+          await Linking.openURL(d.fileUri);
+        }
         return;
       }
 
@@ -189,7 +220,7 @@ export default function Documents(){
 
     }catch(e:any){
 
-      Alert.alert(
+      showAlert(
         "Unable to open document",
         e?.message||
         "No compatible app was found to open this file."
@@ -202,10 +233,15 @@ export default function Documents(){
 
     try{
 
+      if(Platform.OS==="web"){
+        await Linking.openURL(d.fileUri);
+        return;
+      }
+
       const available=await Sharing.isAvailableAsync();
 
       if(!available){
-        Alert.alert(
+        showAlert(
           "Sharing unavailable",
           "This device does not support file sharing."
         );
@@ -222,7 +258,7 @@ export default function Documents(){
 
     }catch(e:any){
 
-      Alert.alert(
+      showAlert(
         "Unable to share document",
         e?.message||
         "The document could not be shared."
@@ -233,27 +269,19 @@ export default function Documents(){
 
   const remove=(d:FinanceDocument)=>{
 
-    Alert.alert(
-      "Delete document?",
-      d.name,
-      [
-        {
-          text:"Cancel",
-          style:"cancel"
-        },
-        {
-          text:"Delete",
-          style:"destructive",
-          onPress:()=>{
-            deleteDocument(d.id);
+    void confirmAction({
+      title:"Delete document?",
+      message:d.name,
+      confirmLabel:"Delete",
+      destructive:true,
+    }).then((confirmed)=>{
+      if(!confirmed)return;
+      deleteDocument(d.id);
 
-            if(selected?.id===d.id){
-              setSelected(null);
-            }
-          }
-        }
-      ]
-    );
+      if(selected?.id===d.id){
+        setSelected(null);
+      }
+    });
   };
 
   return(

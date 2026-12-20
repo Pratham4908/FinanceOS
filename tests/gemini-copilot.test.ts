@@ -1,12 +1,36 @@
-import { beforeEach, describe, expect, it } from "@jest/globals";
+import fs from "node:fs";
+import path from "node:path";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { useFinanceStore } from "../lib/store";
+import {
+  clearPersonalGeminiApiKey,
+  DEFAULT_GEMINI_MODEL,
+  getGeminiConfig,
+  setPersonalGeminiApiKey,
+  setPreferredGeminiModel,
+} from "../lib/geminiConfig";
 import {
   askGeminiFinancialCopilot,
   buildMinimizedFinancialContext,
   computeLocalSmartIntelligence,
+  generateFinancialReportWithGemini,
+  getActiveGeminiStatus,
   INVESTMENT_INFORMATIONAL_DISCLAIMER,
+  parseVoiceTranscriptWithGemini,
+  scanReceiptWithGemini,
   searchTransactionsNaturalLanguage,
 } from "../lib/geminiService";
+
+const mockInteractionsCreate = jest.fn<(...args: any[]) => Promise<any>>();
+
+jest.mock("@google/genai", () => ({
+  GoogleGenAI: jest.fn().mockImplementation(() => ({
+    interactions: {
+      create: mockInteractionsCreate,
+    },
+  })),
+}));
 
 describe("FinanceOS 2.0 Secure Gemini Copilot & AI Intelligence", () => {
   const now = new Date();
@@ -15,7 +39,9 @@ describe("FinanceOS 2.0 Secure Gemini Copilot & AI Intelligence", () => {
   const lastMonthIso = (day: number) =>
     new Date(now.getFullYear(), now.getMonth() - 1, day, 12, 0, 0).toISOString();
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await AsyncStorage.clear();
+    mockInteractionsCreate.mockReset();
     useFinanceStore.setState({
       accounts: [
         {
@@ -219,5 +245,141 @@ describe("FinanceOS 2.0 Secure Gemini Copilot & AI Intelligence", () => {
     expect(intel.budgetRecommendations.some((r) => r.includes("Food exceeded"))).toBe(true);
     expect(intel.recurringCandidates.some((c) => c.merchant === "Prestige Landlord")).toBe(true);
     expect(intel.disclaimer).toBe(INVESTMENT_INFORMATIONAL_DISCLAIMER);
+  });
+
+  it("stores encrypted personal Gemini API key, routes Interactions API calls via @google/genai, and preserves multi-turn context", async () => {
+    await clearPersonalGeminiApiKey();
+    const initialStatus = await getActiveGeminiStatus();
+    expect(initialStatus.configured).toBe(false);
+    expect(initialStatus.model).toBe(DEFAULT_GEMINI_MODEL);
+
+    await setPersonalGeminiApiKey("AIzaSyTestPersonalGeminiKeyForSuite12345");
+    await setPreferredGeminiModel("gemini-4-neon");
+    const cfg = await getGeminiConfig();
+    expect(cfg.hasPersonalKey).toBe(true);
+    expect(cfg.preferredModel).toBe("gemini-4-neon");
+
+    mockInteractionsCreate.mockResolvedValueOnce({
+      id: "inter_turn_1",
+      output_text: JSON.stringify({
+        summary: "Your month outflow is ₹19,100 across Food and Rent.",
+        metrics: [{ label: "Outflow", value: "₹19,100", color: "rose" }],
+        recommendations: ["Cap dining alerts at ₹5,000."],
+        followUps: ["Compare with last month"],
+        disclaimer: INVESTMENT_INFORMATIONAL_DISCLAIMER,
+      }),
+    });
+
+    const state = useFinanceStore.getState();
+    const turn1 = await askGeminiFinancialCopilot("Summarize spending", state);
+    expect(turn1.provider).toBe("gemini_live");
+    expect(turn1.source).toBe("personal_key");
+    expect(turn1.interactionId).toBe("inter_turn_1");
+    expect(turn1.message.text).toContain("₹19,100");
+    expect(mockInteractionsCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        model: "gemini-4-neon",
+        store: true,
+        response_format: expect.objectContaining({
+          type: "text",
+          mime_type: "application/json",
+        }),
+      })
+    );
+
+    mockInteractionsCreate.mockResolvedValueOnce({
+      id: "inter_turn_2",
+      output_text: JSON.stringify({
+        summary: "Excluding Rent, spending drops to ₹7,100.",
+        metrics: [],
+        recommendations: [],
+        followUps: [],
+      }),
+    });
+
+    const turn2 = await askGeminiFinancialCopilot("Exclude Rent", state, {
+      previousInteractionId: turn1.interactionId ?? undefined,
+    });
+    expect(turn2.provider).toBe("gemini_live");
+    expect(mockInteractionsCreate).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        previous_interaction_id: "inter_turn_1",
+      })
+    );
+
+    // Multimodal receipt OCR scan
+    mockInteractionsCreate.mockResolvedValueOnce({
+      id: "inter_receipt_1",
+      output_text: JSON.stringify({
+        merchant: "Blue Bottle Coffee",
+        amount: 420,
+        date: "2026-12-19",
+        category: "Food",
+        paymentMethod: "UPI",
+        itemsSummary: "2x Cold Brew & Croissant",
+        suggestedTags: ["coffee", "#dining"],
+        confidence: 0.94,
+      }),
+    });
+    const scanned = await scanReceiptWithGemini("ZmFrZS1pbWFnZS1ieXRlcw==", "image/png");
+    expect(scanned?.merchant).toBe("Blue Bottle Coffee");
+    expect(scanned?.amount).toBe(420);
+    expect(scanned?.suggestedTags).toEqual(["#coffee", "#dining"]);
+
+    // Executive report & voice parsing
+    mockInteractionsCreate.mockResolvedValueOnce({
+      id: "inter_report_1",
+      output_text: JSON.stringify({
+        title: "December Executive Brief",
+        highlights: ["Income ₹1,00,000 vs Expense ₹19,100."],
+        risks: ["Food exceeded budget."],
+        nextActions: ["Set dining limit."],
+        disclaimer: INVESTMENT_INFORMATIONAL_DISCLAIMER,
+      }),
+    });
+    const brief = await generateFinancialReportWithGemini(state, "December 2026");
+    expect(brief.provider).toBe("gemini_live");
+    expect(brief.highlights[0]).toContain("1,00,000");
+
+    mockInteractionsCreate.mockResolvedValueOnce({
+      id: "inter_voice_1",
+      output_text: JSON.stringify({
+        items: [
+          {
+            type: "expense",
+            amount: 120,
+            currency: "INR",
+            description: "Chai & Samosa",
+            category: "Food",
+            merchant: "Chai Tapri",
+            paymentMethod: "UPI",
+            requiresConfirmation: false,
+          },
+        ],
+      }),
+    });
+    const parsedVoice = await parseVoiceTranscriptWithGemini("120 rupaye chai aur samosa pe kharch", {
+      accounts: state.accounts,
+    });
+    expect(parsedVoice.provider).toBe("gemini_live");
+    expect(parsedVoice.items[0].amount).toBe(120);
+
+    await clearPersonalGeminiApiKey();
+    const afterClear = await getGeminiConfig();
+    expect(afterClear.hasPersonalKey).toBe(false);
+  });
+
+  it("uses current Gemini 4 / Interactions API without deprecated models or generateContent endpoints", () => {
+    const edgeSrc = fs.readFileSync(
+      path.join(process.cwd(), "supabase/functions/gemini-copilot/index.ts"),
+      "utf8"
+    );
+    const serviceSrc = fs.readFileSync(path.join(process.cwd(), "lib/geminiService.ts"), "utf8");
+    for (const src of [edgeSrc, serviceSrc]) {
+      expect(src).not.toMatch(/gemini-2\.5|gemini-2\.0|gemini-1\.5|:generateContent|@google\/generative-ai/);
+    }
+    expect(edgeSrc).toContain("/v1/interactions");
+    expect(edgeSrc).toContain("gemini-4-hydrogen");
+    expect(serviceSrc).toContain("@google/genai");
   });
 });

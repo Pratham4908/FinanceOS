@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, useTheme, ThemeColors } from "@/constants/theme";
 import { router, useFocusEffect } from "expo-router";
 import { BrandLogo } from "@/components/BrandLogo";
-import * as Haptics from "expo-haptics";
+import { triggerHaptic } from "@/lib/haptics";
 import { getHiddenPagePaths } from "@/lib/pageVisibility";
 
 interface HubItem {
@@ -205,7 +205,7 @@ export default function More() {
               pressed && s.itemRowPressed,
             ]}
             onPress={() => {
-              void Haptics.selectionAsync().catch(() => {});
+              triggerHaptic("selection");
               router.push(item.path as any);
             }}
             accessibilityRole="button"

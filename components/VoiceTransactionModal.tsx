@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Alert,
   Animated,
   AppState,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -13,11 +13,13 @@ import {
   Switch,
   View,
 } from "react-native";
-import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme, ThemeColors } from "@/constants/theme";
+import { showAlert } from "@/lib/dialog";
+import { triggerHaptic } from "@/lib/haptics";
 import { createId } from "@/lib/id";
-import { formatCurrency, formatINR } from "@/lib/finance";
+import { formatCurrency } from "@/lib/finance";
 import { useFinanceStore } from "@/lib/store";
 import {
   CustomCategory,
@@ -28,6 +30,7 @@ import {
   applyClarificationToDraft,
   parseVoiceTranscript,
 } from "@/lib/voiceParser";
+import { parseVoiceTranscriptWithGemini } from "@/lib/geminiService";
 import {
   confirmDeleteVoiceTransaction,
   executeVoiceCommand,
@@ -98,6 +101,7 @@ export function VoiceLoggerPanel({
   const [clarificationInputs, setClarificationInputs] = useState<Record<string, string>>({});
   const [commandResult, setCommandResult] = useState<VoiceCommandExecutionResult | null>(null);
   const [lastSavedIds, setLastSavedIds] = useState<string[]>([]);
+  const [geminiParsing, setGeminiParsing] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [bgContinuousActive, setBgContinuousActive] = useState(false);
@@ -242,6 +246,31 @@ export function VoiceLoggerPanel({
     };
   }, []);
 
+  const handleParseWithGemini = async () => {
+    const clean = (transcript || "").trim();
+    if (!clean || geminiParsing) return;
+    setGeminiParsing(true);
+    setCommandResult(null);
+    try {
+      const res = await parseVoiceTranscriptWithGemini(clean, {
+        accounts,
+        customCategories,
+        languageHint: language === "auto" ? undefined : language,
+      });
+      setDrafts(res.items);
+      if (res.provider !== "gemini_live") {
+        showAlert(
+          "Using On-Device Parser",
+          "Live Gemini AI is not configured yet (connect a Gemini key in Settings or sign in to Supabase)."
+        );
+      } else {
+        void triggerHaptic("success");
+      }
+    } finally {
+      setGeminiParsing(false);
+    }
+  };
+
   const handleMicPress = async () => {
     setStatusError(null);
     if (recState === "listening" || recState === "processing") {
@@ -255,7 +284,7 @@ export function VoiceLoggerPanel({
       return;
     }
     try {
-      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      void triggerHaptic("medium");
       await startVoiceRecognition({
         language,
         continuous: mode === "continuous",
@@ -286,12 +315,12 @@ export function VoiceLoggerPanel({
     if (saving) return;
     const ready = targetDrafts.filter((d) => d.amount && d.amount > 0);
     if (ready.length === 0) {
-      Alert.alert("Amount Required", "Specify or edit a valid amount before saving.");
+      showAlert("Amount Required", "Specify or edit a valid amount before saving.");
       return;
     }
     const defaultAccount = accounts[0];
     if (!defaultAccount) {
-      Alert.alert("No Account", "Create an account in Accounts & Banks first.");
+      showAlert("No Account", "Create an account in Accounts & Banks first.");
       return;
     }
 
@@ -330,7 +359,7 @@ export function VoiceLoggerPanel({
       setDrafts((prev) => prev.filter((d) => !ready.some((r) => r.tempId === d.tempId)));
       onTransactionSaved?.(savedNow);
     } catch (e: any) {
-      Alert.alert("Save Failed", e?.message || "Could not save voice transaction.");
+      showAlert("Save Failed", e?.message || "Could not save voice transaction.");
     } finally {
       setSaving(false);
     }
@@ -340,7 +369,7 @@ export function VoiceLoggerPanel({
     if (lastSavedIds.length === 0) return;
     lastSavedIds.forEach((id) => deleteTransaction(id));
     setLastSavedIds([]);
-    Alert.alert("Undone", "Removed the last saved voice transaction(s).");
+    showAlert("Undone", "Removed the last saved voice transaction(s).");
   };
 
   return (
@@ -418,7 +447,7 @@ export function VoiceLoggerPanel({
                   void stopVoiceRecognition().then(() =>
                     startBackgroundVoiceListening(language)
                       .then(() => setBgContinuousActive(true))
-                      .catch((e: any) => Alert.alert("Cannot Start", e?.message || "Microphone permission required."))
+                      .catch((e: any) => showAlert("Cannot Start", e?.message || "Microphone permission required."))
                   );
                 } else {
                   void stopBackgroundVoiceListening().then(() => setBgContinuousActive(false));
@@ -519,8 +548,17 @@ export function VoiceLoggerPanel({
         />
         <View style={s.parseRow}>
           <Pressable style={s.parseBtn} onPress={() => processTranscriptInput(transcript)}>
-            <Ionicons name="sparkles" size={15} color={colors.onPrimary} />
+            <Ionicons name="flash-outline" size={15} color={colors.onPrimary} />
             <Text style={s.parseBtnText}>Parse Voice Entry</Text>
+          </Pressable>
+          <Pressable
+            style={[s.samplePill, { paddingVertical: 10, paddingHorizontal: 12, opacity: geminiParsing ? 0.6 : 1 }]}
+            disabled={geminiParsing || !transcript.trim()}
+            onPress={() => void handleParseWithGemini()}
+          >
+            <Text style={s.samplePillText}>
+              {geminiParsing ? "Gemini…" : "✨ Gemini AI"}
+            </Text>
           </Pressable>
           {transcript ? (
             <Pressable
@@ -780,7 +818,7 @@ export function VoiceLoggerPanel({
 
                 <View style={s.draftFooter}>
                   <Text style={s.previewTotal}>
-                    {draft.amount ? formatCurrency(draft.amount, hideBalances) : formatINR(0)}
+                    {hideBalances ? "••••" : formatCurrency(draft.amount || 0, false)}
                   </Text>
                   <View style={{ flexDirection: "row", gap: 8 }}>
                     <Pressable
@@ -822,9 +860,13 @@ export function VoiceTransactionModal({
   onClose: () => void;
 }) {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.65)", justifyContent: "flex-end" }}>
+      <KeyboardAvoidingView
+        style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.65)", justifyContent: "flex-end" }}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
         <View
           style={{
             backgroundColor: colors.background,
@@ -832,19 +874,20 @@ export function VoiceTransactionModal({
             borderTopRightRadius: 24,
             maxHeight: "90%",
             padding: 16,
+            paddingBottom: Math.max(insets.bottom, 16) + 8,
           }}
         >
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
             <Text style={{ fontSize: 18, fontWeight: "900", color: colors.text }}>Voice Transaction</Text>
-            <Pressable onPress={onClose}>
+            <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close voice modal">
               <Ionicons name="close" size={24} color={colors.text} />
             </Pressable>
           </View>
-          <ScrollView showsVerticalScrollIndicator={false}>
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             <VoiceLoggerPanel onClose={onClose} />
           </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

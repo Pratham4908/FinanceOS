@@ -357,6 +357,13 @@ class FinanceVoiceModule(
   @ReactMethod
   fun startBackgroundService(locale: String?, promise: Promise) {
     try {
+      if (!PipeSpeechTranscriber.canUsePipe()) {
+        promise.reject(
+          "BACKGROUND_VOICE_REQUIRES_API_33",
+          "Background Continuous Voice Service requires Android 13 or newer. Use Foreground Voice Entry on this device."
+        )
+        return
+      }
       if (!hasAudioPermission()) {
         promise.reject("PERMISSION_DENIED", "Microphone permission is required.")
         return

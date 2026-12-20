@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -50,7 +49,9 @@ import { CategorySplitItem, buildCategorySplitTransactions } from "@/lib/billSpl
 import { createId } from "@/lib/id";
 import { isTransactionEditable } from "@/lib/transactionEditing";
 import { checkForAppUpdate, AppUpdateManifest } from "@/lib/appUpdater";
-import * as Haptics from "expo-haptics";
+import { useAmbientMood } from "@/constants/ambientTheme";
+import { showAlert, confirmAction } from "@/lib/dialog";
+import { triggerHaptic } from "@/lib/haptics";
 
 const EXPENSE_CATEGORIES = [
   "Food",
@@ -86,6 +87,7 @@ interface UndoState {
 export default function Home() {
   const { quickAction } = useLocalSearchParams<{ quickAction?: string | string[] }>();
   const { colors, isLight } = useTheme();
+  const { activeConfig: ambientConfig } = useAmbientMood();
   const s = useMemo(() => createStyles(colors), [colors, isLight]);
   const {
     accounts,
@@ -217,17 +219,18 @@ export default function Home() {
   const refresh = async () => {
     setRefreshing(true);
     try {
-      await Promise.all([
-        refreshTransactions(),
-        refreshAccounts(),
-        triggerFullFinancialSync().catch(() => {}),
-        checkForAppUpdate().then((res) => {
+      const syncRes = await triggerFullFinancialSync().catch(() => null);
+      if (!syncRes?.success) {
+        await refreshTransactions().catch(() => {});
+      }
+      await checkForAppUpdate()
+        .then((res) => {
           if (res.updateAvailable && res.manifest) {
             setUpdateManifest(res.manifest);
             setShowUpdateModal(true);
           }
-        }).catch(() => {}),
-      ]);
+        })
+        .catch(() => {});
     } finally {
       setRefreshing(false);
     }
@@ -283,17 +286,17 @@ export default function Home() {
   // Fast Transaction Submit Handler
   const handleSaveTransaction = async () => {
     const val = parseFloat(txAmount);
-    if (isNaN(val) || val <= 0) {
-      Alert.alert("Invalid Amount", "Please enter a valid positive amount.");
+    if (!Number.isFinite(val) || val <= 0) {
+      showAlert("Invalid Amount", "Please enter a valid positive amount.");
       return;
     }
     const targetAcc = accounts.find((a) => a.id === txAccountId) || accounts[0];
     if (!targetAcc) {
-      Alert.alert("No Account", "Please add a bank account first.");
+      showAlert("No Account", "Please add a bank account first.");
       return;
     }
     if (txType === "expense" && !isPaymentMethodCompatibleWithAccount("UPI", targetAcc)) {
-      Alert.alert(
+      showAlert(
         "Choose a bank or wallet account",
         "Quick expenses are recorded as UPI payments. Select a bank or wallet account so the correct balance changes.",
       );
@@ -301,7 +304,7 @@ export default function Home() {
     }
 
     const newTx: Transaction = {
-      id: "tx-" + Date.now(),
+      id: createId(),
       accountId: targetAcc.id,
       amount: val,
       type: txType,
@@ -314,7 +317,7 @@ export default function Home() {
 
     try {
       await addTransaction(newTx);
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      triggerHaptic("success");
       setShowAddModal(false);
       setTxAmount("");
       setTxMerchant("");
@@ -327,7 +330,7 @@ export default function Home() {
         type: "add",
       });
     } catch (e: any) {
-      Alert.alert("Error", e?.message || "Could not save transaction");
+      showAlert("Error", e?.message || "Could not save transaction");
     }
   };
 
@@ -336,11 +339,11 @@ export default function Home() {
     if (savingTransfer) return;
     const val = Number(transferAmount);
     if (!Number.isFinite(val) || val <= 0) {
-      Alert.alert("Invalid Amount", "Please enter a valid transfer amount.");
+      showAlert("Invalid Amount", "Please enter a valid transfer amount.");
       return;
     }
     if (transferFromId === transferToId) {
-      Alert.alert("Same Account", "Source and destination accounts must be different.");
+      showAlert("Same Account", "Source and destination accounts must be different.");
       return;
     }
 
@@ -352,7 +355,7 @@ export default function Home() {
         val,
         transferNote.trim() || "Transfer between accounts"
       );
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      triggerHaptic("success");
       setShowTransferModal(false);
       setTransferAmount("");
       setTransferNote("");
@@ -362,7 +365,7 @@ export default function Home() {
         type: "add",
       });
     } catch (e: any) {
-      Alert.alert("Transfer Error", e?.message || "Could not complete transfer");
+      showAlert("Transfer Error", e?.message || "Could not complete transfer");
     } finally {
       setSavingTransfer(false);
     }
@@ -371,15 +374,15 @@ export default function Home() {
   // Undo Handler
   const handleUndo = () => {
     if (!undoToast) return;
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    triggerHaptic("medium");
     if (undoToast.type === "add" && undoToast.txId) {
       deleteTransaction(undoToast.txId);
       setUndoToast(null);
-      Alert.alert("Undone", "Transaction has been undone and balances restored.");
+      showAlert("Undone", "Transaction has been undone and balances restored.");
     } else if (undoToast.type === "delete" && undoToast.snapshotTx) {
       void addTransaction(undoToast.snapshotTx);
       setUndoToast(null);
-      Alert.alert("Restored", "Deleted transaction has been restored.");
+      showAlert("Restored", "Deleted transaction has been restored.");
     }
   };
 
@@ -410,26 +413,21 @@ export default function Home() {
   };
 
   const handleDeleteHomeTx = (tx: Transaction) => {
-    Alert.alert(
-      "Delete transaction?",
-      `Remove "${tx.merchant || tx.category || "Transaction"}" (${formatINR(tx.amount)})?`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: () => {
-            deleteTransaction(tx.id);
-            setSelectedHomeTx(null);
-            setUndoToast({
-              message: `Deleted ${tx.merchant || tx.category || "Transaction"}`,
-              snapshotTx: tx,
-              type: "delete",
-            });
-          },
-        },
-      ]
-    );
+    void confirmAction({
+      title: "Delete transaction?",
+      message: `Remove "${tx.merchant || tx.category || "Transaction"}" (${formatINR(tx.amount)})?`,
+      confirmLabel: "Delete",
+      destructive: true,
+    }).then((confirmed) => {
+      if (!confirmed) return;
+      deleteTransaction(tx.id);
+      setSelectedHomeTx(null);
+      setUndoToast({
+        message: `Deleted ${tx.merchant || tx.category || "Transaction"}`,
+        snapshotTx: tx,
+        type: "delete",
+      });
+    });
   };
 
   const getMerchantIcon = (merchantName?: string, category?: string) => {
@@ -470,14 +468,16 @@ export default function Home() {
         <View style={s.screenshotHeaderRow}>
           <View style={s.headerGreeting}>
             <Text style={s.greetingText} numberOfLines={1}>{greeting}</Text>
-            <Text style={s.greetingSub} numberOfLines={1}>Your money, clearly organized</Text>
+            <Text style={[s.greetingSub, { color: ambientConfig.primaryAccent }]} numberOfLines={1}>
+              Your money, clearly organized
+            </Text>
           </View>
 
           <View style={s.topRightActions}>
             <Pressable
               style={({ pressed }) => [s.moreToggleBtn, pressed && s.headerActionPressed]}
               onPress={() => {
-                void Haptics.selectionAsync().catch(() => {});
+                triggerHaptic("selection");
                 router.push("/voice" as any);
               }}
               accessibilityRole="button"
@@ -489,7 +489,7 @@ export default function Home() {
             <Pressable
               style={({ pressed }) => [s.moreToggleBtn, pressed && s.headerActionPressed]}
               onPress={() => {
-                void Haptics.selectionAsync().catch(() => {});
+                triggerHaptic("selection");
                 router.push("/finance-more");
               }}
               accessibilityRole="button"

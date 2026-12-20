@@ -21,7 +21,8 @@ module.exports = {
       "android.permission.FOREGROUND_SERVICE",
       "android.permission.FOREGROUND_SERVICE_MICROPHONE",
       "android.permission.POST_NOTIFICATIONS",
-      "android.permission.RECEIVE_BOOT_COMPLETED"
+      "android.permission.RECEIVE_BOOT_COMPLETED",
+      "android.permission.REQUEST_INSTALL_PACKAGES"
     ],
     adaptiveIcon: {
       foregroundImage: "./assets/financeos-adaptive.png",
@@ -31,7 +32,12 @@ module.exports = {
 
   ios: {
     bundleIdentifier: "com.personal.financeos",
-    icon: "./assets/financeos-icon.png"
+    buildNumber: "2040",
+    icon: "./assets/financeos-icon.png",
+    infoPlist: {
+      NSMicrophoneUsageDescription: "Allow FinanceOS to use your microphone to dictate and log transactions by voice.",
+      NSSpeechRecognitionUsageDescription: "Allow FinanceOS to transcribe your spoken expenses, transfers, and income locally."
+    }
   },
 
   web: {

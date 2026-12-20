@@ -1,6 +1,5 @@
 import {useMemo,useState} from "react";
 import {
-  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -18,6 +17,8 @@ import {colors, useTheme, ThemeColors} from "@/constants/theme";
 import {formatINR} from "@/lib/finance";
 import {useFinanceStore} from "@/lib/store";
 import {Liability} from "@/lib/types";
+import {createId} from "@/lib/id";
+import {showAlert,confirmAction} from "@/lib/dialog";
 
 export default function Liabilities(){
   const { colors, isLight } = useTheme();
@@ -28,11 +29,13 @@ export default function Liabilities(){
   const {
     liabilities,
     accounts,
+    hideBalances,
     addLiability,
     updateLiability,
     deleteLiability,
     payLiability
   }=useFinanceStore();
+  const mask=(v:number)=>hideBalances?"••••••":formatINR(v);
 
   const [showForm,setShowForm]=useState(false);
   const [editing,setEditing]=useState<Liability|null>(null);
@@ -102,7 +105,7 @@ export default function Liabilities(){
     const outstandingAmount=Number(outstanding);
 
     if(!name.trim()){
-      Alert.alert(
+      showAlert(
         "Enter liability name"
       );
       return;
@@ -112,7 +115,7 @@ export default function Liabilities(){
       !Number.isFinite(originalAmount)||
       originalAmount<=0
     ){
-      Alert.alert(
+      showAlert(
         "Invalid original amount"
       );
       return;
@@ -123,7 +126,7 @@ export default function Liabilities(){
       outstandingAmount<0||
       outstandingAmount>originalAmount
     ){
-      Alert.alert(
+      showAlert(
         "Invalid outstanding amount",
         "Outstanding amount must be between ₹0 and the original amount."
       );
@@ -146,7 +149,7 @@ export default function Liabilities(){
     }else{
 
       addLiability({
-        id:`l_${Date.now()}`,
+        id:createId(),
         ...data
       });
 
@@ -157,31 +160,21 @@ export default function Liabilities(){
 
   const confirmDelete=(liability:Liability)=>{
 
-    Alert.alert(
-      "Delete liability?",
-      liability.name,
-      [
-        {
-          text:"Cancel",
-          style:"cancel"
-        },
-        {
-          text:"Delete",
-          style:"destructive",
-          onPress:()=>{
-            deleteLiability(
-              liability.id
-            );
-          }
-        }
-      ]
-    );
+    void confirmAction({
+      title:"Delete liability?",
+      message:liability.name,
+      confirmLabel:"Delete",
+      destructive:true,
+    }).then((confirmed)=>{
+      if(!confirmed)return;
+      deleteLiability(liability.id);
+    });
   };
 
   const openPayment=(liability:Liability)=>{
 
     if(liability.outstandingAmount<=0){
-      Alert.alert(
+      showAlert(
         "Already paid",
         "This liability has no outstanding balance."
       );
@@ -222,7 +215,7 @@ export default function Liabilities(){
       !Number.isFinite(value)||
       value<=0
     ){
-      Alert.alert(
+      showAlert(
         "Invalid payment",
         "Enter a payment amount greater than ₹0."
       );
@@ -233,7 +226,7 @@ export default function Liabilities(){
       value>
       paymentFor.outstandingAmount
     ){
-      Alert.alert(
+      showAlert(
         "Payment too large",
         "Payment cannot exceed the outstanding balance."
       );
@@ -241,7 +234,7 @@ export default function Liabilities(){
     }
 
     if(!paymentAccount){
-      Alert.alert(
+      showAlert(
         "Select account",
         "Choose the account used to make this payment."
       );
@@ -254,7 +247,7 @@ export default function Liabilities(){
       );
 
     if(!account){
-      Alert.alert(
+      showAlert(
         "Account unavailable"
       );
       return;
@@ -264,7 +257,7 @@ export default function Liabilities(){
       account.type!=="credit_card"&&
       account.balance<value
     ){
-      Alert.alert(
+      showAlert(
         "Insufficient balance",
         "The selected account does not have enough balance."
       );
@@ -346,7 +339,7 @@ export default function Liabilities(){
             </Text>
 
             <Text style={s.summaryValue}>
-              {formatINR(
+              {mask(
                 totalOutstanding
               )}
             </Text>
@@ -362,7 +355,7 @@ export default function Liabilities(){
               </Text>
 
               <Text style={s.smallValue}>
-                {formatINR(
+                {mask(
                   totalOriginal
                 )}
               </Text>
@@ -381,7 +374,7 @@ export default function Liabilities(){
                   {color:colors.green}
                 ]}
               >
-                {formatINR(
+                {mask(
                   Math.max(0,totalPaid)
                 )}
               </Text>
@@ -458,7 +451,7 @@ export default function Liabilities(){
 
                   <Text style={s.meta}>
                     Original{" "}
-                    {formatINR(
+                    {mask(
                       liability.originalAmount
                     )}
                   </Text>
@@ -468,7 +461,7 @@ export default function Liabilities(){
                 <View style={s.amountBox}>
 
                   <Text style={s.amount}>
-                    {formatINR(
+                    {mask(
                       liability.outstandingAmount
                     )}
                   </Text>

@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from "react";
 import {
-  Alert,
   Modal,
   Platform,
   Pressable,
@@ -15,6 +14,8 @@ import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme, ThemeColors } from "@/constants/theme";
 import { formatCompactINR, formatCurrency, formatDateIndian } from "@/lib/finance";
+import { createId } from "@/lib/id";
+import { showAlert } from "@/lib/dialog";
 import { useFinanceStore } from "@/lib/store";
 
 interface UpcomingItem {
@@ -42,6 +43,13 @@ export default function UpcomingPaymentsScreen() {
   const [amount, setAmount] = useState("");
   const [category, setCategory] = useState<"emi" | "sip" | "card" | "utility">("emi");
   const [dueDays, setDueDays] = useState("5");
+  const [selectedAccountId, setSelectedAccountId] = useState(accounts[0]?.id || "");
+
+  React.useEffect(() => {
+    if (accounts.length > 0 && !accounts.some((a) => a.id === selectedAccountId)) {
+      setSelectedAccountId(accounts[0].id);
+    }
+  }, [accounts, selectedAccountId]);
 
   const items: UpcomingItem[] = useMemo(() => {
     const today = new Date();
@@ -61,38 +69,43 @@ export default function UpcomingPaymentsScreen() {
 
   // Cash flow summary
   const summary = useMemo(() => {
+    const overdueCount = items.filter((i) => i.daysRemaining < 0).length;
+    const overdueTotal = items
+      .filter((i) => i.daysRemaining < 0)
+      .reduce((sum, i) => sum + i.amount, 0);
     const next7Days = items
       .filter((i) => i.daysRemaining >= 0 && i.daysRemaining <= 7)
       .reduce((sum, i) => sum + i.amount, 0);
     const next30Days = items.filter((i) => i.daysRemaining >= 0 && i.daysRemaining <= 30).reduce((sum, i) => sum + i.amount, 0);
-    return { next7Days, next30Days };
+    return { next7Days, next30Days, overdueCount, overdueTotal };
   }, [items]);
 
   const handleAddNewPayment = () => {
     const num = Number(amount.trim());
     const days = Number(dueDays.trim());
     if (!title.trim() || !Number.isFinite(num) || num <= 0 || num > 1_000_000_000) {
-      Alert.alert("Invalid Input", "Please enter a valid title and payment amount.");
+      showAlert("Invalid Input", "Please enter a valid title and payment amount.");
       return;
     }
     if (!Number.isInteger(days) || days < 1 || days > 365) {
-      Alert.alert("Invalid Due Date", "Enter a whole number from 1 to 365 days.");
+      showAlert("Invalid Due Date", "Enter a whole number from 1 to 365 days.");
       return;
     }
-    if (accounts.length === 0) {
-      Alert.alert("No Account", "Add an account before scheduling a payment.");
+    const targetAccount = accounts.find((a) => a.id === selectedAccountId) || accounts[0];
+    if (!targetAccount) {
+      showAlert("No Account", "Add an account before scheduling a payment.");
       return;
     }
     const dueDate = new Date(Date.now() + days * 86400000).toISOString();
 
     addRecurring({
-      id: `rec-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      id: createId(),
       name: title.trim(),
       amount: num,
       category: category === "emi" ? "Loan EMI" : category === "sip" ? "Investments" : category === "card" ? "Credit Card" : "Bills",
       type: "expense",
       frequency: "monthly",
-      accountId: accounts[0].id,
+      accountId: targetAccount.id,
       nextRun: dueDate,
       active: true,
     });
@@ -101,7 +114,7 @@ export default function UpcomingPaymentsScreen() {
     setTitle("");
     setAmount("");
     setDueDays("5");
-    Alert.alert("Payment Saved", `Saved “${title.trim()}” as a recurring entry in this ledger. Push notifications are not configured.`);
+    showAlert("Payment Saved", `Saved “${title.trim()}” on ${targetAccount.name} as a recurring entry. Push notifications are not configured.`);
   };
 
   return (
@@ -159,7 +172,8 @@ export default function UpcomingPaymentsScreen() {
               {formatCurrency(summary.next7Days, hideBalances)}
             </Text>
             <Text style={s.forecastSub}>
-              {items.filter((i) => i.daysRemaining >= 0 && i.daysRemaining <= 7).length} payments due this week
+              {items.filter((i) => i.daysRemaining >= 0 && i.daysRemaining <= 7).length} due this week
+              {summary.overdueCount > 0 ? ` · ${summary.overdueCount} overdue (${formatCurrency(summary.overdueTotal, hideBalances)})` : ""}
             </Text>
           </View>
 
@@ -395,6 +409,30 @@ export default function UpcomingPaymentsScreen() {
                 </Pressable>
               ))}
             </View>
+
+            {accounts.length > 0 && (
+              <>
+                <Text style={s.inputLabel}>FUNDING ACCOUNT</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+                  <View style={{ flexDirection: "row", gap: 8 }}>
+                    {accounts.map((acc) => {
+                      const active = (selectedAccountId || accounts[0]?.id) === acc.id;
+                      return (
+                        <Pressable
+                          key={acc.id}
+                          onPress={() => setSelectedAccountId(acc.id)}
+                          style={[s.categoryOption, active && s.categoryOptionActive, { paddingHorizontal: 12 }]}
+                        >
+                          <Text style={[s.categoryOptionText, active && s.categoryOptionTextActive]}>
+                            {acc.name}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </ScrollView>
+              </>
+            )}
 
             <Pressable accessibilityRole="button" accessibilityState={{ disabled: accounts.length === 0 }} style={[s.sheetSaveBtn, accounts.length === 0 && s.submitDisabled]} onPress={handleAddNewPayment}>
               <Text style={s.sheetSaveBtnText}>Save recurring payment</Text>

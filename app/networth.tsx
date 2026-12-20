@@ -19,17 +19,20 @@ export default function NetWorthScreen() {
   const { colors, isLight } = useTheme();
   const s = React.useMemo(() => createStyles(colors), [colors, isLight]);
   const insets = useSafeAreaInsets();
-  const { snapshots, accounts, assets, holdings, liabilities } = useFinanceStore();
+  const { snapshots, accounts, assets, holdings, liabilities, fixedDeposits, hideBalances } = useFinanceStore();
 
   const totalLiquid = accounts.reduce((s, a) => s + (a.type !== "credit_card" ? Math.max(a.balance, 0) : 0), 0);
+  const totalFixedDeposits = (fixedDeposits || []).reduce((sum, fd) => sum + (fd.depositAmount || 0), 0);
   const totalAssets = assets.reduce((s, a) => s + a.currentValue, 0);
   const totalHoldings = holdings.reduce((s, h) => s + h.quantity * h.currentPrice, 0);
   const totalDebt =
     liabilities.reduce((s, l) => s + l.outstandingAmount, 0) +
     accounts.filter((a) => a.type === "credit_card").reduce((s, a) => s + Math.max(-a.balance, 0), 0);
 
-  const currentNetWorth = totalLiquid + totalAssets + totalHoldings - totalDebt;
+  const currentNetWorth = totalLiquid + totalFixedDeposits + totalAssets + totalHoldings - totalDebt;
   const change = seriesChange(snapshots);
+  const maskFull = (v: number) => (hideBalances ? "••••••" : formatINR(v));
+  const maskCompact = (v: number) => (hideBalances ? "••••" : formatCompactINR(v));
 
   return (
     <ScrollView
@@ -68,26 +71,29 @@ export default function NetWorthScreen() {
       {/* Hero Card */}
       <View style={s.hero}>
         <Text style={s.label}>TOTAL CONSOLIDATED NET WORTH</Text>
-        <Text style={s.value}>{formatINR(currentNetWorth)}</Text>
+        <Text style={s.value}>{maskFull(currentNetWorth)}</Text>
         {change && (
           <Text style={s.change}>
-            {change.amount >= 0 ? "+" : ""}
-            {formatCompactINR(change.amount)} · {change.percent.toFixed(1)}% since last snapshot
+            {hideBalances
+              ? `•••• · ${change.percent.toFixed(1)}% since last snapshot`
+              : `${change.amount >= 0 ? "+" : ""}${formatCompactINR(change.amount)} · ${change.percent.toFixed(1)}% since last snapshot`}
           </Text>
         )}
 
         <View style={s.heroStatsRow}>
           <View style={s.statCol}>
-            <Text style={s.statLabel}>LIQUID & FDs</Text>
-            <Text style={s.statVal}>{formatCompactINR(totalLiquid + totalAssets)}</Text>
+            <Text style={s.statLabel}>LIQUID, ASSETS & FDs</Text>
+            <Text style={s.statVal}>{maskCompact(totalLiquid + totalFixedDeposits + totalAssets)}</Text>
           </View>
           <View style={s.statCol}>
             <Text style={s.statLabel}>INVESTMENTS</Text>
-            <Text style={s.statVal}>{formatCompactINR(totalHoldings)}</Text>
+            <Text style={s.statVal}>{maskCompact(totalHoldings)}</Text>
           </View>
           <View style={s.statCol}>
             <Text style={s.statLabel}>LIABILITIES</Text>
-            <Text style={[s.statVal, { color: colors.rose }]}>-{formatCompactINR(totalDebt)}</Text>
+            <Text style={[s.statVal, { color: colors.rose }]}>
+              {hideBalances ? "••••" : `-${formatCompactINR(totalDebt)}`}
+            </Text>
           </View>
         </View>
       </View>
@@ -106,10 +112,10 @@ export default function NetWorthScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={s.date}>{new Date(x.date).toLocaleDateString("en-IN")}</Text>
                 <Text style={s.meta}>
-                  Assets {formatCompactINR(x.assets)} · Liabilities {formatCompactINR(x.liabilities)}
+                  Assets {maskCompact(x.assets)} · Liabilities {maskCompact(x.liabilities)}
                 </Text>
               </View>
-              <Text style={s.amount}>{formatCompactINR(x.netWorth)}</Text>
+              <Text style={s.amount}>{maskCompact(x.netWorth)}</Text>
             </View>
           ))
       ) : (

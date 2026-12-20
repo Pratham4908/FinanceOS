@@ -1,6 +1,5 @@
 import {useMemo,useState} from "react";
 import {
-  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -17,8 +16,9 @@ import {router} from "expo-router";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {ThemeColors,useTheme} from "@/constants/theme";
 import {formatINR} from "@/lib/finance";
-import {RecurringRule} from "@/lib/store";
-import {useFinanceStore} from "@/lib/store";
+import {RecurringRule,useFinanceStore} from "@/lib/store";
+import {createId} from "@/lib/id";
+import {showAlert,confirmAction} from "@/lib/dialog";
 
 const categories=[
   "Subscription",
@@ -46,10 +46,12 @@ export default function Recurring(){
   const {
     recurring,
     accounts,
+    hideBalances,
     addRecurring,
     updateRecurring,
     deleteRecurring
   }=useFinanceStore();
+  const mask=(v:number)=>hideBalances?"••••••":formatINR(v);
 
   const insets = useSafeAreaInsets();
   const [show,setShow]=useState(false);
@@ -61,6 +63,7 @@ export default function Recurring(){
   const [frequency,setFrequency]=useState<RecurringRule["frequency"]>("monthly");
   const [accountId,setAccountId]=useState(accounts[0]?.id||"");
   const [merchant,setMerchant]=useState("");
+  const [startDateInput,setStartDateInput]=useState(()=>new Date().toISOString().slice(0,10));
   const [active,setActive]=useState(true);
   const [busy,setBusy]=useState(false);
 
@@ -86,6 +89,7 @@ export default function Recurring(){
     setFrequency("monthly");
     setAccountId(accounts[0]?.id||"");
     setMerchant("");
+    setStartDateInput(new Date().toISOString().slice(0,10));
     setActive(true);
   };
 
@@ -103,6 +107,7 @@ export default function Recurring(){
     setFrequency(rule.frequency);
     setAccountId(rule.accountId);
     setMerchant(rule.merchant||"");
+    setStartDateInput(String(rule.nextRun||"").slice(0,10)||new Date().toISOString().slice(0,10));
     setActive(rule.active);
     setShow(true);
   };
@@ -115,16 +120,21 @@ export default function Recurring(){
 
   const save=()=>{
     const n=Number(amount);
+    const trimmedDate=startDateInput.trim();
+    const parsedDate=/^\d{4}-\d{2}-\d{2}$/.test(trimmedDate)
+      ? new Date(`${trimmedDate}T09:00:00.000Z`)
+      : new Date();
 
     if(
       !name.trim()||
       !Number.isFinite(n)||
       n<=0||
-      !accountId
+      !accountId||
+      Number.isNaN(parsedDate.getTime())
     ){
-      Alert.alert(
+      showAlert(
         "Invalid recurring rule",
-        "Enter a name, valid amount and account."
+        "Enter a name, valid amount, valid date (YYYY-MM-DD), and account."
       );
       return;
     }
@@ -143,12 +153,13 @@ export default function Recurring(){
             category,
             merchant:merchant.trim()||undefined,
             frequency,
+            nextRun:parsedDate.toISOString(),
             active
           }
         );
       }else{
         addRecurring({
-          id:`r_${Date.now()}`,
+          id:createId(),
           name:name.trim(),
           accountId,
           amount:n,
@@ -156,7 +167,7 @@ export default function Recurring(){
           category,
           merchant:merchant.trim()||undefined,
           frequency,
-          nextRun:new Date().toISOString(),
+          nextRun:parsedDate.toISOString(),
           active
         });
       }
@@ -169,18 +180,14 @@ export default function Recurring(){
   };
 
   const confirmDelete=(rule:RecurringRule)=>{
-    Alert.alert(
-      "Delete recurring rule?",
-      `${rule.name} will be removed.`,
-      [
-        {text:"Cancel",style:"cancel"},
-        {
-          text:"Delete",
-          style:"destructive",
-          onPress:()=>deleteRecurring(rule.id)
-        }
-      ]
-    );
+    void confirmAction({
+      title:"Delete recurring rule?",
+      message:`${rule.name} will be removed.`,
+      confirmLabel:"Delete",
+      destructive:true,
+    }).then((confirmed)=>{
+      if(confirmed)deleteRecurring(rule.id);
+    });
   };
 
   const toggleActive=(rule:RecurringRule)=>{
@@ -257,7 +264,7 @@ export default function Recurring(){
               MONTHLY EQUIVALENT
             </Text>
             <Text style={s.summaryValue}>
-              {formatINR(monthlyEquivalent)}
+              {mask(monthlyEquivalent)}
             </Text>
           </View>
         </View>
@@ -371,8 +378,7 @@ export default function Recurring(){
                     rule.type==="income"&&s.incomeAmount
                   ]}
                 >
-                  {rule.type==="income"?"+":"-"}
-                  {formatINR(rule.amount)}
+                  {hideBalances ? "••••••" : `${rule.type==="income"?"+":"-"}${formatINR(rule.amount)}`}
                 </Text>
 
                 <Switch
@@ -453,6 +459,18 @@ export default function Recurring(){
                 placeholderTextColor={colors.muted}
                 style={s.input}
                 accessibilityLabel="Merchant, optional"
+              />
+
+              <Text style={s.fieldLabel}>
+                NEXT RUN DATE (YYYY-MM-DD)
+              </Text>
+              <TextInput
+                value={startDateInput}
+                onChangeText={setStartDateInput}
+                placeholder="YYYY-MM-DD"
+                placeholderTextColor={colors.muted}
+                style={s.input}
+                accessibilityLabel="Next run date"
               />
 
               <Text style={s.fieldLabel}>

@@ -7,6 +7,7 @@ import android.service.notification.StatusBarNotification
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.util.Log
 import java.security.KeyStore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -71,8 +72,10 @@ class FinanceNotificationListenerService : NotificationListenerService() {
           }
         }
       }
-    } catch (_: Exception) {
-      // Preserve the existing encrypted queue if it cannot be read or rewritten.
+    } catch (error: Exception) {
+      // Preserve the existing encrypted queue if it cannot be read or rewritten, but record diagnostic detail.
+      Log.w(TAG, "Failed to process captured notification", error)
+      recordLastCaptureError(this, error.message ?: error.javaClass.simpleName)
     }
   }
 
@@ -83,7 +86,20 @@ class FinanceNotificationListenerService : NotificationListenerService() {
     const val MAX_TITLE_LENGTH = 180
     const val MAX_BODY_LENGTH = 1600
     private const val KEY_ALIAS = "FinanceOS.NotificationCapture.AES"
+    private const val TAG = "FinanceNotifListener"
+    private const val LAST_CAPTURE_ERROR_KEY = "last_capture_error_v1"
     private const val CONTENT_DEDUPE_WINDOW_MS = 60_000L
+    private const val REF_DEDUPE_WINDOW_MS = 86_400_000L
+
+    private fun recordLastCaptureError(context: android.content.Context, message: String) {
+      try {
+        context.getSharedPreferences(PREFERENCES_NAME, android.content.Context.MODE_PRIVATE)
+          .edit()
+          .putString(LAST_CAPTURE_ERROR_KEY, message.take(240))
+          .apply()
+      } catch (_: Exception) {
+      }
+    }
     private val queueLock = Any()
     private val recentFingerprints = linkedMapOf<String, Long>()
 
@@ -224,12 +240,50 @@ class FinanceNotificationListenerService : NotificationListenerService() {
         (normalizedRule.length >= 4 && normalized.contains(normalizedRule))
     }
 
+    private val smsNotificationPackages = setOf(
+      "com.google.android.apps.messaging",
+      "com.samsung.android.messaging",
+      "com.android.mms",
+      "com.oneplus.mms",
+      "com.miui.mms"
+    )
+
+    private val ignoredChatBrowserPackages = setOf(
+      "com.whatsapp",
+      "com.whatsapp.w4b",
+      "org.telegram.messenger",
+      "org.telegram.plus",
+      "com.discord",
+      "com.Slack",
+      "com.facebook.orca",
+      "com.instagram.android",
+      "com.snapchat.android",
+      "com.google.android.gm",
+      "com.microsoft.office.outlook",
+      "com.android.chrome",
+      "org.mozilla.firefox",
+      "com.brave.browser",
+      "com.sec.android.app.sbrowser",
+      "com.microsoft.emmx",
+      "com.google.android.youtube"
+    )
+
     fun isSenderAllowed(context: android.content.Context, sender: String, packageName: String): Boolean {
       val rules = getSenderRules(context)
       val normalized = normalizeSenderHeader(sender)
-      if (rules.blockedSenders.any { matchesSenderToken(sender, normalized, it) }) return false
-      if (rules.trustedSenders.any { matchesSenderToken(sender, normalized, it) }) return true
-      if (packageName != "android.sms") return true
+      val pkg = packageName.trim()
+      if (rules.blockedSenders.any { matchesSenderToken(sender, normalized, it) || it.equals(pkg, ignoreCase = true) }) {
+        return false
+      }
+      if (rules.trustedSenders.any { matchesSenderToken(sender, normalized, it) || it.equals(pkg, ignoreCase = true) }) {
+        return true
+      }
+      if (pkg in ignoredChatBrowserPackages) {
+        return false
+      }
+      if (pkg != "android.sms" && pkg !in smsNotificationPackages) {
+        return true
+      }
       if (!rules.strictVerification) {
         val isPersonalMobile = Regex("^(?:\\+?91)?[6-9]\\d{9}$|^\\+?\\d{10,13}$").matches(normalized)
         return !isPersonalMobile
@@ -263,7 +317,7 @@ class FinanceNotificationListenerService : NotificationListenerService() {
         val existingAt = existing.optLong("postedAt", 0L)
         if (!refToken.isNullOrBlank()) {
           val existingRef = extractReferenceToken(existingText)
-          if (existingRef == refToken && existing.optString("packageName") == packageName) {
+          if (existingRef == refToken && kotlin.math.abs(postedAt - existingAt) < REF_DEDUPE_WINDOW_MS) {
             return@any true
           }
         }
@@ -318,7 +372,7 @@ class FinanceNotificationListenerService : NotificationListenerService() {
       if (looksBalanceOnly && !hasSettledMovement) return false
 
       val hasFinanceContext = Regex(
-        "\\b(bank|account|a/c|acct|upi|vpa|wallet|credit card|debit card|card|loan|emi|deposit|investment|mutual fund|fixed deposit|statement|mandate|autopay|bill|transaction|payment|transfer|refund|reversal|balance|gpay|google pay|phonepe|paytm|bhim|cred|amazon pay|hdfc|sbi|icici|axis|kotak|neft|imps|rtgs|rupay|visa|mastercard|fastag)\\b",
+        "(hdfc|sbi|icici|axis|kotak|pnb|idfc|indus|yesb|federal|canara|union|au\\s*bank|paytm|gpay|google pay|phonepe|bhim|cred|amazon pay|\\b(?:bank|account|a/c|acct|upi|vpa|wallet|credit card|debit card|card|loan|emi|deposit|investment|mutual fund|fixed deposit|statement|mandate|autopay|bill|transaction|payment|transfer|refund|reversal|balance|neft|imps|rtgs|rupay|visa|mastercard|fastag|utr|rrn)\\b)",
         RegexOption.IGNORE_CASE
       ).containsMatchIn(text)
       val hasFinanceEvent = Regex(
@@ -326,7 +380,7 @@ class FinanceNotificationListenerService : NotificationListenerService() {
         RegexOption.IGNORE_CASE
       ).containsMatchIn(text)
 
-      return hasFinanceEvent && hasAmount
+      return hasFinanceContext && hasFinanceEvent && hasAmount
     }
 
     fun sha256(value: String): String = MessageDigest.getInstance("SHA-256")

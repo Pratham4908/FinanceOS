@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Alert,
   Platform,
   Pressable,
   ScrollView,
@@ -15,6 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme, ThemeColors } from "@/constants/theme";
 import { createId } from "@/lib/id";
 import { safeGoBack } from "@/lib/navigationBack";
+import { showAlert } from "@/lib/dialog";
 import { useFinanceStore } from "@/lib/store";
 import { parseVoiceTranscript } from "@/lib/voiceParser";
 import {
@@ -63,6 +63,7 @@ export default function VoiceBackgroundScreen() {
   const [startMinStr, setStartMinStr] = useState("0");
   const [endHourStr, setEndHourStr] = useState("13");
   const [endMinStr, setEndMinStr] = useState("0");
+  const [importingId, setImportingId] = useState<string | null>(null);
 
   const refreshAll = useCallback(async () => {
     const [svcStatus, scheds, pending, schedLogs] = await Promise.all([
@@ -95,7 +96,7 @@ export default function VoiceBackgroundScreen() {
       });
       setSchedules(updated);
     } catch (e: any) {
-      Alert.alert("Schedule Error", e?.message || "Could not save schedule.");
+      showAlert("Schedule Error", e?.message || "Could not save schedule.");
     }
   };
 
@@ -104,40 +105,64 @@ export default function VoiceBackgroundScreen() {
     const sm = Number(startMinStr);
     const eh = Number(endHourStr);
     const em = Number(endMinStr);
+    if (
+      !Number.isInteger(sh) || sh < 0 || sh > 23 ||
+      !Number.isInteger(sm) || sm < 0 || sm > 59 ||
+      !Number.isInteger(eh) || eh < 0 || eh > 23 ||
+      !Number.isInteger(em) || em < 0 || em > 59
+    ) {
+      showAlert("Invalid Window", "Enter valid hours (0–23) and minutes (0–59).");
+      return;
+    }
     await handleAddPresetWindow(newLabel, sh, sm, eh, em);
   };
 
   const handleImportPendingUtterance = async (utterance: PendingVoiceUtterance) => {
+    if (importingId === utterance.id) return;
     const defaultAccount = accounts[0];
     if (!defaultAccount) {
-      Alert.alert("Add Account", "Create an account first before importing voice entries.");
+      showAlert("Add Account", "Create an account first before importing voice entries.");
       return;
     }
     const parsed = parseVoiceTranscript(utterance.text, { accounts });
     const ready = parsed.items.filter((i) => i.amount && i.amount > 0);
     if (ready.length === 0) {
-      Alert.alert("Needs Clarification", `Open Voice Logger to complete "${utterance.text}".`);
+      showAlert("Needs Clarification", `Open Voice Logger to complete "${utterance.text}".`);
       return;
     }
-    for (const draft of ready) {
-      await addTransaction({
-        id: createId(),
-        accountId: draft.matchedAccountId || defaultAccount.id,
-        amount: draft.amount!,
-        type: draft.type,
-        category: draft.category,
-        subcategory: draft.subcategory,
-        merchant: draft.merchant || draft.description,
-        note: `Background Voice: ${utterance.text}`,
-        paymentMethod: draft.paymentMethod || "UPI",
-        date: draft.date,
-        source: "voice",
-        tags: ["voice", "background_voice"],
-      });
+    setImportingId(utterance.id);
+    let savedCount = 0;
+    try {
+      for (const draft of ready) {
+        await addTransaction({
+          id: createId(),
+          accountId: draft.matchedAccountId || defaultAccount.id,
+          amount: draft.amount!,
+          type: draft.type,
+          category: draft.category,
+          subcategory: draft.subcategory,
+          merchant: draft.merchant || draft.description,
+          note: `Background Voice: ${utterance.text}`,
+          paymentMethod: draft.paymentMethod || "UPI",
+          date: draft.date,
+          source: "voice",
+          tags: ["voice", "background_voice"],
+        });
+        savedCount++;
+      }
+      await removePendingBackgroundVoiceUtterance(utterance.id);
+      setPendingUtterances((prev) => prev.filter((item) => item.id !== utterance.id));
+      showAlert("Saved", `Recorded ${savedCount} transaction(s) from "${utterance.text}".`);
+    } catch (e: any) {
+      showAlert(
+        "Import Error",
+        savedCount > 0
+          ? `Recorded ${savedCount} transaction(s) before an error occurred: ${e?.message || "unknown error"}`
+          : e?.message || "Could not record voice transaction."
+      );
+    } finally {
+      setImportingId(null);
     }
-    await removePendingBackgroundVoiceUtterance(utterance.id);
-    setPendingUtterances((prev) => prev.filter((item) => item.id !== utterance.id));
-    Alert.alert("Saved", `Recorded ${ready.length} transaction(s) from "${utterance.text}".`);
   };
 
   const handleDismissPendingUtterance = async (id: string) => {
@@ -211,7 +236,7 @@ export default function VoiceBackgroundScreen() {
                 onPress={() => {
                   void startBackgroundVoiceListening("auto")
                     .then(refreshAll)
-                    .catch((e: any) => Alert.alert("Cannot Start", e?.message || "Unavailable."));
+                    .catch((e: any) => showAlert("Cannot Start", e?.message || "Unavailable."));
                 }}
               >
                 <Ionicons name="play" size={16} color={colors.onPrimary} />

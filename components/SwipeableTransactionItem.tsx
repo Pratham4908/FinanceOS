@@ -8,10 +8,10 @@ import {
   Text,
   View,
 } from "react-native";
-import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme, ThemeColors } from "@/constants/theme";
 import { formatINR } from "@/lib/finance";
+import { triggerHaptic } from "@/lib/haptics";
 import { getTransactionDisplaySign } from "@/lib/transactionFilters";
 import { Transaction } from "@/lib/types";
 
@@ -48,6 +48,8 @@ export function SwipeableTransactionItem({
   const isOpenLeftRef = useRef(false);
   const selectionModeRef = useRef(selectionMode);
   selectionModeRef.current = selectionMode;
+  const latestPropsRef = useRef({ transaction, onDuplicate });
+  latestPropsRef.current = { transaction, onDuplicate };
   const hasTriggeredThresholdHaptic = useRef(false);
 
   const getMerchantIcon = (merchant?: string, cat?: string) => {
@@ -103,7 +105,7 @@ export function SwipeableTransactionItem({
     }).start(() => {
       setIsOpenLeft(true);
       isOpenLeftRef.current = true;
-      void Haptics.selectionAsync();
+      void triggerHaptic("selection");
     });
   };
 
@@ -137,7 +139,7 @@ export function SwipeableTransactionItem({
         // Haptic pulse when crossing right duplicate threshold (> 85px)
         if (clampedDx > 85 && !hasTriggeredThresholdHaptic.current) {
           hasTriggeredThresholdHaptic.current = true;
-          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+          void triggerHaptic("medium");
         } else if (clampedDx <= 85 && clampedDx >= -60 && hasTriggeredThresholdHaptic.current) {
           hasTriggeredThresholdHaptic.current = false;
         }
@@ -148,9 +150,10 @@ export function SwipeableTransactionItem({
 
         // Swiped far right (> 85px): Trigger DUPLICATE
         if (dx > 85) {
-          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          void triggerHaptic("success");
           resetPosition(() => {
-            if (onDuplicate) onDuplicate(transaction);
+            const { onDuplicate: duplicateFn, transaction: tx } = latestPropsRef.current;
+            if (duplicateFn) duplicateFn(tx);
           });
           return;
         }
@@ -188,7 +191,7 @@ export function SwipeableTransactionItem({
             <Pressable
               style={s.splitActionBtn}
               onPress={() => {
-                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                void triggerHaptic("light");
                 resetPosition(() => onSplit?.(transaction));
               }}
               accessibilityRole="button"
@@ -202,7 +205,7 @@ export function SwipeableTransactionItem({
           <Pressable
             style={s.deleteActionBtn}
             onPress={() => {
-              void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+              void triggerHaptic("warning");
               resetPosition(() => {
                 if (onDelete) onDelete(transaction);
               });
@@ -231,7 +234,7 @@ export function SwipeableTransactionItem({
           style={s.cardPressable}
           onPress={() => {
             if (selectionMode) {
-              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              void triggerHaptic("light");
               onToggleSelect?.(transaction);
             } else if (isOpenLeft) {
               resetPosition();
@@ -241,7 +244,7 @@ export function SwipeableTransactionItem({
           }}
           onLongPress={() => {
             if (!selectionMode) {
-              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+              void triggerHaptic("medium");
               onLongPress?.(transaction);
             }
           }}

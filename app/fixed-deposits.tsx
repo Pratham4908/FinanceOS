@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -22,6 +21,7 @@ import { formatINR } from "@/lib/finance";
 import { useFinanceStore } from "@/lib/store";
 import { FixedDeposit, Transaction } from "@/lib/types";
 import { createId } from "@/lib/id";
+import { showAlert, confirmAction } from "@/lib/dialog";
 import {
   addMonthsToCalendarDate,
   calculateAccruedFdInterest,
@@ -49,12 +49,14 @@ export default function FixedDepositsScreen() {
 
   const {
     fixedDeposits,
+    hideBalances,
     addFixedDeposit,
     updateFixedDeposit,
     deleteFixedDeposit,
     accounts,
     addTransaction,
   } = useFinanceStore();
+  const mask = (v: number) => (hideBalances ? "••••••" : formatINR(v));
 
   const [showModal, setShowModal] = useState(false);
   const [editingFd, setEditingFd] = useState<FixedDeposit | null>(null);
@@ -111,7 +113,7 @@ export default function FixedDepositsScreen() {
       maturityDate,
     });
     if (!estimate) {
-      Alert.alert("Missing Details", "Enter principal, interest rate, start date, and maturity date first.");
+      showAlert("Missing Details", "Enter principal, interest rate, start date, and maturity date first.");
       return;
     }
     setMaturityManuallyEdited(false);
@@ -197,7 +199,7 @@ export default function FixedDepositsScreen() {
       taxSaver80C,
     });
     if (!validation.valid) {
-      Alert.alert("Check Fixed Deposit Details", validation.message);
+      showAlert("Check Fixed Deposit Details", validation.message);
       return;
     }
 
@@ -221,41 +223,38 @@ export default function FixedDepositsScreen() {
 
     if (editingFd) {
       updateFixedDeposit(editingFd.id, fdPayload);
-      Alert.alert("FD Updated", `${fdPayload.bankName} Fixed Deposit has been updated.`);
+      showAlert("FD Updated", `${fdPayload.bankName} Fixed Deposit has been updated.`);
     } else {
       addFixedDeposit(fdPayload);
-      Alert.alert("FD Added", `${fdPayload.bankName} Fixed Deposit of ${formatINR(p)} registered.`);
+      showAlert("FD Added", `${fdPayload.bankName} Fixed Deposit of ${formatINR(p)} registered.`);
     }
 
     setShowModal(false);
   };
 
   const handleDelete = (id: string, name: string) => {
-    const proceed = () => {
+    void confirmAction({
+      title: "Delete Fixed Deposit",
+      message: `Are you sure you want to delete ${name}?`,
+      confirmLabel: "Delete",
+      destructive: true,
+    }).then((confirmed) => {
+      if (!confirmed) return;
       deleteFixedDeposit(id);
-      Alert.alert("FD Deleted", `${name} deposit removed.`);
-    };
-
-    if (Platform.OS === "web") {
-      if (window.confirm(`Delete ${name} Fixed Deposit?`)) proceed();
-    } else {
-      Alert.alert("Delete Fixed Deposit", `Are you sure you want to delete ${name}?`, [
-        { text: "Cancel", style: "cancel" },
-        { text: "Delete", style: "destructive", onPress: proceed },
-      ]);
-    }
+      showAlert("FD Deleted", `${name} deposit removed.`);
+    });
   };
 
   const handleRedeemFd = (fd: FixedDeposit) => {
     const receivingAccounts = accounts.filter((account) => ["bank", "cash", "wallet"].includes(account.type));
     if (receivingAccounts.length === 0) {
-      Alert.alert("No Receiving Account", "Add a bank, cash, or wallet account to record the maturity payout.");
+      showAlert("No Receiving Account", "Add a bank, cash, or wallet account to record the maturity payout.");
       return;
     }
     const today = new Date();
     const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
     if (todayKey < fd.maturityDate) {
-      Alert.alert("Not Matured Yet", "FinanceOS cannot calculate early withdrawal penalties or the actual bank payout. Record the payout after the deposit matures.");
+      showAlert("Not Matured Yet", "FinanceOS cannot calculate early withdrawal penalties or the actual bank payout. Record the payout after the deposit matures.");
       return;
     }
     setRedeemAccountId(receivingAccounts.find((account) => account.type === "bank")?.id || receivingAccounts[0].id);
@@ -266,7 +265,7 @@ export default function FixedDepositsScreen() {
     if (!redeemFd || redeeming) return;
     const receivingAccount = accounts.find((account) => account.id === redeemAccountId && ["bank", "cash", "wallet"].includes(account.type));
     if (!receivingAccount) {
-      Alert.alert("Choose an Account", "Select a bank, cash, or wallet account for the payout.");
+      showAlert("Choose an Account", "Select a bank, cash, or wallet account for the payout.");
       return;
     }
     setRedeeming(true);
@@ -293,9 +292,9 @@ export default function FixedDepositsScreen() {
       }
       deleteFixedDeposit(redeemFd.id);
       setRedeemFd(null);
-      Alert.alert("Payout Recorded", `${formatINR(redeemFd.maturityAmount)} was recorded in ${receivingAccount.name}.`);
+      showAlert("Payout Recorded", `${formatINR(redeemFd.maturityAmount)} was recorded in ${receivingAccount.name}.`);
     } catch (error: any) {
-      Alert.alert("Could Not Record Payout", error?.message || "The payout was not saved. The fixed deposit remains in your list.");
+      showAlert("Could Not Record Payout", error?.message || "The payout was not saved. The fixed deposit remains in your list.");
     } finally {
       setRedeeming(false);
     }
@@ -366,21 +365,21 @@ export default function FixedDepositsScreen() {
           </View>
 
           <Text style={s.heroLabel}>TOTAL PRINCIPAL DEPOSITED</Text>
-          <Text style={s.heroValue}>{formatINR(totalPrincipal)}</Text>
+          <Text style={s.heroValue}>{mask(totalPrincipal)}</Text>
 
           {/* Metrics 3-Col Bar */}
           <View style={s.heroMetricsRow}>
             <View style={s.heroMetricItem}>
               <Text style={s.heroMetricLabel}>Expected return</Text>
               <Text style={[s.heroMetricVal, { color: colors.green }]}>
-                {formatINR(totalMaturityValue)}
+                {mask(totalMaturityValue)}
               </Text>
             </View>
             <View style={s.heroMetricDivider} />
             <View style={s.heroMetricItem}>
               <Text style={s.heroMetricLabel}>Expected interest</Text>
               <Text style={[s.heroMetricVal, { color: colors.primary }]}>
-                +{formatINR(totalInterestExpected)}
+                {hideBalances ? "••••••" : `+${formatINR(totalInterestExpected)}`}
               </Text>
             </View>
             <View style={s.heroMetricDivider} />
@@ -455,20 +454,20 @@ export default function FixedDepositsScreen() {
                 <View style={s.fdAmountsGrid}>
                   <View style={s.fdAmountBox}>
                     <Text style={s.fdAmountLabel}>Principal</Text>
-                    <Text style={s.fdAmountVal} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{formatINR(fd.depositAmount)}</Text>
+                    <Text style={s.fdAmountVal} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{mask(fd.depositAmount)}</Text>
                   </View>
                   <View style={s.fdAmountDivider} />
                   <View style={s.fdAmountBox}>
                     <Text style={s.fdAmountLabel}>Maturity Amount</Text>
                     <Text style={[s.fdAmountVal, { color: colors.green }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
-                      {formatINR(fd.maturityAmount)}
+                      {mask(fd.maturityAmount)}
                     </Text>
                   </View>
                   <View style={s.fdAmountDivider} />
                   <View style={s.fdAmountBox}>
                     <Text style={s.fdAmountLabel}>Expected interest</Text>
                     <Text style={[s.fdAmountVal, { color: colors.primary }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
-                      +{formatINR(expectedInterest)}
+                      {hideBalances ? "••••••" : `+${formatINR(expectedInterest)}`}
                     </Text>
                   </View>
                 </View>
@@ -479,8 +478,8 @@ export default function FixedDepositsScreen() {
                     {accrual.status === "upcoming"
                       ? `Deposit starts on ${fd.startDate}`
                       : isMatured
-                      ? `Matured value: ${formatINR(accrual.accruedValue)}`
-                      : `Est. accrued to date: +${formatINR(accrual.accruedInterest)} (value ~${formatINR(accrual.accruedValue)})`}
+                      ? `Matured value: ${mask(accrual.accruedValue)}`
+                      : `Est. accrued to date: ${hideBalances ? "••••••" : `+${formatINR(accrual.accruedInterest)} (value ~${formatINR(accrual.accruedValue)})`}`}
                   </Text>
                 </View>
 

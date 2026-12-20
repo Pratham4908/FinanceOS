@@ -1,10 +1,30 @@
+import { GoogleGenAI } from "@google/genai";
+import { CustomCategory, getAllCategories } from "./categories";
+import { CopilotMessage, buildFinancialSnapshot, processFinancialQuery } from "./copilotEngine";
 import { isIncomeCashflowTransaction, isSameLocalMonth } from "./finance";
-import { processFinancialQuery, CopilotMessage, buildFinancialSnapshot } from "./copilotEngine";
-import { supabase } from "./supabase";
+import {
+  DEFAULT_GEMINI_MODEL,
+  FAST_GEMINI_MODEL,
+  GeminiModelId,
+  getGeminiConfig,
+} from "./geminiConfig";
+import { createId } from "./id";
 import { useFinanceStore } from "./store";
-import { Transaction } from "./types";
+import { supabase } from "./supabase";
+import { Account, Transaction, TransactionType } from "./types";
+import { parseVoiceTranscript } from "./voiceParser";
+import { VoiceLanguage, VoiceTransactionDraft } from "./voiceTypes";
 
 export type AiProviderMode = "gemini_live" | "on_device_deterministic";
+export type GeminiConnectionSource = "personal_key" | "supabase_edge" | "on_device";
+
+type GeminiTaskType =
+  | "copilot_qa"
+  | "voice_parse"
+  | "anomaly_and_budget_insights"
+  | "nl_transaction_search"
+  | "financial_report"
+  | "receipt_scan";
 
 export interface MinimizedFinancialContext {
   currency: "INR";
@@ -33,7 +53,7 @@ export const INVESTMENT_INFORMATIONAL_DISCLAIMER =
   "Informational only: portfolio values reflect manually entered or locally tracked records in FinanceOS and do not guarantee future returns or constitute financial advice.";
 
 const CLIENT_RATE_WINDOW_MS = 60_000;
-const CLIENT_MAX_CALLS_PER_MINUTE = 12;
+const CLIENT_MAX_CALLS_PER_MINUTE = 15;
 const clientCallHistory: number[] = [];
 
 function checkClientRateLimit(): boolean {
@@ -48,9 +68,210 @@ function checkClientRateLimit(): boolean {
   return true;
 }
 
+function stripJsonFences(text: string): string {
+  const trimmed = text.trim();
+  if (trimmed.startsWith("```")) {
+    return trimmed
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```$/, "")
+      .trim();
+  }
+  return trimmed;
+}
+
+function selectModelForTask(task: GeminiTaskType, preferredModel: GeminiModelId): GeminiModelId {
+  if (task === "nl_transaction_search" || task === "voice_parse" || task === "receipt_scan") {
+    return preferredModel === "gemini-4-hydrogen" ? FAST_GEMINI_MODEL : preferredModel;
+  }
+  return preferredModel || DEFAULT_GEMINI_MODEL;
+}
+
+function buildSystemInstruction(task: GeminiTaskType): string {
+  const baseGuardrails =
+    "You are FinanceOS 2.0 Copilot. Respond ONLY in valid JSON matching the requested schema. " +
+    "Never invent figures, balances, returns, or transactions; cite ONLY values present in the user-provided financialContext or image. " +
+    "For investment topics, include an informational disclaimer stating insights are informational only and do not predict or guarantee returns.";
+
+  switch (task) {
+    case "copilot_qa":
+      return (
+        baseGuardrails +
+        " Answer clearly in Indian Rupee formatting (₹) using strictly grounded ledger numbers."
+      );
+    case "nl_transaction_search":
+      return (
+        baseGuardrails +
+        " Extract structured transaction search filter criteria from natural language queries."
+      );
+    case "voice_parse":
+      return (
+        baseGuardrails +
+        " Extract spoken transaction item(s) accurately from English, Hindi, Hinglish, or Marathi phrases."
+      );
+    case "anomaly_and_budget_insights":
+      return (
+        baseGuardrails +
+        " Highlight unusual spending spikes, budget risks, and recurring candidates grounded in the summary."
+      );
+    case "financial_report":
+      return (
+        baseGuardrails +
+        " Produce an executive monthly or periodic financial brief with highlights, risks, and practical next actions."
+      );
+    case "receipt_scan":
+      return (
+        baseGuardrails +
+        " Inspect the receipt image and extract merchant, total amount (INR number), YYYY-MM-DD date, expense category, payment method, and concise line-item summary."
+      );
+  }
+}
+
+function buildResponseSchema(task: GeminiTaskType): Record<string, unknown> {
+  switch (task) {
+    case "copilot_qa":
+      return {
+        type: "object",
+        properties: {
+          summary: { type: "string" },
+          metrics: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                label: { type: "string" },
+                value: { type: "string" },
+                color: { type: "string", enum: ["green", "blue", "gold", "rose", "purple"] },
+              },
+              required: ["label", "value"],
+            },
+          },
+          recommendations: { type: "array", items: { type: "string" } },
+          followUps: { type: "array", items: { type: "string" } },
+          disclaimer: { type: "string" },
+        },
+        required: ["summary", "recommendations", "followUps"],
+      };
+    case "nl_transaction_search":
+      return {
+        type: "object",
+        properties: {
+          explanation: { type: "string" },
+          filters: {
+            type: "object",
+            properties: {
+              textQuery: { type: ["string", "null"] },
+              category: { type: ["string", "null"] },
+              paymentMethod: { type: ["string", "null"] },
+              type: { type: ["string", "null"], enum: ["income", "expense", "transfer", "refund", null] },
+              minAmount: { type: ["number", "null"] },
+              maxAmount: { type: ["number", "null"] },
+              dateFrom: { type: ["string", "null"] },
+              dateTo: { type: ["string", "null"] },
+            },
+          },
+        },
+        required: ["explanation", "filters"],
+      };
+    case "voice_parse":
+      return {
+        type: "object",
+        properties: {
+          items: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                type: { type: "string", enum: ["expense", "income", "transfer"] },
+                amount: { type: ["number", "null"] },
+                currency: { type: "string" },
+                description: { type: "string" },
+                category: { type: "string" },
+                subcategory: { type: ["string", "null"] },
+                merchant: { type: ["string", "null"] },
+                paymentMethod: { type: ["string", "null"] },
+                date: { type: "string" },
+                requiresConfirmation: { type: "boolean" },
+              },
+              required: ["type", "description", "category", "requiresConfirmation"],
+            },
+          },
+        },
+        required: ["items"],
+      };
+    case "anomaly_and_budget_insights":
+      return {
+        type: "object",
+        properties: {
+          anomalies: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                title: { type: "string" },
+                detail: { type: "string" },
+                severity: { type: "string", enum: ["info", "warning", "critical"] },
+              },
+              required: ["title", "detail", "severity"],
+            },
+          },
+          budgetRecommendations: { type: "array", items: { type: "string" } },
+          recurringCandidates: { type: "array", items: { type: "string" } },
+          disclaimer: { type: "string" },
+        },
+        required: ["anomalies", "budgetRecommendations", "disclaimer"],
+      };
+    case "financial_report":
+      return {
+        type: "object",
+        properties: {
+          title: { type: "string" },
+          highlights: { type: "array", items: { type: "string" } },
+          risks: { type: "array", items: { type: "string" } },
+          nextActions: { type: "array", items: { type: "string" } },
+          disclaimer: { type: "string" },
+        },
+        required: ["title", "highlights", "risks", "nextActions", "disclaimer"],
+      };
+    case "receipt_scan":
+      return {
+        type: "object",
+        properties: {
+          merchant: { type: ["string", "null"] },
+          amount: { type: ["number", "null"] },
+          date: { type: ["string", "null"] },
+          category: { type: "string" },
+          paymentMethod: { type: ["string", "null"] },
+          itemsSummary: { type: "string" },
+          suggestedTags: { type: "array", items: { type: "string" } },
+          confidence: { type: "number" },
+        },
+        required: ["category", "itemsSummary", "confidence"],
+      };
+  }
+}
+
+function extractSdkOutputText(interaction: any): string | null {
+  if (!interaction) return null;
+  if (typeof interaction.output_text === "string" && interaction.output_text.trim()) {
+    return interaction.output_text;
+  }
+  const steps = Array.isArray(interaction.steps) ? interaction.steps : [];
+  for (let idx = steps.length - 1; idx >= 0; idx--) {
+    const step = steps[idx];
+    if (step?.type !== "model_output") continue;
+    const content = Array.isArray(step.content) ? step.content : [];
+    const joined = content
+      .map((part: any) => (part?.type === "text" && typeof part.text === "string" ? part.text : ""))
+      .filter(Boolean)
+      .join("");
+    if (joined.trim()) return joined;
+  }
+  return null;
+}
+
 /**
  * Strips sensitive identifiers (account numbers, emails, phone numbers, raw SMS text)
- * before any backend Gemini API call.
+ * before any backend or personal-key Gemini API call.
  */
 export function buildMinimizedFinancialContext(
   state: ReturnType<typeof useFinanceStore.getState>,
@@ -95,62 +316,328 @@ export function buildMinimizedFinancialContext(
   };
 }
 
-async function invokeGeminiEdgeFunction<T = any>(
-  task: "copilot_qa" | "voice_parse" | "anomaly_and_budget_insights" | "nl_transaction_search" | "financial_report",
+type GeminiTaskResult<T> = {
+  data: T;
+  source: Exclude<GeminiConnectionSource, "on_device">;
+  model: string;
+  interactionId: string | null;
+};
+
+async function invokeGeminiWithPersonalKey<T = any>(
+  task: GeminiTaskType,
   query: string,
-  financialContext: Record<string, unknown>
-): Promise<T | null> {
-  if (!supabase || !checkClientRateLimit()) return null;
+  financialContext: Record<string, unknown>,
+  options?: {
+    apiKey?: string;
+    preferredModel?: GeminiModelId;
+    previousInteractionId?: string;
+    imageBase64?: string;
+    imageMimeType?: string;
+  }
+): Promise<GeminiTaskResult<T> | null> {
+  const cfg = await getGeminiConfig();
+  const apiKey = (options?.apiKey || cfg.apiKey || "").trim();
+  if (!apiKey) return null;
 
-  try {
-    const sessionRes = await supabase.auth.getSession();
-    if (!sessionRes.data?.session?.access_token) return null;
+  const model = selectModelForTask(task, options?.preferredModel || cfg.preferredModel);
+  const ai = new GoogleGenAI({ apiKey });
 
-    const { data, error } = await supabase.functions.invoke("gemini-copilot", {
-      body: { task, query, financialContext },
-    });
+  const textPayload = JSON.stringify({
+    query: query.slice(0, 1600),
+    financialContext,
+  });
 
-    if (error || !data || data.ok !== true || !data.data) {
-      return null;
+  const input: any =
+    task === "receipt_scan" && options?.imageBase64 && options?.imageMimeType
+      ? [
+          { type: "text", text: textPayload },
+          {
+            type: "image",
+            data: options.imageBase64,
+            mime_type: options.imageMimeType,
+          },
+        ]
+      : textPayload;
+
+  const interaction = await ai.interactions.create({
+    model,
+    input,
+    system_instruction: buildSystemInstruction(task),
+    store: task === "copilot_qa",
+    ...(task === "copilot_qa" && options?.previousInteractionId
+      ? { previous_interaction_id: options.previousInteractionId }
+      : {}),
+    generation_config: {
+      temperature: 0.2,
+      max_output_tokens: 1200,
+    },
+    response_format: {
+      type: "text",
+      mime_type: "application/json",
+      schema: buildResponseSchema(task),
+    },
+  });
+
+  const text = extractSdkOutputText(interaction);
+  if (!text) return null;
+  const parsed = JSON.parse(stripJsonFences(text)) as T;
+  return {
+    data: parsed,
+    source: "personal_key",
+    model,
+    interactionId: typeof interaction?.id === "string" ? interaction.id : null,
+  };
+}
+
+async function invokeGeminiTask<T = any>(
+  task: GeminiTaskType,
+  query: string,
+  financialContext: Record<string, unknown>,
+  options?: {
+    previousInteractionId?: string;
+    imageBase64?: string;
+    imageMimeType?: string;
+  }
+): Promise<GeminiTaskResult<T> | null> {
+  const cfg = await getGeminiConfig();
+  const model = selectModelForTask(task, cfg.preferredModel);
+
+  // Check whether any live Gemini transport exists before consuming client rate-limit budget
+  let sessionToken: string | null = null;
+  if (!cfg.apiKey && supabase) {
+    try {
+      const sessionRes = await supabase.auth.getSession();
+      sessionToken = sessionRes.data?.session?.access_token ?? null;
+    } catch {
+      sessionToken = null;
     }
-    return data.data as T;
-  } catch {
+  }
+
+  if (!cfg.apiKey && !sessionToken) {
     return null;
   }
+
+  if (!checkClientRateLimit()) return null;
+
+  // Prefer user's encrypted personal Gemini key when explicitly configured on-device
+  if (cfg.apiKey) {
+    try {
+      const direct = await invokeGeminiWithPersonalKey<T>(task, query, financialContext, {
+        apiKey: cfg.apiKey,
+        preferredModel: cfg.preferredModel,
+        previousInteractionId: options?.previousInteractionId,
+        imageBase64: options?.imageBase64,
+        imageMimeType: options?.imageMimeType,
+      });
+      if (direct) return direct;
+    } catch {
+      // Fall through cleanly to Edge Function or local deterministic fallback
+    }
+  }
+
+  if (supabase && sessionToken) {
+    try {
+      const { data, error } = await supabase.functions.invoke("gemini-copilot", {
+        body: {
+          task,
+          query,
+          model,
+          previousInteractionId: options?.previousInteractionId,
+          imageBase64: options?.imageBase64,
+          imageMimeType: options?.imageMimeType,
+          financialContext,
+        },
+      });
+
+      if (!error && data?.ok === true && data.data) {
+        return {
+          data: data.data as T,
+          source: "supabase_edge",
+          model: typeof data.model === "string" ? data.model : model,
+          interactionId: typeof data.interactionId === "string" ? data.interactionId : null,
+        };
+      }
+    } catch {
+      // Fall back cleanly to on-device engine
+    }
+  }
+
+  return null;
+}
+
+export async function getActiveGeminiStatus(): Promise<{
+  configured: boolean;
+  source: GeminiConnectionSource;
+  model: GeminiModelId;
+  hasPersonalKey: boolean;
+  hasSupabaseSession: boolean;
+}> {
+  const cfg = await getGeminiConfig();
+  let hasSupabaseSession = false;
+  if (supabase) {
+    try {
+      const session = await supabase.auth.getSession();
+      hasSupabaseSession = Boolean(session.data?.session?.access_token);
+    } catch {
+      hasSupabaseSession = false;
+    }
+  }
+
+  const source: GeminiConnectionSource = cfg.hasPersonalKey
+    ? "personal_key"
+    : hasSupabaseSession
+    ? "supabase_edge"
+    : "on_device";
+
+  return {
+    configured: cfg.hasPersonalKey || hasSupabaseSession,
+    source,
+    model: cfg.preferredModel,
+    hasPersonalKey: cfg.hasPersonalKey,
+    hasSupabaseSession,
+  };
+}
+
+export async function verifyGeminiConnection(
+  candidateApiKey?: string,
+  preferredModel?: GeminiModelId
+): Promise<{
+  ok: boolean;
+  source: GeminiConnectionSource;
+  model: GeminiModelId;
+  message: string;
+}> {
+  const cfg = await getGeminiConfig();
+  const key = (candidateApiKey ?? cfg.apiKey ?? "").trim();
+  const targetModel = preferredModel || cfg.preferredModel;
+
+  if (key) {
+    try {
+      const ai = new GoogleGenAI({ apiKey: key });
+      const res = await ai.interactions.create({
+        model: targetModel,
+        input: 'Respond with JSON {"ready": true}',
+        store: false,
+        generation_config: { temperature: 0, max_output_tokens: 32 },
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+          schema: {
+            type: "object",
+            properties: { ready: { type: "boolean" } },
+            required: ["ready"],
+          },
+        },
+      });
+      const text = extractSdkOutputText(res);
+      if (text) {
+        return {
+          ok: true,
+          source: "personal_key",
+          model: targetModel,
+          message: `Connected directly via @google/genai (${targetModel}).`,
+        };
+      }
+      return {
+        ok: false,
+        source: "personal_key",
+        model: targetModel,
+        message: "Gemini responded without output text. Check your API key permissions.",
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        source: "personal_key",
+        model: targetModel,
+        message: error instanceof Error ? error.message : "Could not authenticate with Google Gemini API.",
+      };
+    }
+  }
+
+  if (supabase) {
+    try {
+      const sessionRes = await supabase.auth.getSession();
+      if (sessionRes.data?.session?.access_token) {
+        const { data, error } = await supabase.functions.invoke("gemini-copilot", {
+          body: { task: "health_check", model: targetModel },
+        });
+        if (!error && data?.ok === true) {
+          return {
+            ok: true,
+            source: "supabase_edge",
+            model: targetModel,
+            message: `Supabase Gemini proxy (${targetModel}) is active.`,
+          };
+        }
+        return {
+          ok: false,
+          source: "supabase_edge",
+          model: targetModel,
+          message:
+            (data && typeof data.error === "string" && data.error) ||
+            error?.message ||
+            "Supabase Edge Function gemini-copilot is not reachable or lacks GEMINI_API_KEY.",
+        };
+      }
+    } catch (error) {
+      return {
+        ok: false,
+        source: "supabase_edge",
+        model: targetModel,
+        message: error instanceof Error ? error.message : "Could not reach Supabase Gemini proxy.",
+      };
+    }
+  }
+
+  return {
+    ok: false,
+    source: "on_device",
+    model: targetModel,
+    message: "No personal Gemini API key or active Supabase session is configured yet.",
+  };
 }
 
 export async function askGeminiFinancialCopilot(
   query: string,
-  state: ReturnType<typeof useFinanceStore.getState> = useFinanceStore.getState()
+  state: ReturnType<typeof useFinanceStore.getState> = useFinanceStore.getState(),
+  options?: { previousInteractionId?: string }
 ): Promise<{
   message: CopilotMessage;
   provider: AiProviderMode;
+  source: GeminiConnectionSource;
+  model?: string;
+  interactionId?: string | null;
 }> {
   const cleanQuery = (query || "").trim();
   const context = buildMinimizedFinancialContext(state);
 
-  const live = await invokeGeminiEdgeFunction<{
+  const live = await invokeGeminiTask<{
     summary?: string;
     metrics?: Array<{ label: string; value: string; color?: "green" | "blue" | "gold" | "rose" | "purple" }>;
     recommendations?: string[];
     followUps?: string[];
     disclaimer?: string;
-  }>("copilot_qa", cleanQuery, context as unknown as Record<string, unknown>);
+  }>("copilot_qa", cleanQuery, context as unknown as Record<string, unknown>, {
+    previousInteractionId: options?.previousInteractionId,
+  });
 
-  if (live && typeof live.summary === "string" && live.summary.trim().length > 0) {
-    const recs = Array.isArray(live.recommendations) && live.recommendations.length
-      ? `\n\n${live.recommendations.map((r) => `• ${r}`).join("\n")}`
+  if (live?.data && typeof live.data.summary === "string" && live.data.summary.trim().length > 0) {
+    const recs = Array.isArray(live.data.recommendations) && live.data.recommendations.length
+      ? `\n\n${live.data.recommendations.map((r) => `• ${r}`).join("\n")}`
       : "";
-    const disc = live.disclaimer || (/invest|portfolio|stock|mutual|fd/i.test(cleanQuery) ? `\n\n${INVESTMENT_INFORMATIONAL_DISCLAIMER}` : "");
+    const disc = live.data.disclaimer || (/invest|portfolio|stock|mutual|fd/i.test(cleanQuery) ? `\n\n${INVESTMENT_INFORMATIONAL_DISCLAIMER}` : "");
     return {
       provider: "gemini_live",
+      source: live.source,
+      model: live.model,
+      interactionId: live.interactionId,
       message: {
-        id: `gemini_${Date.now()}`,
+        id: `gemini_${createId()}`,
         sender: "copilot",
         timestamp: new Date().toISOString(),
-        text: `${live.summary.trim()}${recs}${disc ? `\n\n${disc}` : ""}`,
-        metrics: Array.isArray(live.metrics) ? live.metrics.slice(0, 4) : undefined,
-        followUps: Array.isArray(live.followUps) ? live.followUps.slice(0, 4) : undefined,
+        text: `${live.data.summary.trim()}${recs}${disc ? `\n\n${disc}` : ""}`,
+        metrics: Array.isArray(live.data.metrics) ? live.data.metrics.slice(0, 4) : undefined,
+        followUps: Array.isArray(live.data.followUps) ? live.data.followUps.slice(0, 4) : undefined,
       },
     };
   }
@@ -159,6 +646,7 @@ export async function askGeminiFinancialCopilot(
   const localMsg = processFinancialQuery(cleanQuery, state);
   return {
     provider: "on_device_deterministic",
+    source: "on_device",
     message: localMsg,
   };
 }
@@ -181,6 +669,7 @@ export interface NaturalLanguageSearchResult {
   filters: NaturalLanguageSearchFilters;
   explanation: string;
   provider: AiProviderMode;
+  source?: GeminiConnectionSource;
 }
 
 export function extractDeterministicSearchFilters(
@@ -242,7 +731,6 @@ export function extractDeterministicSearchFilters(
   ];
   const category = categoryKeywords.find((kw) => lower.includes(kw)) ?? null;
 
-  // Remaining specific merchant/keyword after removing structural tokens
   const strippedText = lower
     .replace(/\b(?:find|show|search|list|get|all|my|the|in|on|at|for|from|with|expenses?|transactions?|payments?|income|this week|this month|last month|today|over|above|more than|greater than|under|below|less than|upi|cash|card|credit card|debit card|rs|inr)\b/g, " ")
     .replace(/₹\s*\d[\d,]*/g, " ")
@@ -299,21 +787,23 @@ export async function searchTransactionsNaturalLanguage(
   const localFilters = extractDeterministicSearchFilters(query, now);
   const context = buildMinimizedFinancialContext(state, now);
 
-  const live = await invokeGeminiEdgeFunction<{
+  const live = await invokeGeminiTask<{
     explanation?: string;
     filters?: Partial<NaturalLanguageSearchFilters>;
   }>("nl_transaction_search", query, context as unknown as Record<string, unknown>);
 
-  const filters: NaturalLanguageSearchFilters = live?.filters
+  const filters: NaturalLanguageSearchFilters = live?.data?.filters
     ? {
-        textQuery: live.filters.textQuery ?? localFilters.textQuery,
-        category: live.filters.category ?? localFilters.category,
-        paymentMethod: live.filters.paymentMethod ?? localFilters.paymentMethod,
-        type: live.filters.type ?? localFilters.type,
-        minAmount: live.filters.minAmount ?? localFilters.minAmount,
-        maxAmount: live.filters.maxAmount ?? localFilters.maxAmount,
-        dateFrom: live.filters.dateFrom ?? localFilters.dateFrom,
-        dateTo: live.filters.dateTo ?? localFilters.dateTo,
+        textQuery: live.data.filters.textQuery ?? localFilters.textQuery,
+        category: live.data.filters.category ?? localFilters.category,
+        paymentMethod: live.data.filters.paymentMethod ?? localFilters.paymentMethod,
+        type: live.data.filters.type ?? localFilters.type,
+        minAmount: live.data.filters.minAmount ?? localFilters.minAmount,
+        maxAmount: live.data.filters.maxAmount ?? localFilters.maxAmount,
+        minExclusive: localFilters.minExclusive,
+        maxExclusive: localFilters.maxExclusive,
+        dateFrom: live.data.filters.dateFrom ?? localFilters.dateFrom,
+        dateTo: live.data.filters.dateTo ?? localFilters.dateTo,
       }
     : localFilters;
 
@@ -321,15 +811,17 @@ export async function searchTransactionsNaturalLanguage(
   return {
     matches,
     filters,
-    provider: live?.filters ? "gemini_live" : "on_device_deterministic",
+    provider: live?.data?.filters ? "gemini_live" : "on_device_deterministic",
+    source: live?.data?.filters ? live.source : "on_device",
     explanation:
-      live?.explanation ||
+      live?.data?.explanation ||
       `Found ${matches.length} matching transaction${matches.length === 1 ? "" : "s"} in your saved FinanceOS ledger.`,
   };
 }
 
 export interface SmartIntelligenceReport {
   provider: AiProviderMode;
+  source?: GeminiConnectionSource;
   anomalies: Array<{ title: string; detail: string; severity: "info" | "warning" | "critical" }>;
   budgetRecommendations: string[];
   recurringCandidates: Array<{ merchant: string; averageAmount: number; occurrences: number }>;
@@ -345,7 +837,6 @@ export function computeLocalSmartIntelligence(
   const expenses = transactions.filter((t) => t.type === "expense" || t.type === "fee");
   const snap = buildFinancialSnapshot(state, now);
 
-  // 1. Category-aware anomaly detection (> 2.2x category mean and > ₹500)
   const byCategory = new Map<string, number[]>();
   for (const tx of expenses) {
     const key = tx.category || "Other";
@@ -367,7 +858,6 @@ export function computeLocalSmartIntelligence(
     }
   }
 
-  // 2. Budget recommendations
   const budgetRecommendations: string[] = [];
   for (const budget of state.budgets || []) {
     const spent = snap.topCategories.find((c) => c.category.toLowerCase() === budget.category.toLowerCase())?.amount ?? 0;
@@ -388,7 +878,6 @@ export function computeLocalSmartIntelligence(
     );
   }
 
-  // 3. Recurring payment candidate detection (not yet in recurring rules)
   const existingRecurringNames = new Set((state.recurring || []).map((r) => r.name.toLowerCase()));
   const byMerchant = new Map<string, Transaction[]>();
   for (const tx of expenses) {
@@ -439,28 +928,264 @@ export async function generateSmartFinancialIntelligence(
   const local = computeLocalSmartIntelligence(state);
   const context = buildMinimizedFinancialContext(state);
 
-  const live = await invokeGeminiEdgeFunction<{
+  const live = await invokeGeminiTask<{
     anomalies?: Array<{ title: string; detail: string; severity: "info" | "warning" | "critical" }>;
     budgetRecommendations?: string[];
     disclaimer?: string;
   }>("anomaly_and_budget_insights", "Analyze spending patterns, anomalies, and budget health.", context as unknown as Record<string, unknown>);
 
-  if (live) {
+  if (live?.data) {
     return {
       provider: "gemini_live",
-      anomalies: Array.isArray(live.anomalies) && live.anomalies.length ? live.anomalies : local.anomalies,
+      source: live.source,
+      anomalies: Array.isArray(live.data.anomalies) && live.data.anomalies.length ? live.data.anomalies : local.anomalies,
       budgetRecommendations:
-        Array.isArray(live.budgetRecommendations) && live.budgetRecommendations.length
-          ? live.budgetRecommendations
+        Array.isArray(live.data.budgetRecommendations) && live.data.budgetRecommendations.length
+          ? live.data.budgetRecommendations
           : local.budgetRecommendations,
       recurringCandidates: local.recurringCandidates,
       monthlySummary: local.monthlySummary,
-      disclaimer: live.disclaimer || local.disclaimer,
+      disclaimer: live.data.disclaimer || local.disclaimer,
     };
   }
 
   return {
     provider: "on_device_deterministic",
+    source: "on_device",
     ...local,
+  };
+}
+
+export interface FinancialReportBrief {
+  provider: AiProviderMode;
+  source: GeminiConnectionSource;
+  model?: string;
+  title: string;
+  highlights: string[];
+  risks: string[];
+  nextActions: string[];
+  disclaimer: string;
+}
+
+export async function generateFinancialReportWithGemini(
+  state: ReturnType<typeof useFinanceStore.getState> = useFinanceStore.getState(),
+  periodLabel = "Current Period"
+): Promise<FinancialReportBrief> {
+  const context = buildMinimizedFinancialContext(state);
+  const localIntel = computeLocalSmartIntelligence(state);
+
+  const live = await invokeGeminiTask<{
+    title?: string;
+    highlights?: string[];
+    risks?: string[];
+    nextActions?: string[];
+    disclaimer?: string;
+  }>(
+    "financial_report",
+    `Generate a concise executive financial report for ${periodLabel}.`,
+    context as unknown as Record<string, unknown>
+  );
+
+  if (live?.data && Array.isArray(live.data.highlights) && live.data.highlights.length > 0) {
+    return {
+      provider: "gemini_live",
+      source: live.source,
+      model: live.model,
+      title: live.data.title || `${periodLabel} Executive Summary`,
+      highlights: live.data.highlights.slice(0, 5),
+      risks: Array.isArray(live.data.risks) ? live.data.risks.slice(0, 4) : [],
+      nextActions: Array.isArray(live.data.nextActions) ? live.data.nextActions.slice(0, 4) : [],
+      disclaimer: live.data.disclaimer || INVESTMENT_INFORMATIONAL_DISCLAIMER,
+    };
+  }
+
+  const savingsRate = context.thisMonthIncome > 0
+    ? Math.round(((context.thisMonthIncome - context.thisMonthExpense) / context.thisMonthIncome) * 100)
+    : 0;
+  return {
+    provider: "on_device_deterministic",
+    source: "on_device",
+    title: `${periodLabel} Deterministic Summary`,
+    highlights: [
+      localIntel.monthlySummary,
+      `Estimated monthly savings rate: ${savingsRate}% · Net worth: ₹${context.netWorth.toLocaleString("en-IN")}.`,
+      ...(context.topCategories[0]
+        ? [`Top spend category: ${context.topCategories[0].category} (₹${context.topCategories[0].amount.toLocaleString("en-IN")}).`]
+        : []),
+    ],
+    risks: localIntel.anomalies.map((a) => `${a.title}: ${a.detail}`).slice(0, 3),
+    nextActions: localIntel.budgetRecommendations.slice(0, 3),
+    disclaimer: INVESTMENT_INFORMATIONAL_DISCLAIMER,
+  };
+}
+
+export async function parseVoiceTranscriptWithGemini(
+  transcript: string,
+  options?: {
+    accounts?: Account[];
+    customCategories?: CustomCategory[];
+    languageHint?: VoiceLanguage;
+  }
+): Promise<{
+  items: VoiceTransactionDraft[];
+  provider: AiProviderMode;
+  source: GeminiConnectionSource;
+}> {
+  const localParsed = parseVoiceTranscript(transcript, options);
+  const categories = getAllCategories(options?.customCategories ?? []).map((c) => c.name);
+  const accountOptions = (options?.accounts ?? []).map((a) => ({ id: a.id, type: a.type, name: a.name }));
+
+  const live = await invokeGeminiTask<{
+    items?: Array<{
+      type?: TransactionType;
+      amount?: number | null;
+      currency?: string;
+      description?: string;
+      category?: string;
+      subcategory?: string | null;
+      merchant?: string | null;
+      paymentMethod?: string | null;
+      date?: string;
+      requiresConfirmation?: boolean;
+    }>;
+  }>(
+    "voice_parse",
+    transcript,
+    {
+      availableCategories: categories,
+      accountTypes: accountOptions.map((a) => a.type),
+      languageHint: options?.languageHint ?? "auto",
+      todayIso: new Date().toISOString().slice(0, 10),
+    }
+  );
+
+  if (live?.data && Array.isArray(live.data.items) && live.data.items.length > 0) {
+    const defaultAccountId = options?.accounts?.[0]?.id;
+    const mapped: VoiceTransactionDraft[] = live.data.items.map((item) => {
+      const amount = typeof item.amount === "number" && Number.isFinite(item.amount) && item.amount > 0
+        ? item.amount
+        : null;
+      const description = (item.description || item.merchant || "Voice Transaction").trim();
+      const missingFields: VoiceTransactionDraft["missingFields"] = [];
+      if (!amount) missingFields.push("amount");
+      if (!description) missingFields.push("description");
+
+      return {
+        tempId: createId(),
+        type: item.type === "income" || item.type === "transfer" ? item.type : "expense",
+        amount,
+        currency: item.currency || "INR",
+        description,
+        merchant: item.merchant ?? null,
+        category: item.category || "Other",
+        subcategory: item.subcategory ?? undefined,
+        paymentMethod: item.paymentMethod ?? "UPI",
+        matchedAccountId: defaultAccountId,
+        date: item.date || new Date().toISOString(),
+        source: "voice",
+        language: options?.languageHint || localParsed.detectedLanguage,
+        confidence: 0.92,
+        requiresConfirmation: Boolean(item.requiresConfirmation || missingFields.length > 0),
+        clarificationNeeded: missingFields.length > 0,
+        clarificationPrompt:
+          missingFields.includes("amount")
+            ? "Could not detect the amount cleanly — enter amount to save."
+            : undefined,
+        missingFields,
+        rawSegment: transcript,
+      };
+    });
+
+    return {
+      items: mapped,
+      provider: "gemini_live",
+      source: live.source,
+    };
+  }
+
+  return {
+    items: localParsed.items,
+    provider: "on_device_deterministic",
+    source: "on_device",
+  };
+}
+
+export interface ScannedReceiptResult {
+  provider: AiProviderMode;
+  source: GeminiConnectionSource;
+  merchant: string | null;
+  amount: number | null;
+  date: string | null;
+  category: string;
+  paymentMethod: string | null;
+  itemsSummary: string;
+  suggestedTags: string[];
+  confidence: number;
+}
+
+export async function scanReceiptWithGemini(
+  imageBase64: string,
+  mimeType: string,
+  customCategories: CustomCategory[] = []
+): Promise<ScannedReceiptResult | null> {
+  const cleanB64 = (imageBase64 || "").replace(/^data:[^;]+;base64,/, "").trim();
+  const normalizedMime = (mimeType || "image/jpeg").toLowerCase();
+  if (!cleanB64 || !["image/jpeg", "image/png", "image/webp"].includes(normalizedMime)) {
+    return null;
+  }
+
+  const allowedCategories = getAllCategories(customCategories).map((c) => c.name);
+  const live = await invokeGeminiTask<{
+    merchant?: string | null;
+    amount?: number | null;
+    date?: string | null;
+    category?: string;
+    paymentMethod?: string | null;
+    itemsSummary?: string;
+    suggestedTags?: string[];
+    confidence?: number;
+  }>(
+    "receipt_scan",
+    "Extract receipt merchant, total amount in INR, date, category, payment method, and brief item summary.",
+    {
+      allowedCategories,
+      currency: "INR",
+    },
+    {
+      imageBase64: cleanB64,
+      imageMimeType: normalizedMime,
+    }
+  );
+
+  if (!live?.data) return null;
+
+  return {
+    provider: "gemini_live",
+    source: live.source,
+    merchant: typeof live.data.merchant === "string" && live.data.merchant.trim() ? live.data.merchant.trim() : null,
+    amount: typeof live.data.amount === "number" && Number.isFinite(live.data.amount) && live.data.amount > 0
+      ? live.data.amount
+      : null,
+    date: typeof live.data.date === "string" && live.data.date.trim() ? live.data.date.trim() : null,
+    category: typeof live.data.category === "string" && live.data.category.trim() ? live.data.category.trim() : "Other",
+    paymentMethod:
+      typeof live.data.paymentMethod === "string" && live.data.paymentMethod.trim()
+        ? live.data.paymentMethod.trim()
+        : null,
+    itemsSummary:
+      typeof live.data.itemsSummary === "string" && live.data.itemsSummary.trim()
+        ? live.data.itemsSummary.trim()
+        : "Receipt scanned with Gemini AI",
+    suggestedTags: Array.isArray(live.data.suggestedTags)
+      ? live.data.suggestedTags
+          .map((t) => String(t).trim())
+          .filter(Boolean)
+          .map((t) => (t.startsWith("#") ? t : `#${t}`))
+          .slice(0, 5)
+      : [],
+    confidence:
+      typeof live.data.confidence === "number" && Number.isFinite(live.data.confidence)
+        ? Math.max(0, Math.min(1, live.data.confidence))
+        : 0.8,
   };
 }

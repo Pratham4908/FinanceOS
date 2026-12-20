@@ -15,14 +15,14 @@ import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ThemeColors, useTheme } from "@/constants/theme";
-import { useFinanceStore } from "@/lib/store";
+import { useFinanceStore, getActiveUserId } from "@/lib/store";
 import { BrandLogo } from "@/components/BrandLogo";
 import { resolveAuthRouteIdentity } from "@/lib/authPrefill";
 import {
   signUpWithEmail,
   signUpWithPhone,
   sendSignupOtp,
-  verifyLoginOtp,
+  verifySignupOtp,
   isValidEmail,
   isValidPhone,
   normalizePhone,
@@ -110,8 +110,13 @@ export default function Signup() {
 
         // If user already active or session returned
         if (data?.session && data?.user?.id) {
-          useFinanceStore.getState().clearUserData();
-          await useFinanceStore.getState().hydrate(data.user.id);
+          const prevUid = getActiveUserId();
+          if (prevUid && prevUid !== data.user.id) {
+            useFinanceStore.getState().clearUserData();
+          }
+          if (getActiveUserId() !== data.user.id || !useFinanceStore.getState().hydrated) {
+            await useFinanceStore.getState().hydrate(data.user.id);
+          }
           setLoading(false);
           setShowSuccessModal(true);
           return;
@@ -129,8 +134,13 @@ export default function Signup() {
         });
 
         if (data?.session && data?.user?.id) {
-          useFinanceStore.getState().clearUserData();
-          await useFinanceStore.getState().hydrate(data.user.id);
+          const prevUid = getActiveUserId();
+          if (prevUid && prevUid !== data.user.id) {
+            useFinanceStore.getState().clearUserData();
+          }
+          if (getActiveUserId() !== data.user.id || !useFinanceStore.getState().hydrated) {
+            await useFinanceStore.getState().hydrate(data.user.id);
+          }
           setLoading(false);
           setShowSuccessModal(true);
           return;
@@ -163,20 +173,25 @@ export default function Signup() {
     try {
       let data: any;
       if (signupType === "email") {
-        data = await verifyLoginOtp({
+        data = await verifySignupOtp({
           email: email.trim().toLowerCase(),
           token: otpCode.trim(),
         });
       } else {
-        data = await verifyLoginOtp({
+        data = await verifySignupOtp({
           phone: normalizePhone(phone.trim()),
           token: otpCode.trim(),
         });
       }
 
       if (data?.user?.id) {
-        useFinanceStore.getState().clearUserData();
-        await useFinanceStore.getState().hydrate(data.user.id);
+        const prevUid = getActiveUserId();
+        if (prevUid && prevUid !== data.user.id) {
+          useFinanceStore.getState().clearUserData();
+        }
+        if (getActiveUserId() !== data.user.id || !useFinanceStore.getState().hydrated) {
+          await useFinanceStore.getState().hydrate(data.user.id);
+        }
       }
 
       setLoading(false);

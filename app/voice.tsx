@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  Alert,
   Platform,
   Pressable,
   ScrollView,
@@ -14,6 +13,7 @@ import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme, ThemeColors } from "@/constants/theme";
 import { VoiceLoggerPanel } from "@/components/VoiceTransactionModal";
+import { showAlert } from "@/lib/dialog";
 import {
   addCustomCategory,
   CustomCategory,
@@ -57,7 +57,7 @@ export default function VoiceScreen() {
       setNewCatName("");
       setNewCatKeywords("");
     } catch (e: any) {
-      Alert.alert("Could Not Add Category", e?.message || "Invalid category.");
+      showAlert("Could Not Add Category", e?.message || "Invalid category.");
     }
   };
 

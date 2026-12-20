@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Alert,
   Platform,
   Pressable,
   ScrollView,
@@ -14,6 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme, ThemeColors } from "@/constants/theme";
 import { formatCurrency } from "@/lib/finance";
 import { safeGoBack } from "@/lib/navigationBack";
+import { showAlert } from "@/lib/dialog";
 import { useFinanceStore } from "@/lib/store";
 import {
   detectVoiceSmsPairsInLedger,
@@ -63,7 +63,7 @@ export default function ReconciliationScreen() {
     const ok = await mergeExistingVoiceAndSmsPair(pair.voiceTx.id, pair.smsTx.id);
     if (ok) {
       await loadData();
-      Alert.alert("Merged Cleanly", "Attached bank SMS verification to your Voice entry and prevented duplicate balance deduction.");
+      showAlert("Merged Cleanly", "Attached bank SMS verification to your Voice entry and prevented duplicate balance deduction.");
     }
   };
 

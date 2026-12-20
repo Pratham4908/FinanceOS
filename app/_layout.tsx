@@ -10,9 +10,9 @@ import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import Feather from "@expo/vector-icons/Feather";
 
-import { useFinanceStore } from "@/lib/store";
+import { getActiveUserId, useFinanceStore } from "@/lib/store";
 import { supabase } from "@/lib/supabase";
-import { colors, lightColors, darkColors, resolveEffectiveTheme, useTheme } from "@/constants/theme";
+import { colors, useTheme } from "@/constants/theme";
 
 import { getSecurityPrefs } from "@/lib/session";
 
@@ -23,7 +23,7 @@ import { processCapturedFinanceMessages } from "@/lib/smsAutoSync";
 import { LogoReveal } from "@/components/LogoReveal";
 import { OnboardingModal } from "@/components/OnboardingModal";
 import * as LocalAuthentication from "expo-local-authentication";
-import { getAppLockEnabled, subscribeToAppLock } from "@/lib/appLock";
+import { getAppLockEnabled, setAppLockEnabled, subscribeToAppLock } from "@/lib/appLock";
 import { hasAppPin, verifyAppPin } from "@/lib/pinLock";
 import { getHiddenPagePaths, isPageHidden } from "@/lib/pageVisibility";
 import { getStartupPermissionPromptState, subscribeToMessageCaptureSetup } from "@/lib/firstRunSetup";
@@ -66,6 +66,7 @@ export default function RootLayout() {
   const authSeqRef = useRef(0);
   const appLockedRef = useRef(appLocked);
   const autoPromptedRef = useRef(false);
+  const recentlySignedInRef = useRef(false);
   const previousPath = useRef(pathname);
   const isAuthPath = pathname === "/auth" || pathname.startsWith("/auth/");
   const lockOverlayActive = appLockReady && appLockEnabled && appLocked && !isAuthPath;
@@ -131,19 +132,52 @@ export default function RootLayout() {
 
   useEffect(() => {
     let active = true;
-    void Promise.all([getAppLockEnabled(), hasAppPin()]).then(([enabled, pinExists]) => {
-      if (!active) return;
-      setPinConfigured(pinExists);
-      const effectiveLock = enabled || pinExists;
-      setAppLockEnabledState(effectiveLock);
-      setAppLocked(effectiveLock && !(pathname === "/auth" || pathname.startsWith("/auth/")));
-      setAppLockReady(true);
-    });
-    const unsubscribe = subscribeToAppLock((enabled) => {
-      void hasAppPin().then((pinExists) => {
-        const effectiveLock = enabled || pinExists;
+    const detectBiometricAvailability = async (): Promise<boolean> => {
+      if (Platform.OS === "web") return false;
+      const [hasHardware, enrolledLevel] = await Promise.all([
+        LocalAuthentication.hasHardwareAsync().catch(() => false),
+        LocalAuthentication.getEnrolledLevelAsync().catch(() => LocalAuthentication.SecurityLevel.NONE),
+      ]);
+      return Boolean(hasHardware && enrolledLevel !== LocalAuthentication.SecurityLevel.NONE);
+    };
+
+    void Promise.all([getAppLockEnabled(), hasAppPin(), detectBiometricAvailability()]).then(
+      ([enabled, pinExists, bioAvailable]) => {
+        if (!active) return;
+        setDeviceHasLock(bioAvailable);
         setPinConfigured(pinExists);
+
+        // Guard against impossible lock deadlock (no PIN and no working biometric/screen lock)
+        if ((enabled || false) && !pinExists && !bioAvailable) {
+          void setAppLockEnabled(false).catch(() => {});
+          setAppLockEnabledState(false);
+          setAppLocked(false);
+          setAppLockReady(true);
+          return;
+        }
+
+        const effectiveLock = enabled || pinExists;
         setAppLockEnabledState(effectiveLock);
+        setLockViewMode(bioAvailable ? "biometric" : "pin");
+        setAppLocked(effectiveLock && !(pathname === "/auth" || pathname.startsWith("/auth/")));
+        setAppLockReady(true);
+      }
+    );
+
+    const unsubscribe = subscribeToAppLock((enabled) => {
+      void Promise.all([hasAppPin(), detectBiometricAvailability()]).then(([pinExists, bioAvailable]) => {
+        setDeviceHasLock(bioAvailable);
+        setPinConfigured(pinExists);
+        if (enabled && !pinExists && !bioAvailable) {
+          void setAppLockEnabled(false).catch(() => {});
+          setAppLockEnabledState(false);
+          setAppLocked(false);
+          setLockError("");
+          return;
+        }
+        const effectiveLock = enabled || pinExists;
+        setAppLockEnabledState(effectiveLock);
+        setLockViewMode(bioAvailable ? "biometric" : "pin");
         if (!effectiveLock) {
           setAppLocked(false);
           setLockError("");
@@ -188,7 +222,7 @@ export default function RootLayout() {
       setAppLocked(false);
       return;
     }
-    if (wasAuthPath && appLockEnabled) {
+    if (wasAuthPath && appLockEnabled && !recentlySignedInRef.current) {
       autoPromptedRef.current = false;
       setAppLocked(true);
     }
@@ -384,11 +418,20 @@ export default function RootLayout() {
       setSignedIn(nextSignedIn);
 
       if (event === "SIGNED_OUT" || !nextSignedIn) {
+        recentlySignedInRef.current = false;
         useFinanceStore.getState().clearUserData();
         router.replace("/auth");
       } else if (nextSession?.user?.id) {
-        await useFinanceStore.getState().hydrate(nextSession.user.id);
-        void useFinanceStore.getState().refreshTransactions();
+        recentlySignedInRef.current = true;
+        setAppLocked(false);
+        setTimeout(() => {
+          recentlySignedInRef.current = false;
+        }, 4000);
+        const uid = nextSession.user.id;
+        if (getActiveUserId() !== uid || !useFinanceStore.getState().hydrated) {
+          await useFinanceStore.getState().hydrate(uid);
+          void useFinanceStore.getState().refreshTransactions();
+        }
       }
     });
 
@@ -694,7 +737,7 @@ export default function RootLayout() {
   }
 
   return (
-    <SafeAreaProvider key={effectiveTheme}>
+    <SafeAreaProvider>
       <StatusBar
         barStyle={isLight ? "dark-content" : "light-content"}
         backgroundColor={innerBg}
