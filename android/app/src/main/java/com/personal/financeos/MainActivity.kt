@@ -1,7 +1,7 @@
 package com.personal.financeos
 
-import android.os.Build
 import android.os.Bundle
+import androidx.activity.OnBackPressedCallback
 
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
@@ -11,12 +11,26 @@ import com.facebook.react.defaults.DefaultReactActivityDelegate
 import expo.modules.ReactActivityDelegateWrapper
 
 class MainActivity : ReactActivity() {
+  private val reactBackPressedCallback = object : OnBackPressedCallback(true) {
+    override fun handleOnBackPressed() {
+      if (!reactActivityDelegate.onBackPressed()) {
+        performDefaultOnBackPressed()
+      }
+    }
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     // Set the theme to AppTheme BEFORE onCreate to support
     // coloring the background, status bar, and navigation bar.
     // This is required for expo-splash-screen.
-    setTheme(R.style.AppTheme);
+    setTheme(R.style.AppTheme)
     super.onCreate(null)
+    onBackPressedDispatcher.addCallback(this, reactBackPressedCallback)
+  }
+
+  override fun onResume() {
+    super.onResume()
+    reactBackPressedCallback.isEnabled = true
   }
 
   /**
@@ -31,31 +45,47 @@ class MainActivity : ReactActivity() {
    */
   override fun createReactActivityDelegate(): ReactActivityDelegate {
     return ReactActivityDelegateWrapper(
-          this,
-          BuildConfig.IS_NEW_ARCHITECTURE_ENABLED,
-          object : DefaultReactActivityDelegate(
-              this,
-              mainComponentName,
-              fabricEnabled
-          ){})
+      this,
+      BuildConfig.IS_NEW_ARCHITECTURE_ENABLED,
+      object : DefaultReactActivityDelegate(
+        this,
+        mainComponentName,
+        fabricEnabled
+      ) {}
+    )
   }
 
   /**
-    * Align the back button behavior with Android S
-    * where moving root activities to background instead of finishing activities.
-    * @see <a href="https://developer.android.com/reference/android/app/Activity#onBackPressed()">onBackPressed</a>
-    */
-  override fun invokeDefaultOnBackPressed() {
-      if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.R) {
-          if (!moveTaskToBack(false)) {
-              // For non-root activities, use the default implementation to finish them.
-              super.invokeDefaultOnBackPressed()
-          }
-          return
-      }
+   * Route legacy onBackPressed calls through OnBackPressedDispatcher so Android 16,
+   * gesture navigation, and React Native BackHandler share a single dispatch path.
+   */
+  @Deprecated("Deprecated in Java")
+  override fun onBackPressed() {
+    onBackPressedDispatcher.onBackPressed()
+  }
 
-      // Use the default back button implementation on Android S
-      // because it's doing more than [Activity.moveTaskToBack] in fact.
+  private fun performDefaultOnBackPressed() {
+    // Temporarily disable our dispatcher callback to avoid recursive dispatch when
+    // ComponentActivity falls back to super.invokeDefaultOnBackPressed().
+    reactBackPressedCallback.isEnabled = false
+    if (moveTaskToBack(false)) {
+      reactBackPressedCallback.isEnabled = true
+      return
+    }
+    try {
       super.invokeDefaultOnBackPressed()
+    } finally {
+      if (!isFinishing && !isDestroyed) {
+        reactBackPressedCallback.isEnabled = true
+      }
+    }
+  }
+
+  /**
+   * Align default back button behavior across Android 11-16: move root tasks to the
+   * background instead of destroying the Activity when JS BackHandler delegates back.
+   */
+  override fun invokeDefaultOnBackPressed() {
+    performDefaultOnBackPressed()
   }
 }

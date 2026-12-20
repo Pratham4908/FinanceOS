@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  Alert,
   Keyboard,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,8 +12,11 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ThemeColors, useTheme } from "@/constants/theme";
+import { showAlert } from "@/lib/dialog";
 import { formatINR } from "@/lib/finance";
+import { useFinanceStore } from "@/lib/store";
 import {
   buildTransactionEditPatch,
   isTransactionEditable,
@@ -31,6 +35,8 @@ const paymentMethods = ["UPI", "Debit Card", "Credit Card", "Cash", "NEFT / NetB
 
 export function EditTransactionModal({ transaction, accounts, onClose, onSave }: Props) {
   const { colors } = useTheme();
+  const hideBalances = useFinanceStore((s) => s.hideBalances);
+  const insets = useSafeAreaInsets();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const [amount, setAmount] = useState("");
   const [merchant, setMerchant] = useState("");
@@ -67,7 +73,7 @@ export function EditTransactionModal({ transaction, accounts, onClose, onSave }:
       destinationAccountId,
     }, accounts);
     if (!result.ok) {
-      Alert.alert("Check transaction details", result.message);
+      showAlert("Check transaction details", result.message);
       return;
     }
 
@@ -76,7 +82,7 @@ export function EditTransactionModal({ transaction, accounts, onClose, onSave }:
       await onSave(transaction.id, result.patch);
       Keyboard.dismiss();
     } catch (error) {
-      Alert.alert("Could not update transaction", error instanceof Error ? error.message : "Please try again.");
+      showAlert("Could not update transaction", error instanceof Error ? error.message : "Please try again.");
     } finally {
       setSaving(false);
     }
@@ -85,15 +91,18 @@ export function EditTransactionModal({ transaction, accounts, onClose, onSave }:
   const isTransfer = transaction?.type === "transfer";
 
   return (
-    <Modal visible={!!transaction} animationType="slide" transparent onRequestClose={saving ? undefined : onClose}>
-      <View style={styles.overlay}>
+    <Modal visible={!!transaction} animationType="slide" transparent statusBarTranslucent onRequestClose={saving ? undefined : onClose}>
+      <KeyboardAvoidingView
+        style={styles.overlay}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
         <Pressable style={StyleSheet.absoluteFill} onPress={saving ? undefined : onClose} accessibilityLabel="Close transaction editor" />
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 10 }]}>
           <View style={styles.handle} />
           <View style={styles.header}>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.title}>Edit transaction</Text>
-              {transaction ? <Text style={styles.subtitle}>{transaction.type.replace(/_/g, " ")} · {formatINR(transaction.amount)}</Text> : null}
+              {transaction ? <Text style={styles.subtitle}>{transaction.type.replace(/_/g, " ")} · {hideBalances ? "••••" : formatINR(transaction.amount)}</Text> : null}
             </View>
             <Pressable onPress={onClose} disabled={saving} style={styles.closeButton} accessibilityRole="button" accessibilityLabel="Close editor">
               <Ionicons name="close" size={21} color={colors.secondary} />
@@ -175,7 +184,7 @@ export function EditTransactionModal({ transaction, accounts, onClose, onSave }:
             </ScrollView>
           )}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -205,7 +214,7 @@ function makeStyles(colors: ThemeColors) {
     cancelText: { color: colors.secondary, fontWeight: "700" },
     saveButton: { minHeight: 46, justifyContent: "center", alignItems: "center", paddingHorizontal: 20, borderRadius: 14, backgroundColor: colors.primary },
     disabled: { opacity: 0.55 },
-    saveText: { color: colors.background, fontWeight: "800" },
+    saveText: { color: colors.onPrimary, fontWeight: "800" },
     unsupportedBox: { padding: 16, borderRadius: 16, backgroundColor: colors.surface, marginBottom: 18 },
     bodyText: { color: colors.secondary, fontSize: 14, lineHeight: 21 },
   });

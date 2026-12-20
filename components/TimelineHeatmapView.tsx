@@ -1,16 +1,15 @@
 import React, { useMemo, useState } from "react";
 import {
   PanResponder,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from "react-native";
-import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
 import { ThemeColors, useTheme } from "@/constants/theme";
 import { formatINR } from "@/lib/finance";
+import { triggerHaptic } from "@/lib/haptics";
 import { getTransactionWeekKey, getTransactionWeekLabel, transactionCashFlowDirection } from "@/lib/transactionFilters";
 import { Transaction } from "@/lib/types";
 
@@ -155,7 +154,7 @@ export function TimelineHeatmapView({
   };
 
   const handlePrevMonth = () => {
-    void Haptics.selectionAsync();
+    void triggerHaptic("selection");
     if (currentMonth === 0) {
       setCurrentMonth(11);
       setCurrentYear((y) => y - 1);
@@ -165,7 +164,7 @@ export function TimelineHeatmapView({
   };
 
   const handleNextMonth = () => {
-    void Haptics.selectionAsync();
+    void triggerHaptic("selection");
     if (currentMonth === 11) {
       setCurrentMonth(0);
       setCurrentYear((y) => y + 1);
@@ -195,20 +194,20 @@ export function TimelineHeatmapView({
               // Zoom in (monthly -> weekly -> daily)
               if (currentResolution === "monthly") {
                 onResolutionChange("weekly");
-                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                void triggerHaptic("light");
               } else if (currentResolution === "weekly") {
                 onResolutionChange("daily");
-                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                void triggerHaptic("light");
               }
               initialTouchDistance.current = null;
             } else if (diff < -50) {
               // Pinch out (daily -> weekly -> monthly)
               if (currentResolution === "daily") {
                 onResolutionChange("weekly");
-                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                void triggerHaptic("light");
               } else if (currentResolution === "weekly") {
                 onResolutionChange("monthly");
-                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                void triggerHaptic("light");
               }
               initialTouchDistance.current = null;
             }
@@ -237,7 +236,7 @@ export function TimelineHeatmapView({
               currentResolution === "daily" && s.resPillActive,
             ]}
             onPress={() => {
-              void Haptics.selectionAsync();
+              void triggerHaptic("selection");
               onResolutionChange("daily");
             }}
           >
@@ -262,7 +261,7 @@ export function TimelineHeatmapView({
               currentResolution === "weekly" && s.resPillActive,
             ]}
             onPress={() => {
-              void Haptics.selectionAsync();
+              void triggerHaptic("selection");
               onResolutionChange("weekly");
             }}
           >
@@ -287,7 +286,7 @@ export function TimelineHeatmapView({
               currentResolution === "monthly" && s.resPillActive,
             ]}
             onPress={() => {
-              void Haptics.selectionAsync();
+              void triggerHaptic("selection");
               onResolutionChange("monthly");
             }}
           >
@@ -352,7 +351,7 @@ export function TimelineHeatmapView({
                     isSelected && s.dayCellSelected,
                   ]}
                   onPress={() => {
-                    void Haptics.selectionAsync();
+                    void triggerHaptic("selection");
                     if (isSelected) {
                       onSelectDate(null);
                     } else {
@@ -390,7 +389,7 @@ export function TimelineHeatmapView({
               <View style={{ flex: 1 }}>
                 <Text style={s.selectedDateTitle}>{selectedDate}</Text>
                 <Text style={s.selectedDateSub}>
-                  Spent: {formatINR(dailySpendMap.get(selectedDate)?.total || 0)} •{" "}
+                  Spent: {hideBalances ? "••••••" : formatINR(dailySpendMap.get(selectedDate)?.total || 0)} •{" "}
                   {dailySpendMap.get(selectedDate)?.count || 0} transactions
                 </Text>
               </View>
@@ -422,7 +421,7 @@ export function TimelineHeatmapView({
                     isSelected && s.weeklyClusterCardSelected,
                   ]}
                   onPress={() => {
-                    void Haptics.selectionAsync();
+                    void triggerHaptic("selection");
                     onSelectWeek(isSelected ? null : cluster.weekKey);
                   }}
                 >

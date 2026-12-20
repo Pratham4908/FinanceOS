@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Platform,
   Pressable,
   ScrollView,
@@ -19,6 +18,7 @@ import { pickTextFile, shareTextFile } from "@/lib/fileTransfer";
 import { csvToTransactions, validateBackup } from "@/lib/io";
 import { pullAll } from "@/lib/cloud";
 import { isSupabaseConfigured } from "@/lib/supabase";
+import { showAlert, confirmAction } from "@/lib/dialog";
 
 export default function Data() {
   const { colors, isLight } = useTheme();
@@ -29,12 +29,12 @@ export default function Data() {
 
   const exportJSONFile = async () => {
     const ok = await shareTextFile("finance-os-backup.json", exportJSON(), "application/json");
-    if (!ok) Alert.alert("Sharing unavailable", "Install/configure Expo file sharing to export.");
+    if (!ok) showAlert("Sharing unavailable", "Install/configure Expo file sharing to export.");
   };
 
   const exportCSVFile = async () => {
     const ok = await shareTextFile("finance-os-transactions.csv", exportCSV(), "text/csv");
-    if (!ok) Alert.alert("Sharing unavailable", "Install/configure Expo file sharing to export.");
+    if (!ok) showAlert("Sharing unavailable", "Install/configure Expo file sharing to export.");
   };
 
   const importFile = async () => {
@@ -48,11 +48,11 @@ export default function Data() {
     }
     if (data !== undefined) {
       if (!validateBackup(data)) {
-        Alert.alert("Import Error", "The JSON file is not a valid Finance OS backup.");
+        showAlert("Import Error", "The JSON file is not a valid Finance OS backup.");
         return;
       }
       const ok = importBackup(data);
-      Alert.alert(
+      showAlert(
         ok ? "Import Complete" : "Import Failed",
         ok ? "Your backup was restored locally." : "The backup could not be applied."
       );
@@ -60,7 +60,7 @@ export default function Data() {
     }
     const rows = csvToTransactions(text);
     const n = importTransactions(rows);
-    Alert.alert(
+    showAlert(
       "CSV Import",
       rows.length > 0
         ? `${n} new transactions imported. Check account IDs and duplicates if none were added.`
@@ -68,42 +68,39 @@ export default function Data() {
     );
   };
 
-  const restoreCloud = () => {
+  const restoreCloud = async () => {
     if (!isSupabaseConfigured()) {
-      Alert.alert("Cloud restore unavailable", "Cloud sync is not configured in this build. Your local records are unchanged.");
+      showAlert("Cloud restore unavailable", "Cloud sync is not configured in this build. Your local records are unchanged.");
       return;
     }
-    Alert.alert(
-      "Merge from cloud?",
-      "FinanceOS will reconcile cloud records with records on this device. Matching records may be updated with cloud values; unmatched local records are kept. Unsynced local-only transactions may be sent to the signed-in cloud account. No records are deleted.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Merge records",
-          onPress: () => {
-            setRestoringCloud(true);
-            void pullAll()
-              .then(async (cloud) => {
-                if (!cloud) {
-                  Alert.alert("Cloud restore unavailable", "Sign in to the configured cloud account first. No local records were changed.");
-                  return;
-                }
-                const saved = await syncFromCloud(cloud);
-                if (!saved) {
-                  Alert.alert("Cloud records not saved", "The cloud data was retrieved, but FinanceOS couldn't confirm that the local merge was saved. Your existing data was not deleted; retry when storage is available.");
-                  return;
-                }
-                Alert.alert(
-                  "Cloud records merged",
-                  `Added missing records from the signed-in account. Cloud data included ${cloud.accounts?.length || 0} accounts and ${cloud.transactions?.length || 0} transactions. Local-only records were kept.`
-                );
-              })
-              .catch(() => Alert.alert("Cloud restore failed", "Could not retrieve cloud records. Your local records were not changed."))
-              .finally(() => setRestoringCloud(false));
-          },
-        },
-      ]
-    );
+    const confirmed = await confirmAction({
+      title: "Merge from cloud?",
+      message:
+        "FinanceOS will reconcile cloud records with records on this device. Matching records may be updated with cloud values; unmatched local records are kept. Unsynced local-only transactions may be sent to the signed-in cloud account. No records are deleted.",
+      confirmLabel: "Merge records",
+    });
+    if (!confirmed) return;
+    setRestoringCloud(true);
+    try {
+      const cloud = await pullAll();
+      if (!cloud) {
+        showAlert("Cloud restore unavailable", "Sign in to the configured cloud account first. No local records were changed.");
+        return;
+      }
+      const saved = await syncFromCloud(cloud);
+      if (!saved) {
+        showAlert("Cloud records not saved", "The cloud data was retrieved, but FinanceOS couldn't confirm that the local merge was saved. Your existing data was not deleted; retry when storage is available.");
+        return;
+      }
+      showAlert(
+        "Cloud records merged",
+        `Added missing records from the signed-in account. Cloud data included ${cloud.accounts?.length || 0} accounts and ${cloud.transactions?.length || 0} transactions. Local-only records were kept.`
+      );
+    } catch {
+      showAlert("Cloud restore failed", "Could not retrieve cloud records. Your local records were not changed.");
+    } finally {
+      setRestoringCloud(false);
+    }
   };
 
   return (

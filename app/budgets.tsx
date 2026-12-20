@@ -1,6 +1,6 @@
 import {useMemo,useState} from "react";
 import {
-  Alert,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -13,11 +13,12 @@ import {
 import {Ionicons} from "@expo/vector-icons";
 import {router} from "expo-router";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
-import * as Crypto from "expo-crypto";
 import {colors, useTheme, ThemeColors} from "@/constants/theme";
 import {formatINR} from "@/lib/finance";
 import {budgetStatus} from "@/lib/budget";
 import {useFinanceStore,Budget} from "@/lib/store";
+import {createId} from "@/lib/id";
+import {showAlert,confirmAction} from "@/lib/dialog";
 
 const categories=[
   "Food",
@@ -40,11 +41,13 @@ export default function Budgets(){
   const {
     budgets,
     transactions,
+    hideBalances,
     addBudget,
     updateBudget,
     deleteBudget,
     refreshTransactions
   }=useFinanceStore();
+  const mask=(v:number)=>hideBalances?"••••••":formatINR(v);
 
   const insets = useSafeAreaInsets();
   const [show,setShow]=useState(false);
@@ -141,7 +144,7 @@ export default function Budgets(){
     const n=Number(limit);
 
     if(!Number.isFinite(n)||n<=0){
-      Alert.alert(
+      showAlert(
         "Invalid limit",
         "Enter a monthly limit greater than ₹0."
       );
@@ -155,7 +158,7 @@ export default function Budgets(){
     );
 
     if(duplicate){
-      Alert.alert(
+      showAlert(
         "Budget already exists",
         `You already have a budget for ${category}.`
       );
@@ -179,7 +182,7 @@ export default function Budgets(){
     }else{
 
       addBudget({
-        id:Crypto.randomUUID(),
+        id:createId(),
         category,
         monthlyLimit:n,
         rollover:isCarry,
@@ -193,27 +196,15 @@ export default function Budgets(){
 
   const confirmDelete=(budget:Budget)=>{
 
-    Alert.alert(
-      "Delete budget?",
-      `${budget.category} · ${formatINR(
-        budget.monthlyLimit
-      )} monthly`,
-      [
-        {
-          text:"Cancel",
-          style:"cancel"
-        },
-        {
-          text:"Delete",
-          style:"destructive",
-          onPress:()=>{
-            deleteBudget(
-              budget.id
-            );
-          }
-        }
-      ]
-    );
+    void confirmAction({
+      title:"Delete budget?",
+      message:`${budget.category} · ${hideBalances?"••••••":formatINR(budget.monthlyLimit)} monthly`,
+      confirmLabel:"Delete",
+      destructive:true,
+    }).then((confirmed)=>{
+      if(!confirmed)return;
+      deleteBudget(budget.id);
+    });
   };
 
   const refresh=async()=>{
@@ -224,7 +215,7 @@ export default function Budgets(){
       await refreshTransactions();
 
     }catch{
-      Alert.alert(
+      showAlert(
         "Refresh failed",
         "Could not refresh financial data."
       );
@@ -294,7 +285,7 @@ export default function Budgets(){
               <Ionicons
                 name="add"
                 size={24}
-                color="#fff"
+                color={colors.onPrimary}
               />
             </Pressable>
           )}
@@ -309,11 +300,11 @@ export default function Budgets(){
             </Text>
 
             <Text style={s.summaryValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>
-              {formatINR(totalLimit)}
+              {mask(totalLimit)}
             </Text>
             {totalCarryOverAdded > 0 && (
               <Text style={s.carryNote} numberOfLines={1}>
-                +{formatINR(totalCarryOverAdded)} rolled over
+                +{mask(totalCarryOverAdded)} rolled over
               </Text>
             )}
           </View>
@@ -337,7 +328,7 @@ export default function Budgets(){
               adjustsFontSizeToFit
               minimumFontScale={0.72}
             >
-              {formatINR(totalSpent)}
+              {mask(totalSpent)}
             </Text>
           </View>
 
@@ -360,7 +351,7 @@ export default function Budgets(){
               adjustsFontSizeToFit
               minimumFontScale={0.72}
             >
-              {formatINR(
+              {mask(
                 Math.abs(totalRemaining)
               )}
             </Text>
@@ -388,11 +379,11 @@ export default function Budgets(){
           </View>
           <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
             <Text style={s.savingsBannerTitle} numberOfLines={1}>
-              Savings Vault{totalSavingsSlated > 0 ? ` · ${formatINR(totalSavingsSlated)} ready` : ""}
+              Savings Vault{totalSavingsSlated > 0 ? ` · ${mask(totalSavingsSlated)} ready` : ""}
             </Text>
             <Text style={s.savingsBannerSub} numberOfLines={2}>
               {totalSavingsSlated > 0
-                ? `${formatINR(totalSavingsSlated)} from Option B budgets is slated for Savings at month-end.`
+                ? `${mask(totalSavingsSlated)} from rollover budgets is slated for Savings at month-end.`
                 : "Review your savings and month-end budget transfers."}
             </Text>
           </View>
@@ -780,10 +771,14 @@ export default function Budgets(){
         visible={show}
         transparent
         animationType="slide"
+        statusBarTranslucent
         onRequestClose={closeForm}
       >
 
-        <View style={s.overlay}>
+        <KeyboardAvoidingView
+          style={s.overlay}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
           <Pressable style={StyleSheet.absoluteFill} onPress={closeForm} accessibilityLabel="Close budget form overlay" />
 
           <View style={[s.sheet, { maxHeight: "88%", paddingBottom: Math.max(insets.bottom, 20) + 16 }]}>
@@ -987,7 +982,7 @@ export default function Budgets(){
 
           </View>
 
-        </View>
+        </KeyboardAvoidingView>
 
       </Modal>
 
@@ -1327,7 +1322,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
   emptyButtonText:{
-    color:"#fff",
+    color:colors.onPrimary,
     fontWeight:"900"
   },
 
@@ -1443,7 +1438,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
     saveText:{
-    color:"#fff",
+    color:colors.onPrimary,
     fontWeight:"900"
   },
 

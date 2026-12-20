@@ -23,6 +23,7 @@ describe("quick action routes", () => {
   });
 
   it.each([
+    ["voice", "/voice"],
     ["sms", "/sms-tracker"],
     ["ai", "/copilot"],
   ] as const)("routes %s to %s", (action, route) => {

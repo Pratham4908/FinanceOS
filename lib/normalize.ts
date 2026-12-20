@@ -4,10 +4,37 @@ function safeNumber(value:any):number{
 }
 
 export function normalizeAccount(row:any){
- return {...row,id:String(row.id),name:row.name??"",institution:row.institution??"",type:row.type??"bank",balance:safeNumber(row.balance),currency:row.currency??"INR",connected:!!row.connected,lastSyncedAt:row.last_synced_at??row.lastSyncedAt};
+ return {...row,id:String(row.id),name:row.name??"",institution:row.institution??"",type:row.type??"bank",balance:safeNumber(row.balance),currency:row.currency??"INR",connected:!!row.connected,archived:Boolean(row.archived),lastSyncedAt:row.last_synced_at??row.lastSyncedAt};
 }
+export function normalizeTransactionTypeValue(rawType: unknown): string {
+ const normalized = String(rawType ?? "").trim().toLowerCase();
+ if (normalized === "credit" || normalized === "cr" || normalized === "credited") return "income";
+ if (normalized === "debit" || normalized === "dr" || normalized === "debited") return "expense";
+ return normalized;
+}
+
 export function normalizeTransaction(row:any){
- return {...row,id:String(row.id),accountId:row.account_id??row.accountId,amount:Number(row.amount??0),type:row.type,category:row.category??"Other",merchant:row.merchant??"",date:row.transaction_date??row.date,note:row.description??row.note,paymentMethod:row.payment_method??row.paymentMethod,source:row.source??"sync",externalId:row.external_id??row.externalId};
+ const normalizedType=row?.type==null?row?.type:normalizeTransactionTypeValue(row.type);
+ return {
+  ...row,
+  id:String(row.id),
+  accountId:row.account_id??row.accountId,
+  destinationAccountId:row.destination_account_id??row.destinationAccountId,
+  amount:safeNumber(row.amount),
+  type:normalizedType,
+  category:row.category??"Other",
+  subcategory:row.subcategory??undefined,
+  merchant:row.merchant??"",
+  date:row.transaction_date??row.date,
+  note:row.note??row.description??undefined,
+  receiptUri:row.receipt_uri??row.receiptUri??undefined,
+  tags:Array.isArray(row.tags)?row.tags:undefined,
+  paymentMethod:row.payment_method??row.paymentMethod,
+  source:row.source??"sync",
+  externalId:row.external_id??row.externalId,
+  isDeleted:Boolean(row.is_deleted??row.isDeleted),
+  deletedAt:row.deleted_at??row.deletedAt??undefined,
+ };
 }
 export function normalizeRecurring(row:any){
  return {...row,id:String(row.id),accountId:row.account_id??row.accountId,amount:Number(row.amount??0),frequency:row.frequency,nextRun:row.next_run??row.nextRun,category:row.category??"Other",merchant:row.merchant??"",note:row.note??row.description};
@@ -64,5 +91,65 @@ export function normalizeHolding(row:any){
   currentPrice:safeNumber(row.current_price??row.currentPrice),
   assetClass:row.asset_class??row.assetClass??"equity",
   currency:row.currency??"INR"
+ };
+}
+
+export function normalizeInvestmentTransaction(row:any){
+ return {
+  ...row,
+  id:String(row.id),
+  holdingId:row.holding_id??row.holdingId??"",
+  date:row.transaction_date??row.date??new Date().toISOString(),
+  type:row.type??"buy",
+  quantity:safeNumber(row.quantity),
+  price:safeNumber(row.price),
+  fees:safeNumber(row.fees),
+  note:row.note??undefined,
+ };
+}
+
+export function normalizeFixedDeposit(row:any){
+ return {
+  ...row,
+  id:String(row.id),
+  bankName:String(row.bank_name??row.bankName??"Bank"),
+  accountNumber:row.account_number_last4??row.accountNumber??undefined,
+  depositAmount:safeNumber(row.deposit_amount??row.depositAmount),
+  interestRate:safeNumber(row.interest_rate??row.interestRate),
+  compoundingFrequency:row.compounding_frequency??row.compoundingFrequency??"quarterly",
+  startDate:String(row.start_date??row.startDate??""),
+  tenureMonths:safeNumber(row.tenure_months??row.tenureMonths),
+  maturityDate:String(row.maturity_date??row.maturityDate??""),
+  maturityAmount:safeNumber(row.maturity_amount??row.maturityAmount),
+  periodicPayoutAmount:row.periodic_payout_amount!=null?safeNumber(row.periodic_payout_amount):row.periodicPayoutAmount,
+  autoRenewal:Boolean(row.auto_renewal??row.autoRenewal),
+  payoutOption:row.payout_option??row.payoutOption??"cumulative",
+  taxSaver80C:Boolean(row.tax_saver_80c??row.taxSaver80C),
+  notes:row.notes??undefined,
+ };
+}
+
+export function normalizeSavingsSweep(row:any){
+ return {
+  ...row,
+  id:String(row.id),
+  month:String(row.sweep_month??row.month??""),
+  sweptAt:String(row.swept_at??row.sweptAt??new Date().toISOString()),
+  totalSwept:safeNumber(row.total_swept??row.totalSwept),
+  breakdown:Array.isArray(row.breakdown)?row.breakdown:[],
+  destinationAccountId:String(row.destination_account_id??row.destinationAccountId??""),
+ };
+}
+
+export function normalizeDocument(row:any){
+ return {
+  ...row,
+  id:String(row.id),
+  name:String(row.title??row.name??"Document"),
+  category:String(row.category??"General"),
+  mimeType:row.mime_type??row.mimeType??undefined,
+  uri:row.storage_path??row.uri??"",
+  size:row.file_size!=null?safeNumber(row.file_size):row.size,
+  addedAt:row.created_at??row.addedAt??new Date().toISOString(),
  };
 }

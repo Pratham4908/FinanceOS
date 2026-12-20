@@ -19,13 +19,14 @@ export type Transaction = {
   amount: number;
   type: TransactionType;
   category: string;
+  subcategory?: string;
   merchant?: string;
   note?: string;
   receiptUri?: string;
   tags?: string[];
   paymentMethod?: string;
   date: string;
-  source: "manual" | "sync" | "demo" | "recurring";
+  source: "manual" | "sync" | "voice" | "demo" | "recurring";
   externalId?: string;
 };
 

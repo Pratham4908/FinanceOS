@@ -1,6 +1,5 @@
 import {useMemo,useState} from "react";
 import {
-  Alert,
   Modal,
   Platform,
   Pressable,
@@ -12,10 +11,13 @@ import {
 } from "react-native";
 import {Ionicons} from "@expo/vector-icons";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
+import {safeGoBack} from "@/lib/navigationBack";
 import {colors, useTheme, ThemeColors} from "@/constants/theme";
 import {formatINR} from "@/lib/finance";
 import {useFinanceStore} from "@/lib/store";
 import {Asset,AssetType} from "@/lib/types";
+import {createId} from "@/lib/id";
+import {showAlert,confirmAction} from "@/lib/dialog";
 
 const types:AssetType[]=[
   "financial",
@@ -35,10 +37,12 @@ export default function Assets(){
 
   const {
     assets,
+    hideBalances,
     addAsset,
     updateAsset,
     deleteAsset
   }=useFinanceStore();
+  const mask=(v:number)=>hideBalances?"••••••":formatINR(v);
 
   const [show,setShow]=useState(false);
   const [editing,setEditing]=useState<Asset|null>(null);
@@ -115,7 +119,7 @@ export default function Assets(){
     );
 
     if(!name.trim()){
-      Alert.alert(
+      showAlert(
         "Enter asset name"
       );
       return;
@@ -125,7 +129,7 @@ export default function Assets(){
       !Number.isFinite(purchase)||
       purchase<0
     ){
-      Alert.alert(
+      showAlert(
         "Invalid purchase value",
         "Enter a valid purchase value."
       );
@@ -136,7 +140,7 @@ export default function Assets(){
       !Number.isFinite(current)||
       current<0
     ){
-      Alert.alert(
+      showAlert(
         "Invalid current value",
         "Enter a valid current value."
       );
@@ -163,7 +167,7 @@ export default function Assets(){
     }else{
 
       addAsset({
-        id:`as_${Date.now()}`,
+        id:createId(),
         ...data
       });
 
@@ -174,25 +178,15 @@ export default function Assets(){
 
   const confirmDelete=(asset:Asset)=>{
 
-    Alert.alert(
-      "Delete asset?",
-      asset.name,
-      [
-        {
-          text:"Cancel",
-          style:"cancel"
-        },
-        {
-          text:"Delete",
-          style:"destructive",
-          onPress:()=>{
-            deleteAsset(
-              asset.id
-            );
-          }
-        }
-      ]
-    );
+    void confirmAction({
+      title:"Delete asset?",
+      message:asset.name,
+      confirmLabel:"Delete",
+      destructive:true,
+    }).then((confirmed)=>{
+      if(!confirmed)return;
+      deleteAsset(asset.id);
+    });
   };
 
   return(
@@ -209,8 +203,17 @@ export default function Assets(){
       >
 
         <View style={s.head}>
+          <Pressable
+            style={s.backBtn}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            onPress={() => safeGoBack("/finance-more")}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+          >
+            <Ionicons name="arrow-back" size={20} color={colors.text} />
+          </Pressable>
 
-          <View style={{flex:1, marginRight: 8}}>
+          <View style={{flex:1, marginLeft: 12, marginRight: 8}}>
 
             <Text style={s.title} numberOfLines={1}>
               Assets
@@ -242,7 +245,7 @@ export default function Assets(){
           </Text>
 
           <Text style={s.value}>
-            {formatINR(total)}
+            {mask(total)}
           </Text>
 
           <View style={s.heroRow}>
@@ -262,10 +265,7 @@ export default function Assets(){
                 }
               ]}
             >
-              {totalGain>=0
-                ? "+"
-                : ""}
-              {formatINR(totalGain)}
+              {hideBalances ? "••••••" : `${totalGain>=0?"+":""}${formatINR(totalGain)}`}
             </Text>
 
           </View>
@@ -339,10 +339,7 @@ export default function Assets(){
                   ]}
                   numberOfLines={1}
                 >
-                  {gain>=0
-                    ? "+"
-                    : ""}
-                  {formatINR(gain)}
+                  {hideBalances ? "••••••" : `${gain>=0?"+":""}${formatINR(gain)}`}
                 </Text>
 
               </View>
@@ -350,16 +347,12 @@ export default function Assets(){
               <View style={s.amountBox}>
 
                 <Text style={s.amount} numberOfLines={1}>
-                  {formatINR(
-                    asset.currentValue
-                  )}
+                  {mask(asset.currentValue)}
                 </Text>
 
                 <Text style={s.purchase} numberOfLines={1}>
                   Bought{" "}
-                  {formatINR(
-                    asset.purchaseValue
-                  )}
+                  {mask(asset.purchaseValue)}
                 </Text>
 
               </View>
@@ -596,7 +589,19 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   head:{
     flexDirection:"row",
     justifyContent:"space-between",
-    alignItems:"center"
+    alignItems:"center",
+    marginBottom:14
+  },
+
+  backBtn:{
+    width:42,
+    height:42,
+    borderRadius:14,
+    backgroundColor:colors.card,
+    borderWidth:1,
+    borderColor:colors.border,
+    alignItems:"center",
+    justifyContent:"center"
   },
 
   title:{
@@ -608,8 +613,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   subtitle:{
     fontSize:13,
     color:colors.secondary,
-    marginTop:4,
-    marginBottom:18
+    marginTop:4
   },
 
   add:{
@@ -752,7 +756,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
   emptyButtonText:{
-    color:"#fff",
+    color:colors.onPrimary,
     fontWeight:"900"
   },
 

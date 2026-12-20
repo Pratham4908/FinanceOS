@@ -1,25 +1,62 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Platform,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ThemeColors, useTheme } from "@/constants/theme";
+import { safeGoBack } from "@/lib/navigationBack";
+import { saveUserPreferences } from "@/lib/cloud";
+import { readSecureLedger, writeSecureLedger } from "@/lib/secureLedgerStorage";
 import { useFinanceStore } from "@/lib/store";
+
+const ALERT_PREFS_KEY = "financeos_alert_prefs_v1";
+
+type AlertPrefs = {
+  budgetAlerts: boolean;
+  anomalyAlerts: boolean;
+  recurringReminders: boolean;
+  reconciliationNotices: boolean;
+};
+
+const DEFAULT_ALERT_PREFS: AlertPrefs = {
+  budgetAlerts: true,
+  anomalyAlerts: true,
+  recurringReminders: true,
+  reconciliationNotices: true,
+};
 
 export default function AlertsScreen() {
   const { colors, isLight } = useTheme();
   const s = useMemo(() => createStyles(colors), [colors, isLight]);
   const insets = useSafeAreaInsets();
   const [refreshing, setRefreshing] = useState(false);
+  const [showPrefs, setShowPrefs] = useState(false);
+  const [prefs, setPrefs] = useState<AlertPrefs>(DEFAULT_ALERT_PREFS);
   const { alerts, refreshAlerts, markAlertRead } = useFinanceStore();
+
+  useEffect(() => {
+    void readSecureLedger<Partial<AlertPrefs>>(ALERT_PREFS_KEY)
+      .then(({ data }) => {
+        if (data) setPrefs({ ...DEFAULT_ALERT_PREFS, ...data });
+      })
+      .catch(() => {});
+  }, []);
+
+  const updateAlertPref = async (key: keyof AlertPrefs, value: boolean) => {
+    const next = { ...prefs, [key]: value };
+    setPrefs(next);
+    await writeSecureLedger(ALERT_PREFS_KEY, next).catch(() => {});
+    void saveUserPreferences({ notificationPrefs: next }).catch(() => {});
+    void refreshAlerts();
+  };
 
   const refresh = async () => {
     if (refreshing) return;
@@ -54,24 +91,46 @@ export default function AlertsScreen() {
         <Pressable
           style={s.backBtn}
           hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
-          onPress={() => {
-            if (router.canGoBack()) {
-              router.back();
-            } else {
-              router.replace("/(tabs)/home");
-            }
-          }}
+          onPress={() => safeGoBack("/finance-more")}
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
           <Ionicons name="arrow-back" size={20} color={colors.text} />
         </Pressable>
 
-        <View style={{ flex: 1, marginLeft: 12 }}>
-          <Text style={s.title}>Alerts & Notifications</Text>
-          <Text style={s.sub}>Alerts generated from records saved in this app</Text>
+        <View style={{ flex: 1, minWidth: 0, marginLeft: 12, marginRight: 8 }}>
+          <Text style={s.title} numberOfLines={1}>Alerts & Notifications</Text>
+          <Text style={s.sub} numberOfLines={2}>Alerts generated from records saved in this app</Text>
         </View>
+
+        <Pressable
+          style={s.backBtn}
+          onPress={() => setShowPrefs((prev) => !prev)}
+          accessibilityRole="button"
+          accessibilityLabel="Notification preferences"
+        >
+          <Ionicons name="options-outline" size={20} color={colors.primary} />
+        </Pressable>
       </View>
+
+      {showPrefs && (
+        <View style={[s.card, { flexDirection: "column", gap: 10 }]}>
+          <Text style={s.name}>Notification Preferences</Text>
+          {(
+            [
+              { key: "budgetAlerts", label: "Budget Limit Warnings" },
+              { key: "anomalyAlerts", label: "Unusual Spending Spikes" },
+              { key: "recurringReminders", label: "Upcoming Recurring Bills" },
+              { key: "reconciliationNotices", label: "Voice / SMS Duplicate Notices" },
+            ] as const
+          ).map((item) => (
+            <View key={item.key} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+              <Text style={[s.msg, { flex: 1, marginTop: 0, color: colors.text, fontWeight: "700" }]}>{item.label}</Text>
+              <Switch value={prefs[item.key]} onValueChange={(val) => void updateAlertPref(item.key, val)} />
+            </View>
+          ))}
+        </View>
+      )}
 
       {alerts.map((a) => (
         <Pressable

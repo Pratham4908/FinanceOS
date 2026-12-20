@@ -1,6 +1,5 @@
 import React, { useState } from "react";
 import {
-  Alert,
   Modal,
   Platform,
   Pressable,
@@ -15,45 +14,95 @@ import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, useTheme, ThemeColors } from "@/constants/theme";
 import { formatINR } from "@/lib/finance";
+import { safeGoBack } from "@/lib/navigationBack";
 import { marketValue, pnl, pnlPct, portfolioSummary } from "@/lib/investments";
-import { useFinanceStore } from "@/lib/store";
+import { useFinanceStore, Holding } from "@/lib/store";
+import { createId } from "@/lib/id";
+import { showAlert, confirmAction } from "@/lib/dialog";
 
 export default function Investments() {
   const { colors, isLight } = useTheme();
   const s = React.useMemo(() => createStyles(colors), [colors, isLight]);
   const insets = useSafeAreaInsets();
-  const { holdings, addHolding, deleteHolding } = useFinanceStore();
+  const { holdings, hideBalances, addHolding, updateHolding, deleteHolding } = useFinanceStore();
+  const mask = (v: number) => (hideBalances ? "••••••" : formatINR(v));
   const [show, setShow] = useState(false);
+  const [editing, setEditing] = useState<Holding | null>(null);
   const [symbol, setSymbol] = useState("");
   const [name, setName] = useState("");
   const [qty, setQty] = useState("");
   const [cost, setCost] = useState("");
   const [price, setPrice] = useState("");
 
-  const save = () => {
-    const q = Number(qty);
-    const c = Number(cost);
-    const p = Number(price);
-    if (!symbol || !name || !q || !c || !p) {
-      Alert.alert("Missing Fields", "Please enter all holding details.");
-      return;
-    }
-    addHolding({
-      id: `h_${Date.now()}`,
-      symbol: symbol.toUpperCase(),
-      name,
-      quantity: q,
-      averageCost: c,
-      currentPrice: p,
-      assetClass: "equity",
-      currency: "INR",
-    });
-    setShow(false);
+  const resetForm = () => {
+    setEditing(null);
     setSymbol("");
     setName("");
     setQty("");
     setCost("");
     setPrice("");
+    setShow(false);
+  };
+
+  const openEdit = (h: Holding) => {
+    setEditing(h);
+    setSymbol(h.symbol);
+    setName(h.name);
+    setQty(String(h.quantity));
+    setCost(String(h.averageCost));
+    setPrice(String(h.currentPrice));
+    setShow(true);
+  };
+
+  const save = () => {
+    const q = Number(qty);
+    const c = Number(cost);
+    const p = Number(price);
+    if (
+      !symbol.trim() ||
+      !name.trim() ||
+      !Number.isFinite(q) ||
+      q <= 0 ||
+      !Number.isFinite(c) ||
+      c < 0 ||
+      !Number.isFinite(p) ||
+      p <= 0
+    ) {
+      showAlert("Invalid Details", "Enter a symbol, holding name, quantity > 0, cost >= 0, and current price > 0.");
+      return;
+    }
+    if (editing) {
+      updateHolding(editing.id, {
+        symbol: symbol.trim().toUpperCase(),
+        name: name.trim(),
+        quantity: q,
+        averageCost: c,
+        currentPrice: p,
+      });
+    } else {
+      addHolding({
+        id: createId(),
+        symbol: symbol.trim().toUpperCase(),
+        name: name.trim(),
+        quantity: q,
+        averageCost: c,
+        currentPrice: p,
+        assetClass: "equity",
+        currency: "INR",
+      });
+    }
+    resetForm();
+  };
+
+  const confirmDelete = (h: Holding) => {
+    void confirmAction({
+      title: "Delete Holding?",
+      message: `Remove ${h.name} (${h.symbol}) from your portfolio?`,
+      confirmLabel: "Delete",
+      destructive: true,
+    }).then((confirmed) => {
+      if (confirmed) deleteHolding(h.id);
+    });
   };
 
   const summary = portfolioSummary(holdings);
@@ -74,13 +123,7 @@ export default function Investments() {
           <Pressable
             style={s.backBtn}
             hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
-            onPress={() => {
-              if (router.canGoBack()) {
-                router.back();
-              } else {
-                router.replace("/(tabs)/home");
-              }
-            }}
+            onPress={() => safeGoBack("/finance-more")}
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
@@ -94,7 +137,15 @@ export default function Investments() {
 
           <Pressable
             style={s.add}
-            onPress={() => setShow(true)}
+            onPress={() => {
+              setEditing(null);
+              setSymbol("");
+              setName("");
+              setQty("");
+              setCost("");
+              setPrice("");
+              setShow(true);
+            }}
             accessibilityRole="button"
             accessibilityLabel="Add holding"
           >
@@ -103,20 +154,24 @@ export default function Investments() {
         </View>
 
         <View style={s.hero}>
-          <Text style={s.label}>PORTFOLIO VALUE</Text>
-          <Text style={s.value}>{formatINR(summary.market)}</Text>
+          <Text style={s.label}>PORTFOLIO VALUE · MANUAL / LOCAL TRACKING</Text>
+          <Text style={s.value}>{mask(summary.market)}</Text>
           <View style={s.heroMetaRow}>
-            <Text style={s.heroMeta}>Invested {formatINR(summary.invested)}</Text>
+            <Text style={s.heroMeta}>Invested {mask(summary.invested)}</Text>
             <Text
               style={[
                 s.heroMeta,
                 { color: summary.market - summary.invested >= 0 ? colors.green : colors.rose },
               ]}
             >
-              P/L {summary.market - summary.invested >= 0 ? "+" : ""}
-              {formatINR(summary.market - summary.invested)}
+              {hideBalances
+                ? "P/L ••••••"
+                : `P/L ${summary.market - summary.invested >= 0 ? "+" : ""}${formatINR(summary.market - summary.invested)}`}
             </Text>
           </View>
+          <Text style={[s.meta, { marginTop: 8 }]}>
+            Informational only: values reflect entries saved in FinanceOS (no live broker feed or return guarantee).
+          </Text>
         </View>
 
         <Pressable
@@ -143,12 +198,8 @@ export default function Investments() {
             <Pressable
               key={h.id}
               style={s.card}
-              onLongPress={() =>
-                Alert.alert("Delete Holding?", `Remove ${h.name} from your portfolio?`, [
-                  { text: "Cancel", style: "cancel" },
-                  { text: "Delete", style: "destructive", onPress: () => deleteHolding(h.id) },
-                ])
-              }
+              onPress={() => openEdit(h)}
+              onLongPress={() => confirmDelete(h)}
             >
               <View style={s.icon}>
                 <Ionicons name="trending-up-outline" size={19} color={colors.green} />
@@ -158,28 +209,37 @@ export default function Investments() {
                   {h.symbol} · {h.name}
                 </Text>
                 <Text style={s.meta}>
-                  {h.quantity} units · Avg {formatINR(h.averageCost)}
+                  {h.quantity} units · Avg {mask(h.averageCost)}
                 </Text>
               </View>
-              <View style={{ alignItems: "flex-end" }}>
-                <Text style={s.amount}>{formatINR(marketValue(h))}</Text>
+              <View style={{ alignItems: "flex-end", marginRight: 8 }}>
+                <Text style={s.amount}>{mask(marketValue(h))}</Text>
                 <Text style={[s.meta, { color: isPos ? colors.green : colors.rose }]}>
-                  {isPos ? "+" : ""}
-                  {formatINR(currentPnl)} ({pnlPct(h).toFixed(1)}%)
+                  {hideBalances
+                    ? `${pnlPct(h).toFixed(1)}%`
+                    : `${isPos ? "+" : ""}${formatINR(currentPnl)} (${pnlPct(h).toFixed(1)}%)`}
                 </Text>
               </View>
+              <Pressable
+                onPress={() => confirmDelete(h)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={`Delete ${h.symbol}`}
+              >
+                <Ionicons name="trash-outline" size={17} color={colors.rose} />
+              </Pressable>
             </Pressable>
           );
         })}
       </ScrollView>
 
-      {/* Add Holding Modal */}
-      <Modal visible={show} transparent animationType="slide" onRequestClose={() => setShow(false)}>
+      {/* Add / Edit Holding Modal */}
+      <Modal visible={show} transparent animationType="slide" onRequestClose={resetForm}>
         <View style={s.overlay}>
           <View style={s.sheet}>
             <View style={s.sheetHead}>
-              <Text style={s.sheetTitle}>Add Holding</Text>
-              <Pressable onPress={() => setShow(false)}>
+              <Text style={s.sheetTitle}>{editing ? "Edit Holding" : "Add Holding"}</Text>
+              <Pressable onPress={resetForm}>
                 <Ionicons name="close" size={24} color={colors.text} />
               </Pressable>
             </View>
@@ -317,7 +377,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     marginTop: 10,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: "rgba(255, 255, 255, 0.08)",
+    borderTopColor: colors.border,
   },
   heroMeta: {
     fontSize: 12,
@@ -371,7 +431,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     padding: 22,
     paddingBottom: Platform.OS === "ios" ? 40 : 25,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.12)",
+    borderColor: colors.borderLight,
   },
   sheetHead: {
     flexDirection: "row",

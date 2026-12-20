@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  Alert,
   Keyboard,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -14,12 +14,15 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors, useTheme, ThemeColors } from "@/constants/theme";
+import { useTheme, ThemeColors } from "@/constants/theme";
 import { formatINR } from "@/lib/finance";
 import { createId } from "@/lib/id";
 import { useFinanceStore } from "@/lib/store";
 import * as Clipboard from "expo-clipboard";
-import * as Haptics from "expo-haptics";
+import { triggerHaptic } from "@/lib/haptics";
+import { showAlert, confirmAction } from "@/lib/dialog";
+import { transactionsToCSV } from "@/lib/io";
+import { shareTextFile } from "@/lib/fileTransfer";
 import { BatchActionToolbar } from "@/components/BatchActionToolbar";
 import { SwipeableTransactionItem } from "@/components/SwipeableTransactionItem";
 import { SmartBillSplitterModal } from "@/components/SmartBillSplitterModal";
@@ -33,8 +36,10 @@ import {
   suggestAccountForPaymentMethod,
 } from "@/lib/paymentAccounts";
 import { router, useLocalSearchParams } from "expo-router";
+import { useBackHandler } from "@/lib/navigationBack";
 import {
   filterTransactions,
+  getTransactionDisplaySign,
   transactionCashFlowDirection,
   TransactionDateRange,
 } from "@/lib/transactionFilters";
@@ -96,10 +101,10 @@ export default function Transactions() {
   const {
     transactions,
     accounts,
+    hideBalances,
     addTransaction,
     addIncome,
     addExpense,
-    addTransfer,
     updateTransaction,
     deleteTransaction,
     refreshTransactions,
@@ -122,6 +127,7 @@ export default function Transactions() {
   const [receiptTx, setReceiptTx] = useState<Transaction | null>(null);
   const [actionToast, setActionToast] = useState<{ message: string; type: "success" | "info" } | null>(null);
   const [timelineResolution, setTimelineResolution] = useState<TimelineResolution>("daily");
+  const [showTimeline, setShowTimeline] = useState(false);
   const [selectedHeatmapDate, setSelectedHeatmapDate] = useState<string | null>(null);
   const [selectedHeatmapWeek, setSelectedHeatmapWeek] = useState<string | null>(null);
 
@@ -143,6 +149,11 @@ export default function Transactions() {
   }, [quickAction]);
 
   const isSelectionMode = selectionMode;
+  const anyModalOpen = showForm || Boolean(selectedTx) || Boolean(editingTx) || showSmsModal || Boolean(splitTx) || Boolean(receiptTx) || showBulkCategoryModal;
+  useBackHandler(isSelectionMode && !anyModalOpen, () => {
+    clearSelection();
+    return true;
+  });
 
   const clearSelection = () => {
     setSelectedIds(new Set());
@@ -205,70 +216,66 @@ export default function Transactions() {
         };
         await addTransaction(newTx);
       }
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      triggerHaptic("success");
       setActionToast({
-        message: `Duplicated ${selectedTransactions.length} transactions 🎉`,
+        message: `Duplicated ${selectedTransactions.length} transactions`,
         type: "success",
       });
       clearSelection();
       setTimeout(() => setActionToast(null), 3500);
     } catch {
-      Alert.alert("Error", "Could not duplicate selected transactions.");
+      showAlert("Error", "Could not duplicate selected transactions.");
     }
   };
 
   const handleBulkExport = async () => {
     if (selectedTransactions.length === 0) return;
     try {
-      const csvLines = [
-        "Date,Merchant,Category,Type,PaymentMethod,Amount",
-        ...selectedTransactions.map(
-          (t) =>
-            `"${t.date}","${t.merchant || ""}","${t.category}","${t.type}","${t.paymentMethod || ""}","${t.amount}"`
-        ),
-      ];
-      await Clipboard.setStringAsync(csvLines.join("\n"));
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      const csvText = transactionsToCSV(selectedTransactions);
+      if (Platform.OS === "web") {
+        await shareTextFile(`financeos-transactions-${new Date().toISOString().slice(0, 10)}.csv`, csvText, "text/csv");
+      } else {
+        await Clipboard.setStringAsync(csvText);
+      }
+      triggerHaptic("success");
       setActionToast({
-        message: `Exported ${selectedTransactions.length} transactions to Clipboard 📋`,
+        message:
+          Platform.OS === "web"
+            ? `Downloaded ${selectedTransactions.length} transactions as CSV`
+            : `Copied ${selectedTransactions.length} transactions to Clipboard`,
         type: "success",
       });
       clearSelection();
       setTimeout(() => setActionToast(null), 3500);
     } catch {
-      Alert.alert("Error", "Could not export transactions to clipboard.");
+      showAlert("Error", "Could not export selected transactions.");
     }
   };
 
   const handleBulkDelete = () => {
     if (selectedTransactions.length === 0) return;
-    Alert.alert(
-      "Delete Selected Transactions?",
-      `Are you sure you want to permanently delete ${selectedTransactions.length} transaction(s) totaling ${formatINR(selectedTotalAmount)}?`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              for (const tx of selectedTransactions) {
-                await deleteTransaction(tx.id);
-              }
-              void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-              setActionToast({
-                message: `Deleted ${selectedTransactions.length} transactions 🗑️`,
-                type: "info",
-              });
-              clearSelection();
-              setTimeout(() => setActionToast(null), 3500);
-            } catch {
-              Alert.alert("Error", "Could not delete selected transactions.");
-            }
-          },
-        },
-      ]
-    );
+    void confirmAction({
+      title: "Delete Selected Transactions?",
+      message: `Are you sure you want to permanently delete ${selectedTransactions.length} transaction(s) totaling ${hideBalances ? "••••••" : formatINR(selectedTotalAmount)}?`,
+      confirmLabel: "Delete",
+      destructive: true,
+    }).then(async (confirmed) => {
+      if (!confirmed) return;
+      try {
+        for (const tx of selectedTransactions) {
+          await deleteTransaction(tx.id);
+        }
+        triggerHaptic("success");
+        setActionToast({
+          message: `Deleted ${selectedTransactions.length} transactions`,
+          type: "info",
+        });
+        clearSelection();
+        setTimeout(() => setActionToast(null), 3500);
+      } catch {
+        showAlert("Error", "Could not delete selected transactions.");
+      }
+    });
   };
 
   const handleBulkCategorizeApply = async (newCategory: string) => {
@@ -278,15 +285,15 @@ export default function Transactions() {
       for (const tx of selectedTransactions) {
         await updateTransaction(tx.id, { category: newCategory });
       }
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      triggerHaptic("success");
       setActionToast({
-        message: `Updated ${selectedTransactions.length} transactions to ${newCategory} 🏷️`,
+        message: `Updated ${selectedTransactions.length} transactions to ${newCategory}`,
         type: "success",
       });
       clearSelection();
       setTimeout(() => setActionToast(null), 3500);
     } catch {
-      Alert.alert("Error", "Could not update transaction categories.");
+      showAlert("Error", "Could not update transaction categories.");
     }
   };
 
@@ -301,12 +308,12 @@ export default function Transactions() {
       };
       await addTransaction(newTx);
       setActionToast({
-        message: `Duplicated ₹${tx.amount} (${tx.merchant || tx.category}) 🎉`,
+        message: `Duplicated ${hideBalances ? "transaction" : `₹${tx.amount}`} (${tx.merchant || tx.category})`,
         type: "success",
       });
       setTimeout(() => setActionToast(null), 3500);
     } catch {
-      Alert.alert("Error", "Could not duplicate transaction.");
+      showAlert("Error", "Could not duplicate transaction.");
     }
   };
 
@@ -322,12 +329,12 @@ export default function Transactions() {
         note: (splitTx.note ? splitTx.note + " • " : "") + `Split share (Original: ₹${splitTx.amount})`,
       });
       setActionToast({
-        message: `Adjusted to your share: ₹${newShare} ⚖️`,
+        message: `Adjusted to your share: ${hideBalances ? "••••" : `₹${newShare}`}`,
         type: "success",
       });
       setTimeout(() => setActionToast(null), 3500);
     } catch {
-      Alert.alert("Error", "Could not update transaction share.");
+      showAlert("Error", "Could not update transaction share.");
     }
   };
 
@@ -338,7 +345,7 @@ export default function Transactions() {
       await addTransaction(child);
     }
     setActionToast({
-      message: `Split into ${items.length} categories (${formatINR(tx.amount)})`,
+      message: `Split into ${items.length} categories (${hideBalances ? "••••" : formatINR(tx.amount)})`,
       type: "success",
     });
     setTimeout(() => setActionToast(null), 3500);
@@ -348,12 +355,12 @@ export default function Transactions() {
     try {
       await deleteTransaction(tx.id);
       setActionToast({
-        message: `Deleted ${tx.merchant || tx.category || "Transaction"} 🗑️`,
+        message: `Deleted ${tx.merchant || tx.category || "Transaction"}`,
         type: "info",
       });
       setTimeout(() => setActionToast(null), 3500);
     } catch {
-      Alert.alert("Error", "Could not delete transaction.");
+      showAlert("Error", "Could not delete transaction.");
     }
   };
 
@@ -390,7 +397,7 @@ export default function Transactions() {
   };
 
   const transactionCategories = useMemo(
-    () => Array.from(new Set(transactions.map((transaction) => transaction.category.trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b)),
+    () => Array.from(new Set(transactions.map((transaction) => (transaction.category || "").trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b)),
     [transactions],
   );
 
@@ -437,12 +444,12 @@ export default function Transactions() {
 
   const handleSaveTx = async () => {
     const parsedAmount = parseFloat(amount);
-    if (isNaN(parsedAmount) || parsedAmount <= 0) {
-      Alert.alert("Invalid Amount", "Please enter a valid monetary amount.");
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      showAlert("Invalid Amount", "Please enter a valid monetary amount.");
       return;
     }
     if (!selectedAccount || !availableAccounts.some((account) => account.id === selectedAccount.id)) {
-      Alert.alert(
+      showAlert(
         "Choose an account",
         type === "expense"
           ? `Add or select an account that can fund ${paymentMethod} payments.`
@@ -458,7 +465,8 @@ export default function Transactions() {
           selectedAccountId,
           parsedAmount,
           category,
-          merchant.trim() || undefined
+          merchant.trim() || undefined,
+          paymentMethod
         );
       } else {
         await addExpense(
@@ -474,7 +482,7 @@ export default function Transactions() {
       setMerchant("");
       Keyboard.dismiss();
     } catch (e: any) {
-      Alert.alert("Save Error", e?.message || "Failed to record transaction");
+      showAlert("Save Error", e?.message || "Failed to record transaction");
     } finally {
       setSaving(false);
     }
@@ -482,21 +490,16 @@ export default function Transactions() {
 
   const handleDeleteSelected = () => {
     if (!selectedTx) return;
-    Alert.alert(
-      "Delete Transaction",
-      `Are you sure you want to remove this record (${formatINR(selectedTx.amount)})? Account balance will be restored.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: () => {
-            deleteTransaction(selectedTx.id);
-            setSelectedTx(null);
-          },
-        },
-      ]
-    );
+    void confirmAction({
+      title: "Delete Transaction",
+      message: `Are you sure you want to remove this record (${hideBalances ? "••••••" : formatINR(selectedTx.amount)})? Account balance will be restored.`,
+      confirmLabel: "Delete",
+      destructive: true,
+    }).then((confirmed) => {
+      if (!confirmed || !selectedTx) return;
+      deleteTransaction(selectedTx.id);
+      setSelectedTx(null);
+    });
   };
 
   const handleEditSelected = () => {
@@ -548,32 +551,40 @@ export default function Transactions() {
           <View style={s.topActions}>
             <Pressable
               style={s.iconActionBtn}
+              onPress={() => router.push("/voice" as any)}
+              accessibilityRole="button"
+              accessibilityLabel="Record voice transaction"
+            >
+              <Ionicons name="mic-outline" size={18} color="#8B5CF6" />
+            </Pressable>
+            <Pressable
+              style={s.iconActionBtn}
               onPress={async () => {
                 try {
                   resetClipboardCache();
                   const clip = await checkClipboardForFinancialSMS();
                   if (!clip) {
-                    Alert.alert("Clipboard Scan", "No unrecorded bank SMS detected on clipboard.");
+                    showAlert("Clipboard Scan", "No unrecorded bank SMS detected on clipboard.");
                     return;
                   }
                   const fallbackId = accounts.length === 1 ? accounts[0].id : undefined;
                   const res = await importParsedSMSAlert(clip, fallbackId);
                   if (res.isDuplicate) {
-                    Alert.alert("Duplicate Skipped", "This transaction has already been recorded in your ledger.");
+                    showAlert("Duplicate Skipped", "This transaction has already been recorded in your ledger.");
                   } else {
-                    Alert.alert("SMS Synced", "Logged " + clip.merchant + " (" + formatINR(clip.amount) + ") from clipboard!");
+                    showAlert("SMS Synced", "Logged " + clip.merchant + " (" + formatINR(clip.amount) + ") from clipboard!");
                   }
                   await refresh();
                 } catch (error) {
                   const msg = error instanceof Error ? error.message : "Could not import clipboard SMS.";
-                  Alert.alert(
-                    "Account Selection Needed",
-                    msg,
-                    [
-                      { text: "Cancel", style: "cancel" },
-                      { text: "Open SMS Tracker", onPress: () => router.push("/sms-tracker" as any) },
-                    ]
-                  );
+                  const openTracker = await confirmAction({
+                    title: "Account Selection Needed",
+                    message: msg,
+                    confirmLabel: "Open SMS Tracker",
+                  });
+                  if (openTracker) {
+                    router.push("/sms-tracker" as any);
+                  }
                 }
               }}
             >
@@ -584,6 +595,17 @@ export default function Transactions() {
               onPress={() => setShowSmsModal(true)}
             >
               <Ionicons name="chatbubble-outline" size={18} color={colors.gold} />
+            </Pressable>
+            <Pressable
+              style={[
+                s.iconActionBtn,
+                showTimeline && { backgroundColor: "rgba(56, 189, 248, 0.2)", borderColor: colors.primary },
+              ]}
+              onPress={() => setShowTimeline((prev) => !prev)}
+              accessibilityRole="button"
+              accessibilityLabel={showTimeline ? "Hide activity heatmap" : "Show activity heatmap"}
+            >
+              <Ionicons name="calendar-outline" size={18} color={colors.primary} />
             </Pressable>
             {/* Multi-Select Toggle Button */}
             <Pressable
@@ -754,13 +776,27 @@ export default function Transactions() {
           </Text>
         </View>
 
+        {showTimeline && (
+          <View style={{ marginBottom: 10 }}>
+            <TimelineHeatmapView
+              transactions={transactions}
+              currentResolution={timelineResolution}
+              onResolutionChange={setTimelineResolution}
+              selectedDate={selectedHeatmapDate}
+              onSelectDate={(dateKey) => setSelectedHeatmapDate((prev) => (prev === dateKey ? null : dateKey))}
+              selectedWeek={selectedHeatmapWeek}
+              onSelectWeek={(weekKey) => setSelectedHeatmapWeek((prev) => (prev === weekKey ? null : weekKey))}
+            />
+          </View>
+        )}
+
         {/* Summary Ribbon */}
         <View style={s.summaryRibbon}>
           <Text style={s.summaryItem}>
-            Total In: <Text style={{ color: colors.green, fontWeight: "900" }}>+{formatINR(summary.income)}</Text>
+            Total In: <Text style={{ color: colors.green, fontWeight: "900" }}>{hideBalances ? "••••••" : `+${formatINR(summary.income)}`}</Text>
           </Text>
           <Text style={s.summaryItem}>
-            Total Out: <Text style={{ color: colors.rose, fontWeight: "900" }}>-{formatINR(summary.expenses)}</Text>
+            Total Out: <Text style={{ color: colors.rose, fontWeight: "900" }}>{hideBalances ? "••••••" : `-${formatINR(summary.expenses)}`}</Text>
           </Text>
           <Text style={s.summaryCountText}>{summary.count} txns</Text>
         </View>
@@ -827,11 +863,15 @@ export default function Transactions() {
         visible={showForm}
         animationType="slide"
         transparent
+        statusBarTranslucent
         onRequestClose={() => setShowForm(false)}
       >
-        <View style={s.modalOverlay}>
+        <KeyboardAvoidingView
+          style={s.modalOverlay}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowForm(false)} />
-          <View style={s.modalSheet}>
+          <View style={[s.modalSheet, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
             <View style={s.modalHandle} />
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>Record Transaction</Text>
@@ -1008,7 +1048,7 @@ export default function Transactions() {
               </Pressable>
             </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* TRANSACTION DETAILS MODAL */}
@@ -1026,15 +1066,27 @@ export default function Transactions() {
               <View>
                 <View style={s.detailHeader}>
                   <Text style={s.detailMerchant}>{selectedTx.merchant || selectedTx.category}</Text>
-                  <Text
-                    style={[
-                      s.detailAmount,
-                      { color: transactionCashFlowDirection(selectedTx) === "income" ? colors.green : colors.text },
-                    ]}
-                  >
-                    {transactionCashFlowDirection(selectedTx) === "income" ? "+" : "-"}
-                    {formatINR(selectedTx.amount)}
-                  </Text>
+                  {(() => {
+                    const sign = getTransactionDisplaySign(selectedTx);
+                    return (
+                      <Text
+                        style={[
+                          s.detailAmount,
+                          {
+                            color:
+                              sign.kind === "income"
+                                ? colors.green
+                                : sign.kind === "transfer"
+                                ? colors.primary
+                                : colors.text,
+                          },
+                        ]}
+                      >
+                        {sign.prefix}
+                        {formatINR(selectedTx.amount)}
+                      </Text>
+                    );
+                  })()}
                 </View>
 
                 <View style={s.detailRows}>
@@ -1215,7 +1267,7 @@ export default function Transactions() {
             </Text>
             <ScrollView style={{ maxHeight: 280 }} showsVerticalScrollIndicator={false}>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingBottom: 24 }}>
-                {expenseCategories.map((cat) => (
+                {Array.from(new Set([...expenseCategories, ...incomeCategories])).map((cat) => (
                   <Pressable
                     key={cat}
                     style={s.catChip}
@@ -1285,18 +1337,18 @@ export default function Transactions() {
                       (duplicateCount > 0 ? " (" + duplicateCount + " duplicates skipped)" : "") +
                       (failedCount > 0 ? ". " + failedCount + " need manual account selection in SMS Tracker." : ".");
                     if (failedCount > 0) {
-                      Alert.alert("Batch Partial Sync", summary, [
-                        { text: "Close", style: "cancel" },
-                        {
-                          text: "Open SMS Tracker",
-                          onPress: () => {
-                            setShowSmsModal(false);
-                            router.push("/sms-tracker" as any);
-                          },
-                        },
-                      ]);
+                      const openTracker = await confirmAction({
+                        title: "Batch Partial Sync",
+                        message: summary,
+                        confirmLabel: "Open SMS Tracker",
+                        cancelLabel: "Close",
+                      });
+                      if (openTracker) {
+                        setShowSmsModal(false);
+                        router.push("/sms-tracker" as any);
+                      }
                     } else {
-                      Alert.alert("Batch Complete", summary);
+                      showAlert("Batch Complete", summary);
                       setShowSmsModal(false);
                       setSmsText("");
                     }
@@ -1305,34 +1357,29 @@ export default function Transactions() {
                   }
                   const alertData = parseFinancialSMS(smsText);
                   if (!alertData) {
-                    Alert.alert("Parsing Error", "Could not detect a transactional bank SMS.");
+                    showAlert("Parsing Error", "Could not detect a transactional bank SMS.");
                     return;
                   }
                   const res = await importParsedSMSAlert(alertData, fallbackId);
                   if (res.isDuplicate) {
-                    Alert.alert("Duplicate Skipped", "This transaction has already been recorded in your ledger.");
+                    showAlert("Duplicate Skipped", "This transaction has already been recorded in your ledger.");
                   } else {
-                    Alert.alert("Imported", "Recorded " + alertData.merchant + " of " + formatINR(alertData.amount) + ".");
+                    showAlert("Imported", "Recorded " + alertData.merchant + " of " + formatINR(alertData.amount) + ".");
                   }
                   setShowSmsModal(false);
                   setSmsText("");
                   await refresh();
                 } catch (error) {
                   const msg = error instanceof Error ? error.message : "Could not import SMS alert.";
-                  Alert.alert(
-                    "Account Selection Needed",
-                    msg,
-                    [
-                      { text: "Cancel", style: "cancel" },
-                      {
-                        text: "Open SMS Tracker",
-                        onPress: () => {
-                          setShowSmsModal(false);
-                          router.push("/sms-tracker" as any);
-                        },
-                      },
-                    ]
-                  );
+                  const openTracker = await confirmAction({
+                    title: "Account Selection Needed",
+                    message: msg,
+                    confirmLabel: "Open SMS Tracker",
+                  });
+                  if (openTracker) {
+                    setShowSmsModal(false);
+                    router.push("/sms-tracker" as any);
+                  }
                 }
               }}
             >
@@ -1357,7 +1404,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     alignSelf: "center",
     backgroundColor: colors.background,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(255, 255, 255, 0.08)",
+    borderBottomColor: colors.border,
   },
   swipeHintBanner: {
     flexDirection: "row",
@@ -1556,11 +1603,13 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   summaryRibbon: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 6,
     paddingVertical: 10,
     borderTopWidth: 1,
-    borderTopColor: "rgba(255, 255, 255, 0.05)",
+    borderTopColor: colors.border,
   },
   summaryItem: {
     fontSize: 11,
@@ -1628,7 +1677,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   txMethodBadge: {
     fontSize: 10,
     color: colors.muted,
-    backgroundColor: "rgba(255, 255, 255, 0.06)",
+    backgroundColor: colors.track,
     paddingHorizontal: 6,
     paddingVertical: 1,
     borderRadius: 4,
@@ -1668,7 +1717,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     padding: 22,
     paddingBottom: Platform.OS === "ios" ? 40 : 24,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.12)",
+    borderColor: colors.borderLight,
   },
   modalHandle: {
     width: 40,
@@ -1693,7 +1742,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: "rgba(255, 255, 255, 0.08)",
+    backgroundColor: colors.track,
     alignItems: "center",
     justifyContent: "center",
   },

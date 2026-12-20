@@ -1,10 +1,11 @@
 import {useMemo,useState}from"react";
 import{Platform,Pressable,ScrollView,StyleSheet,Text,View}from"react-native";
 import{Ionicons}from"@expo/vector-icons";
-import{router}from"expo-router";
 import{useSafeAreaInsets}from"react-native-safe-area-context";
-import{colors, useTheme, ThemeColors}from"@/constants/theme";
-import{formatINR}from"@/lib/finance";
+import{ useTheme, ThemeColors }from"@/constants/theme";
+import{formatINR, isIncomeCashflowTransaction}from"@/lib/finance";
+import{transactionCashFlowDirection}from"@/lib/transactionFilters";
+import{safeGoBack}from"@/lib/navigationBack";
 import{
   compareMonths,
   monthLabel,
@@ -12,6 +13,7 @@ import{
   shiftMonth
 }from"@/lib/reports";
 import{useFinanceStore}from"@/lib/store";
+import{FinancialReportBrief, generateFinancialReportWithGemini}from"@/lib/geminiService";
 
 export default function Reports(){
   const { colors, isLight } = useTheme();
@@ -19,12 +21,72 @@ export default function Reports(){
   const insets = useSafeAreaInsets();
   const transactions=useFinanceStore(s=>s.transactions);
   const accounts=useFinanceStore(s=>s.accounts);
+  const holdings=useFinanceStore(s=>s.holdings);
+  const goals=useFinanceStore(s=>s.goals);
+  const hideBalances=useFinanceStore(s=>s.hideBalances);
   const[month,setMonth]=useState(new Date());
+  const[period,setPeriod]=useState<"daily"|"weekly"|"monthly"|"annual">("monthly");
+  const[aiBrief,setAiBrief]=useState<FinancialReportBrief|null>(null);
+  const[aiLoading,setAiLoading]=useState(false);
+  const mask=(v:number)=>hideBalances?"••••••":formatINR(v);
 
   const report=useMemo(
     ()=>compareMonths(transactions,month),
     [transactions,month]
   );
+
+  const periodStats=useMemo(()=>{
+    const now=new Date();
+    const start=new Date(now.getFullYear(),now.getMonth(),now.getDate(),0,0,0,0);
+    const end=new Date(now.getFullYear(),now.getMonth(),now.getDate(),23,59,59,999);
+    if(period==="weekly") start.setDate(start.getDate()-6);
+    if(period==="annual") start.setMonth(0,1);
+    const matching=transactions.filter((t)=>{
+      const d=new Date(t.date);
+      if(Number.isNaN(d.getTime()))return false;
+      if(period==="monthly"){
+        return d.getFullYear()===month.getFullYear()&&d.getMonth()===month.getMonth();
+      }
+      return d.getTime()>=start.getTime()&&d.getTime()<=end.getTime();
+    });
+    const incomeTxs=matching.filter((t)=>isIncomeCashflowTransaction(t));
+    const expenseTxs=matching.filter((t)=>transactionCashFlowDirection(t)==="expense");
+    const income=incomeTxs.reduce((s,t)=>s+t.amount,0);
+    const expenses=expenseTxs.reduce((s,t)=>s+t.amount,0);
+    const savings=income-expenses;
+    const rate=income>0?((savings/income)*100):0;
+    const catTotals:Record<string,number>={};
+    const acctTotals:Record<string,number>={};
+    for(const t of expenseTxs){
+      const cat=t.category||"Other";
+      catTotals[cat]=(catTotals[cat]||0)+t.amount;
+      if(t.accountId)acctTotals[t.accountId]=(acctTotals[t.accountId]||0)+t.amount;
+    }
+    const categories=Object.entries(catTotals)
+      .sort((a,b)=>b[1]-a[1])
+      .map(([category,amount])=>({
+        category,
+        amount,
+        percent:expenses>0?(amount/expenses)*100:0
+      }));
+    const accountExpenses=Object.entries(acctTotals)
+      .sort((a,b)=>b[1]-a[1])
+      .map(([accountId,amount])=>({accountId,amount}));
+    return{
+      income,
+      expenses,
+      savings,
+      rate,
+      count:matching.length,
+      incomeCount:incomeTxs.length,
+      expenseCount:expenseTxs.length,
+      categories,
+      accountExpenses,
+      holdingsValue:holdings.reduce((s,h)=>s+(h.quantity*h.currentPrice),0),
+      goalsSaved:goals.reduce((s,g)=>s+g.current,0),
+      goalsTarget:goals.reduce((s,g)=>s+g.target,0),
+    };
+  },[transactions,period,month,holdings,goals]);
 
   const recurring=useMemo(
     ()=>recurringExpenseTotal(transactions,month),
@@ -39,10 +101,12 @@ export default function Reports(){
   );
 
   const previous=()=>{
+    setAiBrief(null);
     setMonth(current=>shiftMonth(current,-1));
   };
 
   const next=()=>{
+    setAiBrief(null);
     const now=new Date();
     setMonth(current=>{
       const candidate=shiftMonth(current,1);
@@ -83,13 +147,7 @@ export default function Reports(){
           <Pressable
             style={s.backBtn}
             hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
-            onPress={() => {
-              if (router.canGoBack()) {
-                router.back();
-              } else {
-                router.replace("/(tabs)/home");
-              }
-            }}
+            onPress={() => safeGoBack("/finance-more")}
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
@@ -104,7 +162,22 @@ export default function Reports(){
           </View>
         </View>
 
+        {/* PERIOD SWITCHER */}
+        <View style={s.periodBar}>
+          {(["daily","weekly","monthly","annual"] as const).map((item)=>{
+            const active=period===item;
+            return(
+              <Pressable key={item} style={[s.periodPill,active&&s.periodPillActive]} onPress={()=>setPeriod(item)}>
+                <Text style={[s.periodText,active&&s.periodTextActive]}>
+                  {item.charAt(0).toUpperCase()+item.slice(1)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
         {/* MONTH SELECTOR */}
+        {period==="monthly" && (
         <View style={s.monthBar}>
           <Pressable style={s.monthButton} onPress={previous}>
             <Ionicons
@@ -131,20 +204,21 @@ export default function Reports(){
             />
           </Pressable>
         </View>
+        )}
 
         {/* CORE METRICS */}
         <View style={s.grid}>
           <View style={s.box}>
-            <Text style={s.label}>INCOME</Text>
+            <Text style={s.label}>{period.toUpperCase()} INCOME</Text>
             <Text style={s.income}>
-              {formatINR(report.current.income)}
+              {mask(period==="monthly"?report.current.income:periodStats.income)}
             </Text>
           </View>
 
           <View style={s.box}>
-            <Text style={s.label}>EXPENSES</Text>
+            <Text style={s.label}>{period.toUpperCase()} EXPENSES</Text>
             <Text style={s.expense}>
-              {formatINR(report.current.expenses)}
+              {mask(period==="monthly"?report.current.expenses:periodStats.expenses)}
             </Text>
           </View>
         </View>
@@ -153,15 +227,18 @@ export default function Reports(){
         <View style={s.hero}>
           <View style={s.heroTop}>
             <View>
-              <Text style={s.labelLight}>NET SAVING</Text>
+              <Text style={s.labelLight}>NET SAVING ({period.toUpperCase()})</Text>
               <Text style={s.heroValue}>
-                {formatINR(report.current.savings)}
+                {mask(period==="monthly"?report.current.savings:periodStats.savings)}
+              </Text>
+              <Text style={[s.rateLabel,{marginTop:6}]}>
+                Goals saved: {mask(periodStats.goalsSaved)} / {mask(periodStats.goalsTarget)} · Holdings: {mask(periodStats.holdingsValue)}
               </Text>
             </View>
 
             <View style={s.rateBadge}>
               <Text style={s.rateValue}>
-                {report.current.savingsRate.toFixed(1)}%
+                {(period==="monthly"?report.current.savingsRate:periodStats.rate).toFixed(1)}%
               </Text>
               <Text style={s.rateLabel}>saved</Text>
             </View>
@@ -169,6 +246,8 @@ export default function Reports(){
         </View>
 
         {/* MONTH COMPARISON */}
+        {period==="monthly" && (
+        <>
         <Text style={s.section}>Compared with last month</Text>
 
         <View style={s.compareGrid}>
@@ -179,7 +258,7 @@ export default function Reports(){
               {changeText(report.incomeChange)}
             </Text>
             <Text style={s.compareMeta}>
-              {formatINR(report.previous.income)} previous
+              {mask(report.previous.income)} previous
             </Text>
           </View>
 
@@ -189,7 +268,7 @@ export default function Reports(){
               {changeText(report.expenseChange)}
             </Text>
             <Text style={s.compareMeta}>
-              {formatINR(report.previous.expenses)} previous
+              {mask(report.previous.expenses)} previous
             </Text>
           </View>
 
@@ -199,19 +278,21 @@ export default function Reports(){
               {changeText(report.savingsChange)}
             </Text>
             <Text style={s.compareMeta}>
-              {formatINR(report.previous.savings)} previous
+              {mask(report.previous.savings)} previous
             </Text>
           </View>
 
         </View>
+        </>
+        )}
 
         {/* TRANSACTION SUMMARY */}
-        <Text style={s.section}>Activity</Text>
+        <Text style={s.section}>Activity ({period})</Text>
 
         <View style={s.activityCard}>
           <View style={s.activityItem}>
             <Text style={s.activityNumber}>
-              {report.current.transactionCount}
+              {period==="monthly"?report.current.transactionCount:periodStats.count}
             </Text>
             <Text style={s.activityLabel}>transactions</Text>
           </View>
@@ -220,7 +301,7 @@ export default function Reports(){
 
           <View style={s.activityItem}>
             <Text style={s.activityNumber}>
-              {report.current.incomeTransactionCount}
+              {period==="monthly"?report.current.incomeTransactionCount:periodStats.incomeCount}
             </Text>
             <Text style={s.activityLabel}>income events</Text>
           </View>
@@ -229,7 +310,7 @@ export default function Reports(){
 
           <View style={s.activityItem}>
             <Text style={s.activityNumber}>
-              {report.current.expenseTransactionCount}
+              {period==="monthly"?report.current.expenseTransactionCount:periodStats.expenseCount}
             </Text>
             <Text style={s.activityLabel}>expense events</Text>
           </View>
@@ -238,7 +319,7 @@ export default function Reports(){
         {/* CATEGORIES */}
         <Text style={s.section}>Spending by category</Text>
 
-        {report.current.categories.length===0?(
+        {(period==="monthly"?report.current.categories:periodStats.categories).length===0?(
           <View style={s.empty}>
             <Ionicons
               name="pie-chart-outline"
@@ -253,7 +334,7 @@ export default function Reports(){
             </Text>
           </View>
         ):(
-          report.current.categories.slice(0,8).map((item,index)=>(
+          (period==="monthly"?report.current.categories:periodStats.categories).slice(0,8).map((item,index)=>(
             <View style={s.categoryCard} key={item.category}>
 
               <View style={s.categoryTop}>
@@ -268,7 +349,7 @@ export default function Reports(){
                 </Text>
 
                 <Text style={s.categoryAmount}>
-                  {formatINR(item.amount)}
+                  {mask(item.amount)}
                 </Text>
               </View>
 
@@ -311,21 +392,21 @@ export default function Reports(){
           </View>
 
           <Text style={s.recurringAmount}>
-            {formatINR(recurring)}
+            {mask(recurring)}
           </Text>
         </View>
 
         {/* ACCOUNT BREAKDOWN */}
         <Text style={s.section}>Spending by account</Text>
 
-        {report.current.accountExpenses.length===0?(
+        {(period==="monthly"?report.current.accountExpenses:periodStats.accountExpenses).length===0?(
           <View style={s.emptySmall}>
             <Text style={s.emptyText}>
-              No account spending for this month.
+              No account spending for this period.
             </Text>
           </View>
         ):(
-          report.current.accountExpenses.map(item=>(
+          (period==="monthly"?report.current.accountExpenses:periodStats.accountExpenses).map(item=>(
             <View style={s.accountCard} key={item.accountId}>
               <View style={s.accountIcon}>
                 <Ionicons
@@ -342,11 +423,84 @@ export default function Reports(){
               </View>
 
               <Text style={s.accountAmount}>
-                {formatINR(item.amount)}
+                {mask(item.amount)}
               </Text>
             </View>
           ))
         )}
+
+        <View style={[s.accountCard, { flexDirection: "column", alignItems: "stretch", marginTop: 14, padding: 16 }]}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.accountName}>Gemini AI Financial Brief</Text>
+              <Text style={{ fontSize: 11, color: colors.secondary, marginTop: 2 }}>
+                Opt-in executive summary using minimized aggregate totals only
+              </Text>
+            </View>
+            <Pressable
+              style={{
+                backgroundColor: colors.primary,
+                borderRadius: 12,
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                opacity: aiLoading ? 0.6 : 1,
+              }}
+              disabled={aiLoading}
+              onPress={() => {
+                setAiLoading(true);
+                const periodText =
+                  period === "monthly"
+                    ? monthLabel(month)
+                    : period === "daily"
+                    ? "Today"
+                    : period === "weekly"
+                    ? "Past 7 Days"
+                    : `${month.getFullYear()} Annual`;
+                void generateFinancialReportWithGemini(useFinanceStore.getState(), periodText)
+                  .then((brief) => setAiBrief(brief))
+                  .finally(() => setAiLoading(false));
+              }}
+            >
+              <Text style={{ fontSize: 12, fontWeight: "800", color: colors.onPrimary }}>
+                {aiLoading ? "Generating…" : aiBrief ? "Refresh Brief" : "Generate Brief"}
+              </Text>
+            </Pressable>
+          </View>
+
+          {aiBrief ? (
+            <View style={{ marginTop: 12, gap: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: "900", color: colors.primary }}>
+                {aiBrief.title} · {aiBrief.provider === "gemini_live" ? "Gemini Live" : "On-Device"}
+              </Text>
+              {aiBrief.highlights.map((h, i) => (
+                <Text key={`h-${i}`} style={{ fontSize: 12, color: colors.text, lineHeight: 17 }}>
+                  • {hideBalances ? h.replace(/₹[\d,]+(?:\.\d+)?/g, "••••••") : h}
+                </Text>
+              ))}
+              {aiBrief.risks.length > 0 && (
+                <>
+                  <Text style={{ fontSize: 11, fontWeight: "800", color: colors.red, marginTop: 4 }}>RISKS & WATCHOUTS</Text>
+                  {aiBrief.risks.map((r, i) => (
+                    <Text key={`r-${i}`} style={{ fontSize: 11.5, color: colors.secondary, lineHeight: 16 }}>
+                      • {hideBalances ? r.replace(/₹[\d,]+(?:\.\d+)?/g, "••••••") : r}
+                    </Text>
+                  ))}
+                </>
+              )}
+              {aiBrief.nextActions.length > 0 && (
+                <>
+                  <Text style={{ fontSize: 11, fontWeight: "800", color: colors.green, marginTop: 4 }}>NEXT ACTIONS</Text>
+                  {aiBrief.nextActions.map((a, i) => (
+                    <Text key={`a-${i}`} style={{ fontSize: 11.5, color: colors.secondary, lineHeight: 16 }}>
+                      • {hideBalances ? a.replace(/₹[\d,]+(?:\.\d+)?/g, "••••••") : a}
+                    </Text>
+                  ))}
+                </>
+              )}
+              <Text style={{ fontSize: 10, color: colors.muted, lineHeight: 14 }}>{aiBrief.disclaimer}</Text>
+            </View>
+          ) : null}
+        </View>
 
         <View style={s.note}>
           <Ionicons
@@ -777,5 +931,32 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     fontSize:11,
     lineHeight:16,
     color:colors.onLightBlue
+  },
+  periodBar:{
+    flexDirection:"row",
+    gap:8,
+    marginBottom:12
+  },
+  periodPill:{
+    flex:1,
+    paddingVertical:8,
+    borderRadius:10,
+    backgroundColor:colors.card,
+    borderWidth:1,
+    borderColor:colors.border,
+    alignItems:"center"
+  },
+  periodPillActive:{
+    backgroundColor:colors.lightBlue,
+    borderColor:colors.primary
+  },
+  periodText:{
+    fontSize:11.5,
+    fontWeight:"700",
+    color:colors.secondary
+  },
+  periodTextActive:{
+    color:colors.primary,
+    fontWeight:"800"
   }
 });

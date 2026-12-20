@@ -2,33 +2,26 @@ import { logger } from "@/lib/logger";
 import {useMemo,useState} from "react";
 import {
   ActivityIndicator,
-  Alert,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
   ScrollView,
   TouchableOpacity,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View, RefreshControl} from "react-native";
 import {Ionicons} from "@expo/vector-icons";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
+import {safeGoBack} from "@/lib/navigationBack";
 import {colors, useTheme, ThemeColors} from "@/constants/theme";
 import {formatCurrency} from "@/lib/finance";
 import {useFinanceStore} from "@/lib/store";
 import {Account,AccountType} from "@/lib/types";
-
-function createAccountId(){
-  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(
-    /[xy]/g,
-    c=>{
-      const r=Math.random()*16|0;
-      const v=c==="x"?r:(r&0x3)|0x8;
-      return v.toString(16);
-    }
-  );
-}
+import {createId} from "@/lib/id";
+import {showAlert,confirmAction} from "@/lib/dialog";
 
 const types:AccountType[]=[
   "bank",
@@ -70,6 +63,7 @@ export default function Accounts(){
     savingsSweeps,
     addAccount,
     updateAccount,
+    addTransaction,
     deleteAccount,
     archiveAccount,
     restoreAccount,
@@ -92,6 +86,7 @@ export default function Accounts(){
   const[institution,setInstitution]=useState("");
   const[balance,setBalance]=useState("");
   const[type,setType]=useState<AccountType>("bank");
+  const[recordBalanceDiff,setRecordBalanceDiff]=useState(true);
 
   const totalBalance=useMemo(
     ()=>accounts.reduce((sum,a)=>sum+a.balance,0),
@@ -124,6 +119,7 @@ export default function Accounts(){
     setInstitution(account?.institution||"");
     setBalance(account?String(account.balance):"");
     setType(account?.type||"bank");
+    setRecordBalanceDiff(true);
 
     logger.info("ACCOUNTS SETTING SHOW TRUE");
     setShow(true);
@@ -140,27 +136,50 @@ export default function Accounts(){
 
   const save=()=>{
     if(!name.trim()){
-      Alert.alert("Account name required","Please enter an account name.");
+      showAlert("Account name required","Please enter an account name.");
       return;
     }
 
     const parsed=Number(balance);
 
     if(!Number.isFinite(parsed)){
-      Alert.alert("Invalid balance","Please enter a valid balance.");
+      showAlert("Invalid balance","Please enter a valid balance.");
       return;
     }
 
     if(edit){
-      updateAccount(edit.id,{
-        name:name.trim(),
-        institution:institution.trim()||"Personal",
-        balance:parsed,
-        type
-      });
+      const delta=parsed-edit.balance;
+      if(recordBalanceDiff && Math.abs(delta)>=0.01){
+        updateAccount(edit.id,{
+          name:name.trim(),
+          institution:institution.trim()||"Personal",
+          type
+        });
+        const isInflow=delta>0;
+        void addTransaction({
+          id:createId(),
+          accountId:edit.id,
+          amount:Number(Math.abs(delta).toFixed(2)),
+          type:isInflow?"income":"expense",
+          category:"Other",
+          merchant:isInflow?"Unrecorded Credit (Balance Sync)":"Unrecorded Expense (Balance Sync)",
+          paymentMethod:type==="credit_card"?"Credit Card":type==="cash"?"Cash":"UPI",
+          note:`Real balance updated to ${formatCurrency(parsed,false)} (caught missed SMS/alert)`,
+          date:new Date().toISOString(),
+          source:"manual",
+          tags:["balance_sync","missing_sms"],
+        });
+      }else{
+        updateAccount(edit.id,{
+          name:name.trim(),
+          institution:institution.trim()||"Personal",
+          balance:parsed,
+          type
+        });
+      }
     }else{
       addAccount({
-        id:createAccountId(),
+        id:createId(),
         name:name.trim(),
         institution:institution.trim()||"Personal",
         type,
@@ -182,48 +201,38 @@ export default function Accounts(){
       Number(useFinanceStore.getState().savingsSweepDestinationAccountId===account.id);
 
     if(linkedTransactions>0&&!linkedRecurring&&!linkedSweeps){
-      Alert.alert(
-        "Keep this account’s history?",
-        `${linkedTransactions} saved transaction(s) still use this account. Archive it to remove it from active balances and payment choices while keeping its history. You can restore it from the Archived filter.`,
-        [
-          {text:"Cancel",style:"cancel"},
-          {text:"Archive account",onPress:()=>{
-            if(!archiveAccount(account.id))Alert.alert("Could not archive account","Update any recurring rules or Savings setup that still uses this account, then try again.");
-          }},
-        ]
-      );
+      void confirmAction({
+        title:"Keep this account’s history?",
+        message:`${linkedTransactions} saved transaction(s) still use this account. Archive it to remove it from active balances and payment choices while keeping its history. You can restore it from the Archived filter.`,
+        confirmLabel:"Archive account",
+      }).then((confirmed)=>{
+        if(!confirmed)return;
+        if(!archiveAccount(account.id))showAlert("Could not archive account","Update any recurring rules or Savings setup that still uses this account, then try again.");
+      });
       return;
     }
 
-    Alert.alert(
-      "Delete account?",
-      `This will remove "${account.name}" from Finance OS.`,
-      [
-        {
-          text:"Cancel",
-          style:"cancel"
-        },
-        {
-          text:"Delete",
-          style:"destructive",
-          onPress:()=>{
-            const removed=deleteAccount(account.id);
-            if(!removed){
-              const references=[];
-              if(linkedTransactions)references.push(`${linkedTransactions} transaction(s)`);
-              if(linkedRecurring)references.push(`${linkedRecurring} recurring rule(s)`);
-              if(linkedSweeps)references.push("Savings automation");
-              Alert.alert(
-                "Account is in use",
-                `${references.join(", ")||"Saved records"} still use this account. Update recurring rules or Savings automation first. Transaction history is kept safe.`
-              );
-            }else{
-              Alert.alert("Account deleted", `${account.name} was removed.`);
-            }
-          }
-        }
-      ]
-    );
+    void confirmAction({
+      title:"Delete account?",
+      message:`This will remove "${account.name}" from Finance OS.`,
+      confirmLabel:"Delete",
+      destructive:true,
+    }).then((confirmed)=>{
+      if(!confirmed)return;
+      const removed=deleteAccount(account.id);
+      if(!removed){
+        const references=[];
+        if(linkedTransactions)references.push(`${linkedTransactions} transaction(s)`);
+        if(linkedRecurring)references.push(`${linkedRecurring} recurring rule(s)`);
+        if(linkedSweeps)references.push("Savings automation");
+        showAlert(
+          "Account is in use",
+          `${references.join(", ")||"Saved records"} still use this account. Update recurring rules or Savings automation first. Transaction history is kept safe.`
+        );
+      }else{
+        showAlert("Account deleted", `${account.name} was removed.`);
+      }
+    });
   };
 
   const showingArchived=filter==="archived";
@@ -234,12 +243,12 @@ export default function Accounts(){
     setRefreshing(true);
 
     try{
-      await Promise.all([
-        refreshAccounts(),
-        triggerFullFinancialSync().catch(() => {}),
-      ]);
+      const syncRes = await triggerFullFinancialSync().catch(() => null);
+      if(!syncRes?.success){
+        await refreshAccounts();
+      }
     }catch{
-      Alert.alert(
+      showAlert(
         "Refresh failed",
         "Finance OS could not refresh your accounts."
       );
@@ -269,7 +278,16 @@ export default function Accounts(){
 
         {/* HEADER */}
         <View style={s.head}>
-          <View style={{flex:1}}>
+          <Pressable
+            style={s.backBtn}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            onPress={() => safeGoBack("/finance-more")}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+          >
+            <Ionicons name="arrow-back" size={20} color={colors.text} />
+          </Pressable>
+          <View style={{flex:1, marginLeft: 12}}>
             <Text style={s.title}>Accounts</Text>
             <Text style={s.sub}>
               Every place your money lives.
@@ -286,14 +304,14 @@ export default function Accounts(){
               onPress={async () => {
                 try {
                   const res = await triggerFullFinancialSync();
-                  Alert.alert(
+                  showAlert(
                     res.success ? "Cloud Sync Complete" : "Sync Not Complete",
                     res.success
                       ? `Synced ${res.accountsSynced ?? 0} local account record(s) with your cloud backup.`
                       : res.message
                   );
                 } catch (err: any) {
-                  Alert.alert("Sync Error", err?.message || "Failed to sync accounts.");
+                  showAlert("Sync Error", err?.message || "Failed to sync accounts.");
                 }
               }}
               disabled={isAutoSyncing}
@@ -320,7 +338,7 @@ export default function Accounts(){
               <Ionicons
                 name="add"
                 size={25}
-                color="#fff"
+                color={colors.onPrimary}
               />
             </TouchableOpacity>
           </View>
@@ -570,7 +588,7 @@ export default function Accounts(){
                 <Pressable
                   style={s.editButton}
                   onPress={() => {
-                    if (!restoreAccount(account.id)) Alert.alert("Could not restore account", "Please try again.");
+                    if (!restoreAccount(account.id)) showAlert("Could not restore account", "Please try again.");
                   }}
                   accessibilityRole="button"
                   accessibilityLabel={`Restore ${account.name} to active accounts`}
@@ -644,7 +662,7 @@ export default function Accounts(){
                   <Ionicons
                     name="add-circle-outline"
                     size={17}
-                    color="#fff"
+                    color={colors.onPrimary}
                   />
                   <Text style={s.emptyButtonPrimaryText}>
                     Add account
@@ -658,9 +676,12 @@ export default function Accounts(){
       </ScrollView>
 
       {/* ADD / EDIT SHEET */}
-      <Modal visible={show} transparent animationType="slide" onRequestClose={close}>
-        <View style={s.overlay}>
-          <View style={s.sheet}>
+      <Modal visible={show} transparent animationType="slide" statusBarTranslucent onRequestClose={close}>
+        <KeyboardAvoidingView
+          style={s.overlay}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
+          <View style={[s.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
 
             <View style={s.sheetHeader}>
               <View>
@@ -726,6 +747,36 @@ export default function Accounts(){
               style={s.input}
             />
 
+            {edit && Number.isFinite(Number(balance)) && Math.abs(Number(balance)-edit.balance)>=0.01 && (
+              <View style={{
+                flexDirection:"row",
+                alignItems:"center",
+                justifyContent:"space-between",
+                gap:12,
+                padding:12,
+                marginTop:10,
+                borderRadius:12,
+                backgroundColor:colors.cardElevated,
+                borderWidth:1,
+                borderColor:colors.border
+              }}>
+                <View style={{flex:1}}>
+                  <Text style={{fontSize:12,fontWeight:"700",color:colors.text}}>
+                    Record missing {Number(balance) < edit.balance ? "expense" : "income"} ({formatCurrency(Math.abs(Number(balance)-edit.balance),false)})
+                  </Text>
+                  <Text style={{fontSize:11,color:colors.secondary,marginTop:2}}>
+                    Logs the balance difference in Activity when a bank/UPI SMS didn’t arrive.
+                  </Text>
+                </View>
+                <Switch
+                  value={recordBalanceDiff}
+                  onValueChange={setRecordBalanceDiff}
+                  trackColor={{false:colors.border,true:colors.primary}}
+                  accessibilityLabel="Record balance difference as missing transaction"
+                />
+              </View>
+            )}
+
             <Text style={s.fieldLabel}>
               ACCOUNT TYPE
             </Text>
@@ -782,7 +833,7 @@ export default function Accounts(){
                 <Ionicons
                   name="checkmark"
                   size={19}
-                  color="#fff"
+                  color={colors.onPrimary}
                 />
 
                 <Text style={s.saveText}>
@@ -794,7 +845,7 @@ export default function Accounts(){
             </View>
 
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
@@ -1173,7 +1224,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     elevation: 4,
   },
   emptyButtonPrimaryText: {
-    color: "#fff",
+    color: colors.onPrimary,
     fontSize: 13,
     fontWeight: "900",
   },
@@ -1332,7 +1383,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
 
   saveText:{
-    color:"#fff",
+    color:colors.onPrimary,
     fontWeight:"900"
   }
 });

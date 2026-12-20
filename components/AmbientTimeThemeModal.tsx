@@ -9,8 +9,9 @@ import {
   Text,
   View,
 } from "react-native";
-import * as Haptics from "expo-haptics";
+import { triggerHaptic } from "@/lib/haptics";
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ThemeColors, useTheme } from "../constants/theme";
 import {
   AMBIENT_MOODS,
@@ -30,6 +31,7 @@ export const AmbientTimeThemeModal: React.FC<AmbientTimeThemeModalProps> = ({
   onClose,
 }) => {
   const { colors, isLight } = useTheme();
+  const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors, isLight), [colors, isLight]);
   const { moodSetting, resolvedMood, activeConfig, selectMood } = useAmbientMood();
 
@@ -70,7 +72,7 @@ export const AmbientTimeThemeModal: React.FC<AmbientTimeThemeModalProps> = ({
   const handleSelect = async (mood: AmbientMoodId) => {
     try {
       if (Platform.OS !== "web") {
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        await triggerHaptic("medium");
       }
     } catch {}
     await selectMood(mood);
@@ -99,6 +101,7 @@ export const AmbientTimeThemeModal: React.FC<AmbientTimeThemeModalProps> = ({
         <Animated.View
           style={[
             styles.container,
+            { paddingBottom: Math.max(insets.bottom, 16) + 12 },
             { transform: [{ translateY: slideAnim }] },
           ]}
         >
@@ -108,9 +111,9 @@ export const AmbientTimeThemeModal: React.FC<AmbientTimeThemeModalProps> = ({
               <View style={[styles.headerIconBadge, { backgroundColor: activeConfig.glowColor }]}>
                 <Ionicons name="color-palette-outline" size={20} color={activeConfig.primaryAccent} />
               </View>
-              <View>
-                <Text style={styles.title}>Ambient Lighting Studio</Text>
-                <Text style={styles.subtitle}>Dynamic Time-of-Day Atmosphere</Text>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.title} numberOfLines={1}>Ambient Lighting Studio</Text>
+                <Text style={styles.subtitle} numberOfLines={1}>Dynamic Time-of-Day Atmosphere</Text>
               </View>
             </View>
             <Pressable
@@ -275,6 +278,9 @@ const createStyles = (colors: ThemeColors, isLight: boolean) => StyleSheet.creat
     marginBottom: 16,
   },
   headerLeft: {
+    flex: 1,
+    minWidth: 0,
+    marginRight: 8,
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
@@ -398,6 +404,7 @@ const createStyles = (colors: ThemeColors, isLight: boolean) => StyleSheet.creat
   optionTitleRow: {
     flexDirection: "row",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: 8,
   },
   optionName: {

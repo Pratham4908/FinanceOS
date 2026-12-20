@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Alert,
   PermissionsAndroid,
   Platform,
   Pressable,
@@ -11,6 +10,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { showAlert } from "@/lib/dialog";
 import * as Clipboard from "expo-clipboard";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
@@ -19,6 +19,8 @@ import { useTheme, ThemeColors } from "@/constants/theme";
 import { formatCurrency, formatINR } from "@/lib/finance";
 import { useFinanceStore } from "@/lib/store";
 import {
+  composeNotificationText,
+  stripInvisibleNotificationText,
   parseFinancialSMS,
   parseMultipleSMS,
   checkClipboardForFinancialSMS,
@@ -26,6 +28,7 @@ import {
   importBatchSMSAlerts,
   importParsedSMSAlert,
   resolveSmsImportAccount,
+  inspectSmsMessage,
   SAMPLE_INDIAN_SMS_PRESETS,
   ParsedSMSAlert,
 } from "@/lib/smsTracker";
@@ -34,7 +37,21 @@ import {
   subscribeToSmsAutoImportPreferences,
   updateSmsAutoImportPreferences,
   processCapturedFinanceMessages,
+  runManualSmsResync,
 } from "@/lib/smsAutoSync";
+import {
+  addBlockedSmsSender,
+  addTrustedSmsSender,
+  clearSmsSyncDiagnostics,
+  getSmsSenderRules,
+  getSmsSyncDiagnosticsSnapshot,
+  removeBlockedSmsSender,
+  removeTrustedSmsSender,
+  saveSmsSenderRules,
+  SmsSenderRules,
+  SmsSyncDiagnosticsSnapshot,
+} from "@/lib/smsSenderRules";
+import { safeGoBack } from "@/lib/navigationBack";
 import {
   CapturedFinanceNotification,
   getCapturedFinanceNotifications,
@@ -64,6 +81,35 @@ export default function SMSTrackerScreen() {
   const [autoImportUpdating, setAutoImportUpdating] = useState(false);
   const notificationRefreshInFlight = useRef(false);
   const [targetAccountId, setTargetAccountId] = useState<string | undefined>();
+  const [activeTab, setActiveTab] = useState<"review" | "rules" | "diagnostics">("review");
+  const [senderRules, setSenderRules] = useState<SmsSenderRules>({
+    trustedSenders: [],
+    blockedSenders: [],
+    requireVerifiedSenderForAutoSync: true,
+    updatedAt: "",
+  });
+  const [newTrustedSender, setNewTrustedSender] = useState("");
+  const [newBlockedSender, setNewBlockedSender] = useState("");
+  const [diagnostics, setDiagnostics] = useState<SmsSyncDiagnosticsSnapshot>({
+    lastAttemptAt: null,
+    lastSuccessfulSyncAt: null,
+    logs: [],
+    failedMessages: [],
+  });
+  const [resyncing, setResyncing] = useState(false);
+
+  const loadRulesAndDiagnostics = useCallback(async () => {
+    const [rules, diag] = await Promise.all([
+      getSmsSenderRules(),
+      getSmsSyncDiagnosticsSnapshot(),
+    ]);
+    setSenderRules(rules);
+    setDiagnostics(diag);
+  }, []);
+
+  useEffect(() => {
+    void loadRulesAndDiagnostics();
+  }, [loadRulesAndDiagnostics]);
 
   useEffect(() => {
     let active = true;
@@ -86,7 +132,7 @@ export default function SMSTrackerScreen() {
       const saved = await updateSmsAutoImportPreferences({ enabled });
       setAutoImportEnabled(saved.enabled);
     } catch {
-      Alert.alert("Setting not saved", "Automatic import could not be changed. Please try again.");
+      showAlert("Setting not saved", "Automatic import could not be changed. Please try again.");
     } finally {
       setAutoImportUpdating(false);
     }
@@ -133,7 +179,7 @@ export default function SMSTrackerScreen() {
     if (loadingNotifications) return;
     const refreshed = await refreshNotifications();
     if (!refreshed) {
-      Alert.alert("Sync unavailable", "Finance messages could not be refreshed. Existing saved alerts have been kept; check Android access and try again.");
+      showAlert("Sync unavailable", "Finance messages could not be refreshed. Existing saved alerts have been kept; check Android access and try again.");
       return;
     }
 
@@ -143,21 +189,21 @@ export default function SMSTrackerScreen() {
         imported = await processCapturedFinanceMessages();
         const refreshedAfterImport = await refreshNotifications();
         if (!refreshedAfterImport) {
-          Alert.alert("Sync partly complete", `${imported} completed transaction${imported === 1 ? " was" : "s were"} added. Some captured alerts are still available for review.`);
+          showAlert("Sync partly complete", `${imported} completed transaction${imported === 1 ? " was" : "s were"} added. Some captured alerts are still available for review.`);
           return;
         }
       } catch {
         setNotificationError(true);
-        Alert.alert("Sync needs review", "The captured messages are still saved. FinanceOS could not finish automatic import, so please review them here.");
+        showAlert("Sync needs review", "The captured messages are still saved. FinanceOS could not finish automatic import, so please review them here.");
         return;
       }
-      Alert.alert("Sync complete", imported > 0
+      showAlert("Sync complete", imported > 0
         ? `${imported} completed transaction${imported === 1 ? " was" : "s were"} added. Unclear or unmatched messages remain for review.`
         : "Captured messages were checked. Unclear or unmatched messages remain for review.");
       return;
     }
 
-    Alert.alert("Messages refreshed", "Newly captured finance alerts are ready for review. Automatic import is off.");
+    showAlert("Messages refreshed", "Newly captured finance alerts are ready for review. Automatic import is off.");
   };
 
   useEffect(() => {
@@ -173,7 +219,7 @@ export default function SMSTrackerScreen() {
     if (alert) {
       setClipboardAlert(alert);
     } else {
-      Alert.alert(
+      showAlert(
         "Clipboard Checked",
         "No transaction SMS or UPI alert detected on your clipboard. Copy a bank/UPI message or use a sample bank preset below."
       );
@@ -186,6 +232,7 @@ export default function SMSTrackerScreen() {
         parseFinancialSMS(notification.text, notification.title, {
           id: notification.id,
           postedAt: notification.postedAt,
+          packageName: notification.packageName,
         })?.isDuplicate
       )
       .map((item) => item.id);
@@ -193,9 +240,9 @@ export default function SMSTrackerScreen() {
     try {
       await removeCapturedFinanceNotifications(duplicateIds);
       setCapturedNotifications((items) => items.filter((item) => !duplicateIds.includes(item.id)));
-      Alert.alert("Queue Cleaned", `Removed ${duplicateIds.length} already-recorded alert${duplicateIds.length === 1 ? "" : "s"}.`);
+      showAlert("Queue Cleaned", `Removed ${duplicateIds.length} already-recorded alert${duplicateIds.length === 1 ? "" : "s"}.`);
     } catch {
-      Alert.alert("Cleanup Failed", "Could not remove recorded alerts right now. Please try again.");
+      showAlert("Cleanup Failed", "Could not remove recorded alerts right now. Please try again.");
     }
   };
 
@@ -205,6 +252,7 @@ export default function SMSTrackerScreen() {
         !parseFinancialSMS(notification.text, notification.title, {
           id: notification.id,
           postedAt: notification.postedAt,
+          packageName: notification.packageName,
         })
       )
       .map((item) => item.id);
@@ -215,24 +263,25 @@ export default function SMSTrackerScreen() {
       if (pendingNotification && unconfirmedIds.includes(pendingNotification.id)) {
         setPendingNotification(null);
       }
-      Alert.alert(
+      showAlert(
         "Non-Transaction Alerts Removed",
         `Dismissed ${unconfirmedIds.length} promotional or unconfirmed alert${unconfirmedIds.length === 1 ? "" : "s"}.`
       );
     } catch {
-      Alert.alert("Cleanup Failed", "Could not clear non-transaction alerts right now. Please try again.");
+      showAlert("Cleanup Failed", "Could not clear non-transaction alerts right now. Please try again.");
     }
   };
 
   const handleParseInput = () => {
     if (!inputText.trim()) {
-      Alert.alert("Empty Text", "Please paste one or more transactional SMS messages.");
+      showAlert("Empty Text", "Please paste one or more transactional SMS messages.");
       return;
     }
     if (pendingNotification) {
       const parsed = parseFinancialSMS(inputText, pendingNotification.title, {
         id: pendingNotification.id,
         postedAt: pendingNotification.postedAt,
+        packageName: pendingNotification.packageName,
       });
       if (parsed) {
         setParsedList([parsed]);
@@ -242,14 +291,13 @@ export default function SMSTrackerScreen() {
 
     const results = parseMultipleSMS(inputText);
     if (results.length === 0) {
-      // Try single parse
-      const single = parseFinancialSMS(inputText);
-      if (single) {
-        setParsedList([single]);
+      const inspection = inspectSmsMessage(inputText, "BANK_ALERT", undefined, { sourceType: "manual_paste" });
+      if (inspection.parsed) {
+        setParsedList([inspection.parsed]);
       } else {
-        Alert.alert(
-          "No Financial SMS Detected",
-          "Could not detect amount or bank details. Ensure the text contains Rs./INR and debit/credit keywords."
+        showAlert(
+          `Ignored (${inspection.messageClass.toUpperCase()})`,
+          inspection.reason || "Could not detect a completed financial transaction."
         );
       }
     } else {
@@ -258,6 +306,8 @@ export default function SMSTrackerScreen() {
   };
 
   const handleImportItem = async (alert: ParsedSMSAlert) => {
+    if (importing || importedIds.has(alert.id)) return;
+    setImporting(true);
     try {
       const res = await importParsedSMSAlert(
         alert,
@@ -275,13 +325,15 @@ export default function SMSTrackerScreen() {
       }
       if (res.isDuplicate) {
         setImportedIds((prev) => new Set(prev).add(alert.id));
-        Alert.alert("Already Recorded", `This transaction${alert.referenceNo ? ` (${alert.referenceNo})` : ""} is already saved in your ledger.${queueCleanupFailed ? " The captured alert remains in the review queue." : ""}`);
+        showAlert("Already Recorded", `This transaction${alert.referenceNo ? ` (${alert.referenceNo})` : ""} is already saved in your ledger.${queueCleanupFailed ? " The captured alert remains in the review queue." : ""}`);
       } else {
         setImportedIds((prev) => new Set(prev).add(alert.id));
-        Alert.alert("Added to Ledger", `Saved ${alert.merchant} for ${formatINR(alert.amount)} in this app.${queueCleanupFailed ? " The captured alert remains in the review queue." : ""}`);
+        showAlert("Added to Ledger", `Saved ${alert.merchant} for ${formatINR(alert.amount)} in this app.${queueCleanupFailed ? " The captured alert remains in the review queue." : ""}`);
       }
     } catch (e: any) {
-      Alert.alert("Import Error", e?.message || "Could not save transaction");
+      showAlert("Import Error", e?.message || "Could not save transaction");
+    } finally {
+      setImporting(false);
     }
   };
 
@@ -314,27 +366,29 @@ export default function SMSTrackerScreen() {
         setInputText("");
         setPendingNotification(null);
       }
-      Alert.alert(
+      showAlert(
         "Batch Complete",
         `Imported ${result.importedCount}; skipped ${result.duplicateCount} duplicate(s); could not save ${result.failedCount}.${queueCleanupFailed ? " Some saved alerts remain in the review queue." : ""}`
       );
     } catch {
-      Alert.alert("Import Failed", "Some messages could not be saved. Check that you have an account in Finance OS and try again.");
+      showAlert("Import Failed", "Some messages could not be saved. Check that you have an account in Finance OS and try again.");
     } finally {
       setImporting(false);
     }
   };
 
   const reviewCapturedNotification = (notification: CapturedFinanceNotification) => {
+    const sourceType = notification.packageName === "android.sms" ? "sms" : "notification";
     setPendingNotification(notification);
-    setInputText(notification.text);
+    setInputText(composeNotificationText(notification.text, notification.title, sourceType));
     const parsed = parseFinancialSMS(notification.text, notification.title, {
       id: notification.id,
       postedAt: notification.postedAt,
+      packageName: notification.packageName,
     });
     setParsedList(parsed ? [parsed] : []);
     if (!parsed) {
-      Alert.alert(
+      showAlert(
         "Not added to your ledger",
         "FinanceOS could not confirm a completed transaction in this alert, so it was not imported. If it is a real transaction, check the message and account before saving; otherwise dismiss it."
       );
@@ -347,7 +401,48 @@ export default function SMSTrackerScreen() {
       setCapturedNotifications((items) => items.filter((item) => item.id !== id));
       if (pendingNotification?.id === id) setPendingNotification(null);
     } catch {
-      Alert.alert("Alert not removed", "FinanceOS could not update the saved review queue. Try again.");
+      showAlert("Alert not removed", "FinanceOS could not update the saved review queue. Try again.");
+    }
+  };
+
+  const handleManualResync = async () => {
+    if (resyncing) return;
+    setResyncing(true);
+    try {
+      await refreshNotifications();
+      const summary = await runManualSmsResync();
+      await refreshNotifications();
+      await loadRulesAndDiagnostics();
+      showAlert(
+        "Manual Resync Complete",
+        summary.logEntry.message
+      );
+    } catch {
+      showAlert("Resync Failed", "Could not finish resynchronizing captured SMS alerts.");
+    } finally {
+      setResyncing(false);
+    }
+  };
+
+  const handleAddTrustedSender = async () => {
+    if (!newTrustedSender.trim()) return;
+    try {
+      const updated = await addTrustedSmsSender(newTrustedSender);
+      setSenderRules(updated);
+      setNewTrustedSender("");
+    } catch (e: any) {
+      showAlert("Invalid Sender", e?.message || "Enter a valid sender ID.");
+    }
+  };
+
+  const handleAddBlockedSender = async () => {
+    if (!newBlockedSender.trim()) return;
+    try {
+      const updated = await addBlockedSmsSender(newBlockedSender);
+      setSenderRules(updated);
+      setNewBlockedSender("");
+    } catch (e: any) {
+      showAlert("Invalid Sender", e?.message || "Enter a valid sender ID.");
     }
   };
 
@@ -377,20 +472,21 @@ export default function SMSTrackerScreen() {
         <View style={s.header}>
           <Pressable
             style={s.backBtn}
-            onPress={() => {
-              if (router.canGoBack()) {
-                router.back();
-              } else {
-                router.replace("/(tabs)/home");
-              }
-            }}
+            onPress={() => safeGoBack("/finance-more")}
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
             <Ionicons name="arrow-back" size={22} color={colors.text} />
           </Pressable>
 
-          <Text style={s.headerTitle}>SMS Transaction Parser</Text>
+          <Text
+            style={s.headerTitle}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.82}
+          >
+            SMS Transaction Parser
+          </Text>
 
           <Pressable
             style={s.refreshBtn}
@@ -402,6 +498,196 @@ export default function SMSTrackerScreen() {
           </Pressable>
         </View>
 
+        {/* Mode Tabs */}
+        <View style={s.tabBar}>
+          {(
+            [
+              { id: "review", label: "Review & Parse" },
+              { id: "rules", label: "Sender Rules" },
+              { id: "diagnostics", label: "Diagnostics" },
+            ] as const
+          ).map((tab) => {
+            const selected = activeTab === tab.id;
+            return (
+              <Pressable
+                key={tab.id}
+                style={[s.tabPill, selected && s.tabPillActive]}
+                onPress={() => {
+                  setActiveTab(tab.id);
+                  if (tab.id !== "review") void loadRulesAndDiagnostics();
+                }}
+              >
+                <Text style={[s.tabPillText, selected && s.tabPillTextActive]}>{tab.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {activeTab === "rules" ? (
+          <View style={{ gap: 14 }}>
+            <View style={s.notificationPanel}>
+              <Text style={s.notificationTitle}>Sender Verification Rules</Text>
+              <Text style={s.notificationDescription}>
+                FinanceOS checks DLT headers (e.g. AD-HDFCBK, VK-SBIINB) and known Indian bank/UPI senders alongside your custom rules before auto-importing.
+              </Text>
+              <View style={s.autoImportToggleRow}>
+                <View style={{ flex: 1, marginRight: 12 }}>
+                  <Text style={s.autoImportToggleTitle}>Require verified bank sender ID</Text>
+                  <Text style={s.autoImportToggleSub}>
+                    Recommended. Prevents random contacts or unknown messages from entering auto-sync.
+                  </Text>
+                </View>
+                <Switch
+                  value={senderRules.requireVerifiedSenderForAutoSync}
+                  onValueChange={(value) => {
+                    void saveSmsSenderRules({ requireVerifiedSenderForAutoSync: value }).then(setSenderRules);
+                  }}
+                  trackColor={{ false: colors.border, true: colors.primary }}
+                />
+              </View>
+            </View>
+
+            <View style={s.notificationPanel}>
+              <Text style={s.notificationTitle}>Trusted Custom Senders ({senderRules.trustedSenders.length})</Text>
+              <View style={s.ruleInputRow}>
+                <TextInput
+                  style={s.ruleInput}
+                  value={newTrustedSender}
+                  onChangeText={setNewTrustedSender}
+                  placeholder="e.g. AD-IDFCFB or KVBBNK"
+                  placeholderTextColor={colors.muted}
+                  autoCapitalize="characters"
+                />
+                <Pressable style={s.ruleAddBtn} onPress={() => void handleAddTrustedSender()}>
+                  <Text style={s.ruleAddBtnText}>Add</Text>
+                </Pressable>
+              </View>
+              {senderRules.trustedSenders.length === 0 ? (
+                <Text style={s.emptyNotifications}>No custom trusted senders added yet. Major Indian banks are built in.</Text>
+              ) : (
+                <View style={s.ruleChipWrap}>
+                  {senderRules.trustedSenders.map((senderId) => (
+                    <Pressable
+                      key={senderId}
+                      style={s.ruleChip}
+                      onPress={() => void removeTrustedSmsSender(senderId).then(setSenderRules)}
+                    >
+                      <Text style={s.ruleChipText}>{senderId}</Text>
+                      <Ionicons name="close-circle" size={15} color={colors.primary} />
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+            </View>
+
+            <View style={s.notificationPanel}>
+              <Text style={s.notificationTitle}>Blocked Senders ({senderRules.blockedSenders.length})</Text>
+              <View style={s.ruleInputRow}>
+                <TextInput
+                  style={s.ruleInput}
+                  value={newBlockedSender}
+                  onChangeText={setNewBlockedSender}
+                  placeholder="e.g. AD-PROMO or SPAMID"
+                  placeholderTextColor={colors.muted}
+                  autoCapitalize="characters"
+                />
+                <Pressable style={[s.ruleAddBtn, { backgroundColor: colors.rose }]} onPress={() => void handleAddBlockedSender()}>
+                  <Text style={s.ruleAddBtnText}>Block</Text>
+                </Pressable>
+              </View>
+              {senderRules.blockedSenders.length === 0 ? (
+                <Text style={s.emptyNotifications}>No blocked senders configured.</Text>
+              ) : (
+                <View style={s.ruleChipWrap}>
+                  {senderRules.blockedSenders.map((senderId) => (
+                    <Pressable
+                      key={senderId}
+                      style={[s.ruleChip, { borderColor: colors.rose }]}
+                      onPress={() => void removeBlockedSmsSender(senderId).then(setSenderRules)}
+                    >
+                      <Text style={[s.ruleChipText, { color: colors.rose }]}>{senderId}</Text>
+                      <Ionicons name="close-circle" size={15} color={colors.rose} />
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+            </View>
+          </View>
+        ) : activeTab === "diagnostics" ? (
+          <View style={{ gap: 14 }}>
+            <View style={s.notificationPanel}>
+              <View style={s.notificationHeader}>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.notificationTitle}>Sync Status & Health</Text>
+                  <Text style={s.notificationStatus}>
+                    Last successful sync: {diagnostics.lastSuccessfulSyncAt ? new Date(diagnostics.lastSuccessfulSyncAt).toLocaleString() : "Never"}
+                  </Text>
+                  <Text style={s.notificationStatus}>
+                    Permissions: SMS {smsReceiveAccess ? "Granted" : "Off"} · Notifications {notificationAccess ? "Granted" : "Off"}
+                  </Text>
+                </View>
+                <Pressable
+                  style={s.ruleAddBtn}
+                  onPress={() => void handleManualResync()}
+                  disabled={resyncing}
+                >
+                  <Text style={s.ruleAddBtnText}>{resyncing ? "Syncing…" : "Resync Now"}</Text>
+                </Pressable>
+              </View>
+              {(diagnostics.logs.length > 0 || diagnostics.failedMessages.length > 0) && (
+                <Pressable
+                  style={[s.clearRecordedBtn, { marginTop: 10 }]}
+                  onPress={() => {
+                    void clearSmsSyncDiagnostics().then(loadRulesAndDiagnostics);
+                  }}
+                >
+                  <Ionicons name="trash-outline" size={14} color={colors.green} />
+                  <Text style={s.clearRecordedText}>Clear Diagnostics History</Text>
+                </Pressable>
+              )}
+            </View>
+
+            <View style={s.notificationPanel}>
+              <Text style={s.notificationTitle}>Sync History ({diagnostics.logs.length})</Text>
+              {diagnostics.logs.length === 0 ? (
+                <Text style={s.emptyNotifications}>No sync runs recorded yet.</Text>
+              ) : (
+                diagnostics.logs.slice(0, 15).map((log) => (
+                  <View key={log.id} style={s.notificationItem}>
+                    <View style={s.notificationItemHeading}>
+                      <Text style={s.notificationItemTitle}>
+                        {log.trigger.toUpperCase()} · {log.status.toUpperCase()}
+                      </Text>
+                      <Text style={s.notificationTime}>{new Date(log.timestamp).toLocaleString()}</Text>
+                    </View>
+                    <Text style={s.notificationRawText}>{log.message}</Text>
+                  </View>
+                ))
+              )}
+            </View>
+
+            <View style={s.notificationPanel}>
+              <Text style={s.notificationTitle}>Filtered / Failed Message Log ({diagnostics.failedMessages.length})</Text>
+              {diagnostics.failedMessages.length === 0 ? (
+                <Text style={s.emptyNotifications}>No filtered or failed messages recorded.</Text>
+              ) : (
+                diagnostics.failedMessages.slice(0, 20).map((item) => (
+                  <View key={item.id} style={s.notificationItem}>
+                    <View style={s.notificationItemHeading}>
+                      <Text style={s.notificationItemTitle}>
+                        {item.sender} · {item.messageClass.toUpperCase()}
+                      </Text>
+                      <Text style={s.notificationTime}>{new Date(item.timestamp).toLocaleString()}</Text>
+                    </View>
+                    <Text style={s.notificationNeedsReview}>{item.stage}: {item.reason}</Text>
+                    <Text style={s.notificationRawText}>{item.snippet}</Text>
+                  </View>
+                ))
+              )}
+            </View>
+          </View>
+        ) : (
+          <>
         {/* Manual clipboard and paste workflow */}
         <View style={[s.liveStatusBanner, { backgroundColor: autoStatusSurface, borderColor: autoStatusBorder }]}>
           <View style={s.liveStatusTop}>
@@ -416,16 +702,19 @@ export default function SMSTrackerScreen() {
           </View>
           <Text style={s.liveStatusSub}>
             {autoImportEnabled && autoCaptureAvailable
-              ? "New clear finance messages are recorded automatically. Unclear messages stay here for review."
+              ? "New verified bank messages are synced safely. Reversals, OTPs, promos, and ambiguous accounts stay out of auto-income."
               : autoImportEnabled
                 ? "Enable SMS or notification access in Settings to capture new finance messages automatically."
-              : "Automatic import is off. Review captured transaction messages and save them when ready."}
+                : "Automatic import is off. Review captured transaction messages and save them when ready."}
+          </Text>
+          <Text style={[s.liveStatusSub, { marginTop: 4, fontWeight: "700" }]}>
+            Last sync: {diagnostics.lastSuccessfulSyncAt ? new Date(diagnostics.lastSuccessfulSyncAt).toLocaleString() : "Not run yet"} · Filtered log: {diagnostics.failedMessages.length}
           </Text>
           <View style={s.autoImportToggleRow}>
             <View style={{ flex: 1, marginRight: 12 }}>
               <Text style={s.autoImportToggleTitle}>Add clear transactions automatically</Text>
               <Text style={s.autoImportToggleSub}>
-                Off keeps captured messages for you to review. Only completed payments with a clear account can be added automatically.
+                Off keeps captured messages for you to review. Only verified completed transactions with a clear account can auto-import.
               </Text>
             </View>
             <Switch
@@ -488,7 +777,7 @@ export default function SMSTrackerScreen() {
           {autoCaptureAvailable && capturedNotifications.length === 0 ? (
             <Text style={s.emptyNotifications}>No transaction notifications waiting for review.</Text>
           ) : null}
-          {capturedNotifications.some((n) => parseFinancialSMS(n.text, n.title, { id: n.id, postedAt: n.postedAt })?.isDuplicate) ? (
+          {capturedNotifications.some((n) => parseFinancialSMS(n.text, n.title, { id: n.id, postedAt: n.postedAt, packageName: n.packageName })?.isDuplicate) ? (
             <Pressable
               style={s.clearRecordedBtn}
               onPress={() => void handleClearAlreadyRecordedQueue()}
@@ -499,7 +788,7 @@ export default function SMSTrackerScreen() {
               <Text style={s.clearRecordedText}>Clear Already-Recorded Alerts</Text>
             </Pressable>
           ) : null}
-          {capturedNotifications.some((n) => !parseFinancialSMS(n.text, n.title, { id: n.id, postedAt: n.postedAt })) ? (
+          {capturedNotifications.some((n) => !parseFinancialSMS(n.text, n.title, { id: n.id, postedAt: n.postedAt, packageName: n.packageName })) ? (
             <Pressable
               style={[s.clearRecordedBtn, { borderColor: colors.border, backgroundColor: colors.lightGold }]}
               onPress={() => void handleDismissUnconfirmedQueue()}
@@ -514,6 +803,7 @@ export default function SMSTrackerScreen() {
             const parsed = parseFinancialSMS(notification.text, notification.title, {
               id: notification.id,
               postedAt: notification.postedAt,
+              packageName: notification.packageName,
             });
             return (
               <View key={notification.id} style={s.notificationItem}>
@@ -521,7 +811,7 @@ export default function SMSTrackerScreen() {
                   <Text style={s.notificationItemTitle} numberOfLines={1}>{notification.title || notification.packageName}</Text>
                   <Text style={s.notificationTime}>{new Date(notification.postedAt).toLocaleString()}</Text>
                 </View>
-                <Text style={s.notificationRawText}>{notification.text}</Text>
+                <Text style={s.notificationRawText}>{stripInvisibleNotificationText(notification.text)}</Text>
                 {parsed ? (
                   <Text style={s.notificationParsed}>
                     {parsed.type === "income" ? "Credit" : "Debit"} · {parsed.merchant} · {formatINR(parsed.amount)}
@@ -767,6 +1057,9 @@ export default function SMSTrackerScreen() {
                           <Text style={s.cardMerchant}>{item.merchant}</Text>
                           <View style={s.cardTagsRow}>
                             <View style={s.tagPill}>
+                              <Text style={s.tagPillText}>{item.messageClass.toUpperCase()}</Text>
+                            </View>
+                            <View style={s.tagPill}>
                               <Text style={s.tagPillText}>{item.category}</Text>
                             </View>
                             <View style={s.tagPill}>
@@ -777,7 +1070,27 @@ export default function SMSTrackerScreen() {
                                 <Text style={s.tagPillText}>A/c **{item.accountTail}</Text>
                               </View>
                             )}
+                            {item.transactionTime && (
+                              <View style={s.tagPill}>
+                                <Text style={s.tagPillText}>{item.transactionTime}</Text>
+                              </View>
+                            )}
+                            {item.senderVerified && (
+                              <View style={[s.tagPill, { backgroundColor: "rgba(16, 185, 129, 0.14)" }]}>
+                                <Text style={[s.tagPillText, { color: colors.green }]}>Verified Sender</Text>
+                              </View>
+                            )}
                           </View>
+                          {item.availableBalance !== undefined && (
+                            <Text style={[s.refText, { marginTop: 4 }]}>
+                              Avail Bal: {formatCurrency(item.availableBalance, hideBalances)}
+                            </Text>
+                          )}
+                          {item.autoImportBlockedReason ? (
+                            <Text style={[s.refText, { color: colors.amber, marginTop: 3 }]}>
+                              {item.autoImportBlockedReason}
+                            </Text>
+                          ) : null}
                         </View>
 
                         <Text
@@ -833,6 +1146,8 @@ export default function SMSTrackerScreen() {
               </View>
             )}
           </>
+          </>
+        )}
       </ScrollView>
     </View>
   );
@@ -864,10 +1179,13 @@ function createStyles(colors: ThemeColors) {
       borderColor: colors.border,
     },
     headerTitle: {
+      flex: 1,
       fontSize: 18,
       fontWeight: "800",
       color: colors.text,
       letterSpacing: -0.3,
+      textAlign: "center",
+      marginHorizontal: 8,
     },
     refreshBtn: {
       width: 40,
@@ -1034,7 +1352,7 @@ function createStyles(colors: ThemeColors) {
       paddingHorizontal: 12,
     },
     notificationReviewText: {
-      color: "#FFFFFF",
+      color: colors.onPrimary,
       fontSize: 11,
       fontWeight: "800",
     },
@@ -1230,7 +1548,9 @@ function createStyles(colors: ThemeColors) {
       gap: 6,
     },
     tagPill: {
-      backgroundColor: "rgba(255, 255, 255, 0.05)",
+      backgroundColor: colors.background,
+      borderWidth: 1,
+      borderColor: colors.border,
       paddingHorizontal: 7,
       paddingVertical: 2,
       borderRadius: 5,
@@ -1250,7 +1570,7 @@ function createStyles(colors: ThemeColors) {
       alignItems: "center",
       paddingTop: 8,
       borderTopWidth: 1,
-      borderTopColor: "rgba(255, 255, 255, 0.06)",
+      borderTopColor: colors.border,
     },
     refText: {
       fontSize: 10.5,
@@ -1307,6 +1627,85 @@ function createStyles(colors: ThemeColors) {
       fontSize: 11.5,
       fontWeight: "700",
       color: colors.text,
+    },
+    tabBar: {
+      flexDirection: "row",
+      gap: 8,
+      marginBottom: 14,
+    },
+    tabPill: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingVertical: 9,
+      borderRadius: 12,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    tabPillActive: {
+      backgroundColor: colors.lightBlue,
+      borderColor: colors.primary,
+    },
+    tabPillText: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.secondary,
+    },
+    tabPillTextActive: {
+      color: colors.primary,
+      fontWeight: "800",
+    },
+    ruleInputRow: {
+      flexDirection: "row",
+      gap: 8,
+      marginBottom: 10,
+    },
+    ruleInput: {
+      flex: 1,
+      height: 40,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.background,
+      paddingHorizontal: 12,
+      color: colors.text,
+      fontSize: 13,
+      fontWeight: "700",
+    },
+    ruleAddBtn: {
+      height: 40,
+      paddingHorizontal: 14,
+      borderRadius: 10,
+      backgroundColor: colors.primary,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    ruleAddBtnText: {
+      color: colors.onPrimary,
+      fontSize: 12.5,
+      fontWeight: "800",
+    },
+    ruleChipWrap: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+    },
+    ruleChip: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: colors.primary,
+      backgroundColor: colors.background,
+    },
+    ruleChipText: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.primary,
     },
   });
 }

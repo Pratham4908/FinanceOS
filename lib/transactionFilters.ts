@@ -1,4 +1,5 @@
-import type { Account, Transaction } from "./types";
+import type { Account, Transaction, TransactionType } from "./types";
+import { normalizeTransactionTypeValue } from "./normalize";
 
 export type TransactionTypeFilter = "all" | "income" | "expense" | "upi" | "card";
 export type TransactionDateRange = "all" | "7days" | "30days" | "month";
@@ -29,11 +30,39 @@ export function getTransactionWeekLabel(key: string): string {
 }
 
 export type TransactionCashFlowDirection = "income" | "expense" | null;
+export type TransactionDisplayKind = "income" | "transfer" | "expense";
 
-export function transactionCashFlowDirection(transaction: Pick<Transaction, "type">): TransactionCashFlowDirection {
-  if (["income", "refund", "investment_sell"].includes(transaction.type)) return "income";
-  if (["expense", "fee", "liability_payment", "investment_buy"].includes(transaction.type)) return "expense";
+const INCOME_FLOW_TYPES = new Set(["income", "refund", "investment_sell"]);
+const EXPENSE_FLOW_TYPES = new Set(["expense", "fee", "liability_payment", "investment_buy"]);
+
+/**
+ * Classifies a transaction's normalized cash-flow direction (`"income"` for inflows,
+ * `"expense"` for outflows, or `null` for transfers and unrecognized types).
+ */
+export function transactionCashFlowDirection(
+  transaction: { type: TransactionType | string }
+): TransactionCashFlowDirection {
+  const normalized = normalizeTransactionTypeValue(transaction?.type);
+  if (INCOME_FLOW_TYPES.has(normalized)) return "income";
+  if (EXPENSE_FLOW_TYPES.has(normalized)) return "expense";
   return null;
+}
+
+/**
+ * Returns a consistent display category and sign prefix (`+`, `⇄ `, or `-`)
+ * for UI amount formatting across screens and modals.
+ */
+export function getTransactionDisplaySign(
+  transaction: { type: TransactionType | string }
+): { kind: TransactionDisplayKind; prefix: "+" | "⇄ " | "-" } {
+  const normalized = normalizeTransactionTypeValue(transaction?.type);
+  if (INCOME_FLOW_TYPES.has(normalized)) {
+    return { kind: "income", prefix: "+" };
+  }
+  if (normalized === "transfer") {
+    return { kind: "transfer", prefix: "⇄ " };
+  }
+  return { kind: "expense", prefix: "-" };
 }
 
 function parseTransactionDate(value: string): Date {

@@ -7,10 +7,11 @@ import {
   Text,
   View,
 } from "react-native";
-import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
 import { ThemeColors, useTheme } from "@/constants/theme";
 import { formatINR } from "@/lib/finance";
+import { triggerHaptic } from "@/lib/haptics";
+import { useFinanceStore } from "@/lib/store";
 
 export interface BatchActionToolbarProps {
   selectedCount: number;
@@ -36,6 +37,7 @@ export function BatchActionToolbar({
   onCancel,
 }: BatchActionToolbarProps) {
   const { colors, isLight } = useTheme();
+  const hideBalances = useFinanceStore((s) => s.hideBalances);
   const styles = useMemo(() => createStyles(colors, isLight), [colors, isLight]);
   const slideAnim = useRef(new Animated.Value(100)).current;
 
@@ -48,8 +50,8 @@ export function BatchActionToolbar({
     }).start();
   }, [slideAnim]);
 
-  const handleAction = (callback: () => void, feedback = Haptics.ImpactFeedbackStyle.Light) => {
-    void Haptics.impactAsync(feedback);
+  const handleAction = (callback: () => void, feedback: "light" | "medium" = "light") => {
+    void triggerHaptic(feedback);
     callback();
   };
 
@@ -67,7 +69,7 @@ export function BatchActionToolbar({
         <View style={styles.countBadge}>
           <Ionicons name="checkbox-outline" size={14} color={colors.green} />
           <Text style={styles.countText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
-            {selectedCount > 0 ? `${selectedCount} selected • ${formatINR(totalAmount)}` : "Select transactions"}
+            {selectedCount > 0 ? `${selectedCount} selected • ${hideBalances ? "••••••" : formatINR(totalAmount)}` : "Select transactions"}
           </Text>
         </View>
 
@@ -147,7 +149,7 @@ export function BatchActionToolbar({
           style={styles.actionBtn}
           accessibilityRole="button"
           accessibilityLabel="Bulk delete selected transactions"
-          onPress={() => handleAction(onBulkDelete, Haptics.ImpactFeedbackStyle.Medium)}
+          onPress={() => handleAction(onBulkDelete, "medium")}
         >
           <View style={[styles.actionIconBox, { backgroundColor: colors.lightRed }]}>
             <Ionicons name="trash-outline" size={18} color={colors.red} />

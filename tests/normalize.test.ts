@@ -21,4 +21,15 @@ describe("cloud normalization",()=>{
   expect(normalizeGoal({id:7,name:"Emergency",target:"200000",current:"50000"})).toMatchObject({id:"7",target:200000,current:50000});
   expect(normalizeHolding({id:8,symbol:"TCS",name:"TCS",quantity:"10",average_cost:"3500",current_price:"3900",asset_class:"equity"})).toMatchObject({id:"8",averageCost:3500,currentPrice:3900,assetClass:"equity"});
  });
+
+ it("normalizes credit and debit type aliases case-insensitively while preserving unknown values",()=>{
+  expect(normalizeTransaction({id:10,account_id:"a",amount:"25",type:"credit"}).type).toBe("income");
+  expect(normalizeTransaction({id:11,account_id:"a",amount:"25",type:"CR"}).type).toBe("income");
+  expect(normalizeTransaction({id:12,account_id:"a",amount:"25",type:"credited"}).type).toBe("income");
+  expect(normalizeTransaction({id:13,account_id:"a",amount:"25",type:"Income"}).type).toBe("income");
+  expect(normalizeTransaction({id:14,account_id:"a",amount:"25",type:" Refund "}).type).toBe("refund");
+  expect(normalizeTransaction({id:15,account_id:"a",amount:"25",type:"debit"}).type).toBe("expense");
+  expect(normalizeTransaction({id:16,account_id:"a",amount:"25",type:"DR"}).type).toBe("expense");
+  expect(normalizeTransaction({id:17,account_id:"a",amount:"25",type:"unknown"}).type).toBe("unknown");
+ });
 });

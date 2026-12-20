@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from "react";
+import React, { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import {
   View,
   Text,
@@ -10,26 +10,35 @@ import {
   Platform,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors as defaultColors, useTheme, ThemeColors } from "@/constants/theme";
 import { useFinanceStore } from "@/lib/store";
 import {
-  processFinancialQuery,
   CopilotMessage,
   CopilotActionCard,
-  MetricDetail,
 } from "@/lib/copilotEngine";
+import {
+  AiProviderMode,
+  GeminiConnectionSource,
+  askGeminiFinancialCopilot,
+  generateSmartFinancialIntelligence,
+  getActiveGeminiStatus,
+  searchTransactionsNaturalLanguage,
+} from "@/lib/geminiService";
+import { safeGoBack } from "@/lib/navigationBack";
+import { formatINR } from "@/lib/finance";
+import { createId } from "@/lib/id";
 
 const QUICK_PROMPTS = [
-  { label: "💳 Spend this week?", query: "How much can I spend this week?" },
   { label: "📊 Where did money go?", query: "Where did my money go this month?" },
-  { label: "📱 Afford ₹15k phone?", query: "Can I afford a ₹15,000 phone?" },
-  { label: "💰 Save ₹2,000?", query: "How can I save ₹2,000 next month?" },
-  { label: "📈 Explain investments", query: "Explain my investments in simple English." },
-  { label: "🛡️ Emergency Fund?", query: "Do I have an emergency fund?" },
-  { label: "📅 Upcoming bills", query: "What are my upcoming bills?" },
-  { label: "🏛️ Net worth breakdown", query: "What is my net worth?" },
+  { label: "🏆 Biggest category?", query: "What is my biggest expense category?" },
+  { label: "💳 Saved this week?", query: "How much did I save this week?" },
+  { label: "📅 Compare months", query: "Compare this month with last month." },
+  { label: "🔍 Find Swiggy / UPI", query: "Find all food expenses this month" },
+  { label: "🧠 AI Smart Insights", query: "__SMART_INSIGHTS__" },
+  { label: "📈 Portfolio check", query: "How is my investment portfolio performing?" },
+  { label: "💰 Reduce expenses", query: "Which expenses can I reduce?" },
 ];
 
 export default function CopilotScreen() {
@@ -38,52 +47,133 @@ export default function CopilotScreen() {
   const insets = useSafeAreaInsets();
   const store = useFinanceStore();
   const scrollViewRef = useRef<ScrollView>(null);
-  const messageSequence = useRef(0);
+  const lastInteractionIdRef = useRef<string | null>(null);
   const inputValue = useRef("");
 
   const [input, setInput] = useState("");
+  const [thinking, setThinking] = useState(false);
+  const [providerMode, setProviderMode] = useState<AiProviderMode>("on_device_deterministic");
+  const [geminiSource, setGeminiSource] = useState<GeminiConnectionSource>("on_device");
+  const [activeModel, setActiveModel] = useState<string>("gemini-4-hydrogen");
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      void getActiveGeminiStatus().then((status) => {
+        if (!active) return;
+        setGeminiSource(status.source);
+        setActiveModel(status.model);
+        if (status.configured) {
+          setProviderMode("gemini_live");
+        }
+      });
+      return () => {
+        active = false;
+      };
+    }, [])
+  );
   const [messages, setMessages] = useState<CopilotMessage[]>([
     {
       id: "initial_greeting",
       sender: "copilot",
       timestamp: new Date().toISOString(),
-      text: "Hi, I'm Bucky, your on-device Money Coach. I calculate answers from records saved in FinanceOS.\n\nI don't connect to your bank or send your questions to an AI service. If a balance or transaction is missing or out of date, my answer may be incomplete.",
+      text: "Hi, I'm FinanceOS Copilot. Ask me anything about your spending, weekly savings, month-over-month trends, upcoming recurring bills, or search transactions in natural language.\n\nAll numbers come strictly from your FinanceOS records — zero invented figures.",
       followUps: [
-        "How much can I spend this week?",
         "Where did my money go this month?",
-        "Can I afford a ₹15,000 phone?",
-        "Explain my investments in simple English.",
+        "Compare this month with last month.",
+        "How much did I save this week?",
+        "What are my upcoming recurring expenses?",
       ],
     },
   ]);
 
-  const handleSend = (queryToSend?: string) => {
+  const handleSend = async (queryToSend?: string) => {
     const text = (queryToSend ?? inputValue.current).trim();
-    if (!text) return;
+    if (!text || thinking) return;
 
+    const displayLabel = text === "__SMART_INSIGHTS__" ? "Run Smart AI Insights & Anomaly Check" : text;
+    const mask = (v: number) => (store.hideBalances ? "••••••" : formatINR(v));
     const userMsg: CopilotMessage = {
-      id: `user_${Date.now()}_${++messageSequence.current}`,
+      id: createId(),
       sender: "user",
       timestamp: new Date().toISOString(),
-      text,
+      text: displayLabel,
     };
+
+    setMessages((prev) => [...prev, userMsg]);
+    inputValue.current = "";
+    setInput("");
+    setThinking(true);
 
     let copilotMsg: CopilotMessage;
     try {
-      copilotMsg = processFinancialQuery(text, store);
+      if (text === "__SMART_INSIGHTS__") {
+        const intel = await generateSmartFinancialIntelligence(store);
+        setProviderMode(intel.provider);
+        const anomalyLines = intel.anomalies.length
+          ? intel.anomalies.map((a) => `• ${a.title}: ${a.detail}`).join("\n")
+          : "• No unusual spending spikes detected.";
+        const recLines = intel.budgetRecommendations.length
+          ? intel.budgetRecommendations.map((r) => `• ${r}`).join("\n")
+          : "• Budgets look well paced.";
+        const recCandidates = intel.recurringCandidates.length
+          ? `\n\n**Recurring Candidates Detected:**\n${intel.recurringCandidates.map((c) => `• ${c.merchant}: ~${mask(c.averageAmount)} (${c.occurrences}x)`).join("\n")}`
+          : "";
+        copilotMsg = {
+          id: createId(),
+          sender: "copilot",
+          timestamp: new Date().toISOString(),
+          text: `${intel.monthlySummary}\n\n**Anomalies:**\n${anomalyLines}\n\n**Budget Guidance:**\n${recLines}${recCandidates}\n\n${intel.disclaimer}`,
+          followUps: ["Compare this month with last month.", "Which expenses can I reduce?"],
+        };
+      } else if (/^(?:find|search|show all|list all)\b/i.test(text)) {
+        const searchRes = await searchTransactionsNaturalLanguage(text, store);
+        setProviderMode(searchRes.provider);
+        const topMatches = searchRes.matches.slice(0, 6)
+          .map((t) => `• ${t.merchant || t.category}: ${mask(t.amount)} (${new Date(t.date).toLocaleDateString()})`)
+          .join("\n");
+        const totalAmt = searchRes.matches.reduce((s, t) => s + t.amount, 0);
+        copilotMsg = {
+          id: createId(),
+          sender: "copilot",
+          timestamp: new Date().toISOString(),
+          text: `${searchRes.explanation}${searchRes.matches.length ? `\n\n${topMatches}` : ""}`,
+          metrics: [
+            { label: "Matches", value: String(searchRes.matches.length), color: "blue" },
+            { label: "Total", value: mask(totalAmt), color: "gold" },
+          ],
+          actionCard: {
+            type: "view_transactions",
+            title: "Open Activity",
+            subtitle: "Inspect matching entries",
+            actionLabel: "View All",
+            route: "/(tabs)/transactions",
+          },
+        };
+      } else {
+        const result = await askGeminiFinancialCopilot(text, store, {
+          previousInteractionId: lastInteractionIdRef.current ?? undefined,
+        });
+        setProviderMode(result.provider);
+        setGeminiSource(result.source);
+        if (result.interactionId) {
+          lastInteractionIdRef.current = result.interactionId;
+        }
+        copilotMsg = result.message;
+      }
     } catch {
       copilotMsg = {
-        id: `coach_error_${Date.now()}_${++messageSequence.current}`,
+        id: createId(),
         sender: "copilot",
         timestamp: new Date().toISOString(),
         text: "I couldn't calculate that from the saved records just now. Your data was not changed. Try again or open the related section to review it.",
-        followUps: ["Where did my money go this month?", "Show my account balances"],
+        followUps: ["Where did my money go this month?", "How much money is available?"],
       };
+    } finally {
+      setThinking(false);
     }
 
-    setMessages((prev) => [...prev, userMsg, copilotMsg]);
-    inputValue.current = "";
-    setInput("");
+    setMessages((prev) => [...prev, copilotMsg]);
 
     setTimeout(() => {
       scrollViewRef.current?.scrollToEnd({ animated: true });
@@ -105,13 +195,7 @@ export default function CopilotScreen() {
       <View style={s.header}>
         <Pressable
           style={s.backBtn}
-          onPress={() => {
-            if (router.canGoBack()) {
-              router.back();
-            } else {
-              router.replace("/(tabs)/home");
-            }
-          }}
+          onPress={() => safeGoBack("/finance-more")}
           accessibilityRole="button"
           accessibilityLabel="Back"
         >
@@ -122,21 +206,41 @@ export default function CopilotScreen() {
           <View style={s.botAvatarMini}>
             <Ionicons name="chatbubble-ellipses" size={16} color={colors.green} />
           </View>
-          <View>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <View style={s.titleRow}>
-              <Text style={s.headerTitle}>Money Coach</Text>
-              <View style={s.localBadge}><Text style={s.localBadgeText}>ON DEVICE</Text></View>
+              <Text style={s.headerTitle} numberOfLines={1}>Money Coach</Text>
+              <Pressable
+                style={s.localBadge}
+                onPress={() => router.push("/settings" as any)}
+                accessibilityRole="button"
+                accessibilityLabel="Configure Gemini AI settings"
+              >
+                <Text style={s.localBadgeText}>
+                  {thinking
+                    ? "THINKING..."
+                    : providerMode === "gemini_live"
+                    ? geminiSource === "personal_key"
+                      ? "GEMINI KEY"
+                      : "GEMINI CLOUD"
+                    : "ON-DEVICE"}
+                </Text>
+              </Pressable>
             </View>
-            <Text style={s.headerSubtitle}>Answers from your saved records</Text>
+            <Text style={s.headerSubtitle} numberOfLines={1}>
+              {providerMode === "gemini_live"
+                ? `${activeModel} · Minimized context`
+                : "Verified local ledger · Tap badge to connect Gemini"}
+            </Text>
           </View>
         </View>
 
         <Pressable
           style={s.clearBtn}
           onPress={() => {
+            lastInteractionIdRef.current = null;
             setMessages([
               {
-                id: `reset_${Date.now()}`,
+                id: createId(),
                 sender: "copilot",
                 timestamp: new Date().toISOString(),
                 text: "Chat cleared. What financial question can I help you calculate?",
@@ -308,7 +412,7 @@ export default function CopilotScreen() {
       </ScrollView>
 
       {/* Bottom Input Capsule */}
-      <View style={[s.inputContainer, { paddingBottom: Math.max(14, insets.bottom) }]}>
+      <View style={[s.inputContainer, { paddingBottom: Math.max(14, insets.bottom + 8) }]}>
         <View style={s.inputCapsule}>
           <Ionicons
             name="chatbubble-ellipses-outline"
@@ -371,15 +475,18 @@ function createStyles(colors: ThemeColors) {
       width: 38,
       height: 38,
       borderRadius: 12,
-      backgroundColor: "rgba(255, 255, 255, 0.05)",
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
       alignItems: "center",
       justifyContent: "center",
     },
     headerTitleWrap: {
       flex: 1,
+      minWidth: 0,
       flexDirection: "row",
       alignItems: "center",
-      marginHorizontal: 12,
+      marginHorizontal: 10,
       gap: 10,
     },
     botAvatarMini: {
@@ -395,6 +502,7 @@ function createStyles(colors: ThemeColors) {
     titleRow: {
       flexDirection: "row",
       alignItems: "center",
+      flexWrap: "wrap",
       gap: 6,
     },
     headerTitle: {
@@ -422,7 +530,7 @@ function createStyles(colors: ThemeColors) {
       backgroundColor: colors.background,
       paddingVertical: 8,
       borderBottomWidth: 1,
-      borderBottomColor: "rgba(255, 255, 255, 0.04)",
+      borderBottomColor: colors.border,
     },
     quickPromptsScroll: {
       paddingHorizontal: 16,
@@ -503,7 +611,7 @@ function createStyles(colors: ThemeColors) {
       marginTop: 12,
       paddingTop: 10,
       borderTopWidth: 1,
-      borderTopColor: "rgba(255, 255, 255, 0.08)",
+      borderTopColor: colors.border,
     },
     metricsTitle: {
       fontSize: 9,
@@ -594,7 +702,7 @@ function createStyles(colors: ThemeColors) {
       marginTop: 12,
       paddingTop: 8,
       borderTopWidth: 1,
-      borderTopColor: "rgba(255, 255, 255, 0.06)",
+      borderTopColor: colors.border,
     },
     followUpHeader: {
       fontSize: 8,
@@ -609,12 +717,12 @@ function createStyles(colors: ThemeColors) {
       gap: 6,
     },
     followUpPill: {
-      backgroundColor: "rgba(255, 255, 255, 0.05)",
+      backgroundColor: colors.cardElevated,
       paddingHorizontal: 10,
       paddingVertical: 5,
       borderRadius: 12,
       borderWidth: 1,
-      borderColor: "rgba(255, 255, 255, 0.08)",
+      borderColor: colors.border,
     },
     followUpPillText: {
       fontSize: 11,
@@ -653,7 +761,7 @@ function createStyles(colors: ThemeColors) {
       justifyContent: "center",
     },
     sendBtnDisabled: {
-      backgroundColor: "rgba(255, 255, 255, 0.1)",
+      backgroundColor: colors.track,
     },
   });
 }

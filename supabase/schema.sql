@@ -4,13 +4,18 @@ create extension if not exists pgcrypto;
 create table if not exists public.accounts (
  id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users(id) on delete cascade,
  name text not null,institution text,type text not null,balance numeric(18,2) not null default 0,currency text not null default 'INR',
- connected boolean not null default false,last_synced_at timestamptz,created_at timestamptz not null default now(),updated_at timestamptz not null default now()
+ connected boolean not null default false,archived boolean not null default false,account_number_last4 text,
+ last_synced_at timestamptz,is_deleted boolean not null default false,deleted_at timestamptz,
+ client_version bigint not null default 0,created_at timestamptz not null default now(),updated_at timestamptz not null default now()
 );
 create table if not exists public.transactions (
  id uuid primary key default gen_random_uuid(),user_id uuid not null references auth.users(id) on delete cascade,
  account_id uuid references public.accounts(id) on delete set null,destination_account_id uuid references public.accounts(id) on delete set null,
- amount numeric(18,2) not null,type text not null,category text,subcategory text,merchant text,description text,payment_method text,
- transaction_date timestamptz not null,source text not null default 'manual',external_id text,created_at timestamptz not null default now(),updated_at timestamptz not null default now()
+ amount numeric(18,2) not null,type text not null,category text,subcategory text,merchant text,description text,note text,receipt_uri text,
+ payment_method text,currency text not null default 'INR',transaction_date timestamptz not null,source text not null default 'manual',
+ external_id text,tags jsonb not null default '[]'::jsonb,language text,confidence numeric(4,2),reconciliation_status text,
+ is_deleted boolean not null default false,deleted_at timestamptz,client_version bigint not null default 0,
+ created_at timestamptz not null default now(),updated_at timestamptz not null default now()
 );
 create table if not exists public.assets (
  id uuid primary key default gen_random_uuid(),user_id uuid not null references auth.users(id) on delete cascade,name text not null,type text not null,
@@ -26,7 +31,8 @@ create table if not exists public.goals (
 );
 create table if not exists public.budgets (
  id uuid primary key default gen_random_uuid(),user_id uuid not null references auth.users(id) on delete cascade,category text not null,
- monthly_limit numeric(18,2) not null,rollover boolean not null default false,created_at timestamptz not null default now(),updated_at timestamptz not null default now()
+ monthly_limit numeric(18,2) not null,rollover boolean not null default false,unused_action text not null default 'carry_over',
+ client_version bigint not null default 0,created_at timestamptz not null default now(),updated_at timestamptz not null default now()
 );
 create table if not exists public.net_worth_snapshots (
  id uuid primary key default gen_random_uuid(),user_id uuid not null references auth.users(id) on delete cascade,
@@ -47,16 +53,16 @@ alter table public.budgets enable row level security;
 alter table public.net_worth_snapshots enable row level security;
 alter table public.holdings enable row level security;
 
-create policy "own accounts" on public.accounts for all using(auth.uid()=user_id) with check(auth.uid()=user_id);
-create policy "own transactions" on public.transactions for all using(auth.uid()=user_id) with check(auth.uid()=user_id);
-create policy "own assets" on public.assets for all using(auth.uid()=user_id) with check(auth.uid()=user_id);
-create policy "own liabilities" on public.liabilities for all using(auth.uid()=user_id) with check(auth.uid()=user_id);
-create policy "own goals" on public.goals for all using(auth.uid()=user_id) with check(auth.uid()=user_id);
-create policy "own budgets" on public.budgets for all using(auth.uid()=user_id) with check(auth.uid()=user_id);
-create policy "own snapshots" on public.net_worth_snapshots for all using(auth.uid()=user_id) with check(auth.uid()=user_id);
-create policy "own holdings" on public.holdings for all using(auth.uid()=user_id) with check(auth.uid()=user_id);
+create policy "accounts_owner_all" on public.accounts for all to authenticated using((select auth.uid())=user_id) with check((select auth.uid())=user_id);
+create policy "transactions_owner_all" on public.transactions for all to authenticated using((select auth.uid())=user_id) with check((select auth.uid())=user_id);
+create policy "assets_owner_all" on public.assets for all to authenticated using((select auth.uid())=user_id) with check((select auth.uid())=user_id);
+create policy "liabilities_owner_all" on public.liabilities for all to authenticated using((select auth.uid())=user_id) with check((select auth.uid())=user_id);
+create policy "goals_owner_all" on public.goals for all to authenticated using((select auth.uid())=user_id) with check((select auth.uid())=user_id);
+create policy "budgets_owner_all" on public.budgets for all to authenticated using((select auth.uid())=user_id) with check((select auth.uid())=user_id);
+create policy "net_worth_snapshots_owner_all" on public.net_worth_snapshots for all to authenticated using((select auth.uid())=user_id) with check((select auth.uid())=user_id);
+create policy "holdings_owner_all" on public.holdings for all to authenticated using((select auth.uid())=user_id) with check((select auth.uid())=user_id);
 
-create unique index if not exists transactions_external_id_per_account on public.transactions(account_id,external_id) where external_id is not null;
+create unique index if not exists idx_transactions_user_external_id_unique on public.transactions(user_id,external_id) where external_id is not null and coalesce(is_deleted,false)=false;
 create unique index if not exists snapshots_user_date on public.net_worth_snapshots(user_id,snapshot_date);
 
 
@@ -67,7 +73,7 @@ create table if not exists public.recurring_rules (
  active boolean not null default true, created_at timestamptz not null default now(), updated_at timestamptz not null default now()
 );
 alter table public.recurring_rules enable row level security;
-create policy "own recurring rules" on public.recurring_rules for all using(auth.uid()=user_id) with check(auth.uid()=user_id);
+create policy "recurring_rules_owner_all" on public.recurring_rules for all to authenticated using((select auth.uid())=user_id) with check((select auth.uid())=user_id);
 
 create table if not exists public.investment_transactions (
  id uuid primary key default gen_random_uuid(),
@@ -85,9 +91,9 @@ create table if not exists public.investment_transactions (
 
 alter table public.investment_transactions enable row level security;
 
-create policy "own investment transactions"
+create policy "investment_transactions_owner_all"
 on public.investment_transactions
-for all
-using(auth.uid()=user_id)
-with check(auth.uid()=user_id);
+for all to authenticated
+using((select auth.uid())=user_id)
+with check((select auth.uid())=user_id);
 

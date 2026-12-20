@@ -26,6 +26,14 @@ export const netWorth = (
   liabilities: Liability[]
 ) => totalAssets(accounts, assets) - totalLiabilities(accounts, liabilities);
 
+export const isReversalTransaction = (t: Pick<Transaction, "type" | "category" | "tags">): boolean =>
+  t.category === "Reversal" ||
+  t.category === "Reversal / Refund" ||
+  Boolean(t.tags?.includes("reversal"));
+
+export const isIncomeCashflowTransaction = (t: Pick<Transaction, "type" | "category" | "tags">): boolean =>
+  t.type === "income" || (t.type === "refund" && !isReversalTransaction(t));
+
 export const monthlyCashFlow = (
   transactions: Transaction[],
   month = new Date()
@@ -39,7 +47,7 @@ export const monthlyCashFlow = (
 
       if (d.getFullYear() !== y || d.getMonth() !== m) return out;
 
-      if (t.type === "income" || t.type === "refund") {
+      if (isIncomeCashflowTransaction(t)) {
         out.income += t.amount;
       }
 
@@ -89,6 +97,31 @@ export const formatLakhCrore = (value: number, hide = false): string => {
 export const formatCurrency = (value: number, hide = false): string => {
   if (hide) return "₹ ••••••";
   return formatINR(value);
+};
+
+export const toLocalDateKey = (value: Date | string = new Date()): string => {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+    const d = new Date(trimmed);
+    if (Number.isNaN(d.getTime())) return "";
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+  if (Number.isNaN(value.getTime())) return "";
+  const y = value.getFullYear();
+  const m = String(value.getMonth() + 1).padStart(2, "0");
+  const day = String(value.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+};
+
+export const isSameLocalMonth = (value: Date | string, ref: Date = new Date()): boolean => {
+  const key = toLocalDateKey(value);
+  const refKey = toLocalDateKey(ref);
+  if (!key || !refKey) return false;
+  return key.slice(0, 7) === refKey.slice(0, 7);
 };
 
 export const formatDateIndian = (date: Date | string): string => {

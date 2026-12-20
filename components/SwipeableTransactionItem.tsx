@@ -8,11 +8,11 @@ import {
   Text,
   View,
 } from "react-native";
-import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme, ThemeColors } from "@/constants/theme";
 import { formatINR } from "@/lib/finance";
-import { transactionCashFlowDirection } from "@/lib/transactionFilters";
+import { triggerHaptic } from "@/lib/haptics";
+import { getTransactionDisplaySign } from "@/lib/transactionFilters";
 import { Transaction } from "@/lib/types";
 
 export interface SwipeableTransactionItemProps {
@@ -48,6 +48,8 @@ export function SwipeableTransactionItem({
   const isOpenLeftRef = useRef(false);
   const selectionModeRef = useRef(selectionMode);
   selectionModeRef.current = selectionMode;
+  const latestPropsRef = useRef({ transaction, onDuplicate });
+  latestPropsRef.current = { transaction, onDuplicate };
   const hasTriggeredThresholdHaptic = useRef(false);
 
   const getMerchantIcon = (merchant?: string, cat?: string) => {
@@ -62,8 +64,9 @@ export function SwipeableTransactionItem({
     return "receipt-outline";
   };
 
-  const isIncome = transactionCashFlowDirection(transaction) === "income";
-  const isTransfer = transaction.type === "transfer";
+  const txSign = getTransactionDisplaySign(transaction);
+  const isIncome = txSign.kind === "income";
+  const isTransfer = txSign.kind === "transfer";
   const canSplit = transaction.type === "expense";
   const actionRevealWidth = canSplit ? 140 : 70;
   const iconName = getMerchantIcon(transaction.merchant, transaction.category);
@@ -102,7 +105,7 @@ export function SwipeableTransactionItem({
     }).start(() => {
       setIsOpenLeft(true);
       isOpenLeftRef.current = true;
-      void Haptics.selectionAsync();
+      void triggerHaptic("selection");
     });
   };
 
@@ -136,7 +139,7 @@ export function SwipeableTransactionItem({
         // Haptic pulse when crossing right duplicate threshold (> 85px)
         if (clampedDx > 85 && !hasTriggeredThresholdHaptic.current) {
           hasTriggeredThresholdHaptic.current = true;
-          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+          void triggerHaptic("medium");
         } else if (clampedDx <= 85 && clampedDx >= -60 && hasTriggeredThresholdHaptic.current) {
           hasTriggeredThresholdHaptic.current = false;
         }
@@ -147,9 +150,10 @@ export function SwipeableTransactionItem({
 
         // Swiped far right (> 85px): Trigger DUPLICATE
         if (dx > 85) {
-          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          void triggerHaptic("success");
           resetPosition(() => {
-            if (onDuplicate) onDuplicate(transaction);
+            const { onDuplicate: duplicateFn, transaction: tx } = latestPropsRef.current;
+            if (duplicateFn) duplicateFn(tx);
           });
           return;
         }
@@ -187,7 +191,7 @@ export function SwipeableTransactionItem({
             <Pressable
               style={s.splitActionBtn}
               onPress={() => {
-                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                void triggerHaptic("light");
                 resetPosition(() => onSplit?.(transaction));
               }}
               accessibilityRole="button"
@@ -201,7 +205,7 @@ export function SwipeableTransactionItem({
           <Pressable
             style={s.deleteActionBtn}
             onPress={() => {
-              void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+              void triggerHaptic("warning");
               resetPosition(() => {
                 if (onDelete) onDelete(transaction);
               });
@@ -230,7 +234,7 @@ export function SwipeableTransactionItem({
           style={s.cardPressable}
           onPress={() => {
             if (selectionMode) {
-              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              void triggerHaptic("light");
               onToggleSelect?.(transaction);
             } else if (isOpenLeft) {
               resetPosition();
@@ -240,7 +244,7 @@ export function SwipeableTransactionItem({
           }}
           onLongPress={() => {
             if (!selectionMode) {
-              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+              void triggerHaptic("medium");
               onLongPress?.(transaction);
             }
           }}
@@ -283,19 +287,47 @@ export function SwipeableTransactionItem({
               {transaction.merchant || transaction.category || "Transaction"}
             </Text>
             <View style={s.tagsRow}>
-              <Text style={s.categoryTag}>{transaction.category}</Text>
+              <Text style={s.categoryTag}>
+                {transaction.category}
+                {transaction.subcategory ? ` (${transaction.subcategory})` : ""}
+              </Text>
               <Text style={s.dotSeparator}>•</Text>
               <Text style={s.methodTag}>{transaction.paymentMethod || "UPI"}</Text>
+              <Text style={s.dotSeparator}>•</Text>
+              <Text
+                style={[
+                  s.methodTag,
+                  {
+                    color:
+                      transaction.source === "voice"
+                        ? "#8B5CF6"
+                        : transaction.source === "sync"
+                          ? colors.primary
+                          : transaction.source === "recurring"
+                            ? colors.gold
+                            : colors.secondary,
+                    fontWeight: "700",
+                  },
+                ]}
+              >
+                {transaction.source === "voice"
+                  ? "Voice"
+                  : transaction.source === "sync"
+                    ? "SMS"
+                    : transaction.source === "recurring"
+                      ? "Recurring"
+                      : "Manual"}
+              </Text>
               {transaction.receiptUri && (
                 <>
                   <Text style={s.dotSeparator}>•</Text>
                   <Ionicons name="receipt" size={12} color={colors.green} />
                 </>
               )}
-              {transaction.tags && transaction.tags.length > 0 && (
+              {transaction.tags?.some((tag) => tag === "reconciled_voice_sms") && (
                 <>
                   <Text style={s.dotSeparator}>•</Text>
-                  <Text style={[s.methodTag, { color: colors.primary }]}>{transaction.tags[0]}</Text>
+                  <Ionicons name="checkmark-done" size={12} color={colors.green} />
                 </>
               )}
             </View>
@@ -306,11 +338,17 @@ export function SwipeableTransactionItem({
             <Text
               style={[
                 s.amountText,
-                { color: isIncome ? colors.green : colors.text },
+                {
+                  color: isIncome
+                    ? colors.green
+                    : isTransfer
+                    ? colors.primary
+                    : colors.text,
+                },
               ]}
               numberOfLines={1}
             >
-              {isIncome ? "+" : "-"}
+              {txSign.prefix}
               {hideBalances ? "••••" : formatINR(transaction.amount)}
             </Text>
             <Text style={s.timeText}>

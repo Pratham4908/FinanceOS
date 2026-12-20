@@ -1,4 +1,4 @@
-export type QuickAction = "expense" | "income" | "transfer" | "sms" | "ai";
+export type QuickAction = "expense" | "income" | "transfer" | "voice" | "sms" | "ai";
 
 export interface QuickActionRoute {
   pathname: string;
@@ -20,5 +20,6 @@ export function getQuickActionRoute(action: QuickAction): QuickActionRoute | str
     };
   }
 
+  if (action === "voice") return "/voice";
   return action === "sms" ? "/sms-tracker" : "/copilot";
 }

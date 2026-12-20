@@ -50,8 +50,34 @@ $listenablefuture = Resolve-CachedJar "com.google.guava" "listenablefuture"
 
 $classpath = "$apksig;$apkzlib;$guava;$failureaccess;$jsr305;$listenablefuture;."
 
-$javac = "C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot\bin\javac.exe"
-$java = "C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot\bin\java.exe"
+$gradleJdkDirs = Get-ChildItem -Path (Join-Path $env:USERPROFILE ".gradle\jdks") -Directory -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -match '-(17|21)-' -and (Test-Path -LiteralPath (Join-Path $_.FullName "bin\javac.exe") -PathType Leaf) } |
+    Select-Object -ExpandProperty FullName
+
+$jdkCandidates = @(
+    $env:JAVA_HOME
+) + @($gradleJdkDirs) + @(
+    "C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot",
+    "C:\Program Files\Eclipse Adoptium\jdk-17",
+    "C:\Program Files\Android\Android Studio\jbr"
+)
+$jdkHome = $jdkCandidates | Where-Object {
+    $_ -and (Test-Path -LiteralPath (Join-Path $_ "bin\javac.exe") -PathType Leaf)
+} | Select-Object -First 1
+
+if ($jdkHome) {
+    $env:JAVA_HOME = $jdkHome
+    $javac = Join-Path $jdkHome "bin\javac.exe"
+    $java = Join-Path $jdkHome "bin\java.exe"
+} else {
+    $javaCmd = Get-Command java -ErrorAction SilentlyContinue
+    $javacCmd = Get-Command javac -ErrorAction SilentlyContinue
+    if (-not $javaCmd -or -not $javacCmd) {
+        throw "No usable JDK found (checked JAVA_HOME, Gradle JDK 17/21 cache, Eclipse Adoptium, and PATH)."
+    }
+    $java = $javaCmd.Source
+    $javac = $javacCmd.Source
+}
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $androidProject = Join-Path $projectRoot "android"
 $apkPath = $env:FINANCEOS_OUTPUT_APK

@@ -194,14 +194,57 @@ export async function sendSignupOtp(params: { email?: string; phone?: string }) 
   throw new Error("Provide email or phone to receive verification code.");
 }
 
+export async function verifySignupOtp(params: {
+  email?: string;
+  phone?: string;
+  token: string;
+}) {
+  if (!supabase) throw new Error("Supabase is not configured.");
+  const token = params.token.trim();
+
+  if (params.email) {
+    const cleanEmail = params.email.trim().toLowerCase();
+    const { data, error } = await supabase.auth.verifyOtp({
+      email: cleanEmail,
+      token,
+      type: "signup",
+    });
+    if (!error) return data;
+    // Fallback for projects configured to deliver signup OTP via magiclink/email OTP
+    const retry = await supabase.auth.verifyOtp({
+      email: cleanEmail,
+      token,
+      type: "email",
+    });
+    if (retry.error) throw error;
+    return retry.data;
+  }
+
+  if (params.phone) {
+    const phone = normalizePhone(params.phone);
+    const { data, error } = await supabase.auth.verifyOtp({
+      phone,
+      token,
+      type: "sms",
+    });
+    if (error) throw error;
+    return data;
+  }
+
+  throw new Error("Missing verification target.");
+}
+
 export async function sendPasswordReset(email: string) {
   if (!supabase) throw new Error("Supabase is not configured.");
   const trimmed = email.trim().toLowerCase();
 
   // Dynamic redirect determination for web vs mobile app
+  const envRedirect = (process.env.EXPO_PUBLIC_AUTH_REDIRECT_URL || "").trim();
   let redirectTo: string;
   if (Platform.OS === "web" && typeof window !== "undefined" && window.location?.origin) {
     redirectTo = `${window.location.origin}/auth/reset-password`;
+  } else if (envRedirect) {
+    redirectTo = envRedirect.replace(/\/auth\/reset\/?$/, "/auth/reset-password");
   } else {
     redirectTo = "https://financeos-rust.vercel.app/auth/reset-password";
   }

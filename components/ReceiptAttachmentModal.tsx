@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   Image,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -11,10 +12,18 @@ import {
   TextInput,
   View,
 } from "react-native";
-import * as Haptics from "expo-haptics";
+import { triggerHaptic } from "@/lib/haptics";
+import * as DocumentPicker from "expo-document-picker";
+import * as FileSystem from "expo-file-system";
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ThemeColors, useTheme } from "../constants/theme";
+import { showAlert } from "@/lib/dialog";
+import { formatINR } from "@/lib/finance";
+import { createId } from "@/lib/id";
 import { Transaction } from "../lib/types";
+import { getTransactionDisplaySign } from "../lib/transactionFilters";
+import { scanReceiptWithGemini, ScannedReceiptResult } from "../lib/geminiService";
 import { useFinanceStore } from "../lib/store";
 
 interface ReceiptAttachmentModalProps {
@@ -39,8 +48,9 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
   onClose,
 }) => {
   const { colors, isLight } = useTheme();
+  const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors, isLight), [colors, isLight]);
-  const { updateTransaction } = useFinanceStore();
+  const { updateTransaction, hideBalances } = useFinanceStore();
 
   const [note, setNote] = useState("");
   const [tags, setTags] = useState<string[]>([]);
@@ -48,9 +58,21 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
   const [receiptUri, setReceiptUri] = useState<string | undefined>(undefined);
   const [isZoomed, setIsZoomed] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [scanningReceipt, setScanningReceipt] = useState(false);
+  const [scanResult, setScanResult] = useState<ScannedReceiptResult | null>(null);
 
   const slideAnim = useRef(new Animated.Value(350)).current;
   const zoomScaleAnim = useRef(new Animated.Value(1)).current;
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      slideAnim.stopAnimation();
+      zoomScaleAnim.stopAnimation();
+    };
+  }, [slideAnim, zoomScaleAnim]);
 
   useEffect(() => {
     if (visible && transaction) {
@@ -59,6 +81,9 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
       setReceiptUri(transaction.receiptUri);
       setCustomTagInput("");
       setSavedSuccess(false);
+      setSaving(false);
+      setScanningReceipt(false);
+      setScanResult(null);
       setIsZoomed(false);
       zoomScaleAnim.setValue(1);
 
@@ -66,7 +91,7 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
         toValue: 0,
         damping: 24,
         stiffness: 220,
-        useNativeDriver: true,
+        useNativeDriver: Platform.OS !== "web",
       }).start();
     } else {
       slideAnim.setValue(350);
@@ -78,7 +103,7 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
   const handleToggleTag = (tag: string) => {
     try {
       if (Platform.OS !== "web") {
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        void triggerHaptic("light");
       }
     } catch {}
 
@@ -102,7 +127,7 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
   const handleGenerateReferenceCard = () => {
     try {
       if (Platform.OS !== "web") {
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        void triggerHaptic("success");
       }
     } catch {}
     const refId = `REF-${transaction.id.slice(0, 8).toUpperCase()}`;
@@ -112,54 +137,158 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
     }
   };
 
-  const handleToggleZoom = () => {
+  const handleAttachReceiptFile = async () => {
     try {
-      if (Platform.OS !== "web") {
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ["image/*", "application/pdf"],
+        copyToCacheDirectory: true,
+      });
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
+      let nextUri = asset.uri;
+      if (Platform.OS !== "web" && FileSystem.documentDirectory) {
+        const receiptsDir = `${FileSystem.documentDirectory}receipts/`;
+        await FileSystem.makeDirectoryAsync(receiptsDir, { intermediates: true });
+        const ext = (asset.name || "").split(".").pop()?.replace(/[^a-zA-Z0-9]/g, "") || "bin";
+        const destUri = `${receiptsDir}receipt-${createId()}.${ext}`;
+        await FileSystem.copyAsync({ from: asset.uri, to: destUri });
+        nextUri = destUri;
       }
-    } catch {}
+      setReceiptUri(nextUri);
+      void triggerHaptic("success");
+    } catch (error) {
+      showAlert(
+        "Attachment failed",
+        error instanceof Error ? error.message : "Could not attach receipt file."
+      );
+    }
+  };
+
+  const handleToggleZoom = () => {
+    void triggerHaptic("medium");
 
     const toVal = isZoomed ? 1 : 1.4;
     setIsZoomed(!isZoomed);
     Animated.spring(zoomScaleAnim, {
       toValue: toVal,
       friction: 6,
-      useNativeDriver: true,
+      useNativeDriver: Platform.OS !== "web",
     }).start();
   };
 
-  const handleSave = () => {
+  const handleScanReceiptWithGemini = async () => {
+    if (!receiptUri || scanningReceipt) return;
+    if (
+      receiptUri.startsWith("ref-note:") ||
+      receiptUri.startsWith("digital-voucher:") ||
+      receiptUri.toLowerCase().endsWith(".pdf") ||
+      receiptUri.startsWith("data:application/pdf")
+    ) {
+      showAlert("Image Required", "Attach a receipt photo (JPEG, PNG, or WebP) to scan with Gemini AI.");
+      return;
+    }
+
+    setScanningReceipt(true);
     try {
-      if (Platform.OS !== "web") {
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      let mimeType = "image/jpeg";
+      let base64Data = "";
+
+      if (receiptUri.startsWith("data:")) {
+        const match = receiptUri.match(/^data:([^;]+);base64,(.+)$/);
+        if (match) {
+          mimeType = match[1];
+          base64Data = match[2];
+        }
+      } else if (Platform.OS !== "web") {
+        const lower = receiptUri.toLowerCase();
+        mimeType = lower.endsWith(".png") ? "image/png" : lower.endsWith(".webp") ? "image/webp" : "image/jpeg";
+        base64Data = await FileSystem.readAsStringAsync(receiptUri, { encoding: "base64" });
+      } else {
+        const res = await fetch(receiptUri);
+        const blob = await res.blob();
+        mimeType = blob.type || "image/jpeg";
+        const buf = await blob.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let bin = "";
+        for (let i = 0; i < bytes.length; i += 8192) {
+          bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+        }
+        base64Data = globalThis.btoa(bin);
       }
-    } catch {}
 
-    updateTransaction(transaction.id, {
-      note: note.trim() || undefined,
-      tags: tags.length > 0 ? tags : undefined,
-      receiptUri: receiptUri || undefined,
-    });
+      if (!base64Data) {
+        showAlert("Scan Unavailable", "Could not read receipt image bytes.");
+        return;
+      }
 
-    setSavedSuccess(true);
-    setTimeout(() => {
-      onClose();
-    }, 700);
+      const scanned = await scanReceiptWithGemini(base64Data, mimeType);
+      if (!scanned) {
+        showAlert(
+          "Gemini Not Connected",
+          "Connect a Google Gemini API key in Settings (or sign in to your configured Supabase Edge Function) to scan receipts."
+        );
+        return;
+      }
+
+      setScanResult(scanned);
+      if (scanned.suggestedTags.length > 0) {
+        setTags((prev) => Array.from(new Set([...prev, ...scanned.suggestedTags])));
+      }
+      if (!note.trim() && scanned.itemsSummary) {
+        setNote(scanned.itemsSummary);
+      }
+      void triggerHaptic("success");
+    } catch (error) {
+      showAlert(
+        "Receipt Scan Failed",
+        error instanceof Error ? error.message : "Could not analyze this receipt with Gemini AI."
+      );
+    } finally {
+      setScanningReceipt(false);
+    }
   };
 
-  const formattedAmount =
-    transaction.type === "expense"
-      ? `-₹${transaction.amount.toLocaleString("en-IN")}`
-      : `+₹${transaction.amount.toLocaleString("en-IN")}`;
+  const handleSave = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const patchPayload: Partial<Transaction> = {
+        note: note.trim() || undefined,
+        tags: tags.length > 0 ? tags : undefined,
+        receiptUri: receiptUri || undefined,
+      };
+      await updateTransaction(transaction.id, patchPayload);
+      void triggerHaptic("success");
+      setSavedSuccess(true);
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = setTimeout(() => {
+        onClose();
+      }, 700);
+    } catch (error) {
+      showAlert(
+        "Save failed",
+        error instanceof Error ? error.message : "Could not save receipt details."
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const txSign = getTransactionDisplaySign(transaction);
+  const formattedAmount = `${txSign.prefix}${hideBalances ? "••••" : formatINR(transaction.amount)}`;
 
   return (
     <Modal
       visible={visible}
       animationType="fade"
       transparent
+      statusBarTranslucent
       onRequestClose={onClose}
     >
-      <View style={styles.overlay}>
+      <KeyboardAvoidingView
+        style={styles.overlay}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
         <Pressable
           style={styles.backdrop}
           onPress={onClose}
@@ -170,6 +299,7 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
         <Animated.View
           style={[
             styles.container,
+            { paddingBottom: Math.max(insets.bottom, 16) + 12 },
             { transform: [{ translateY: slideAnim }] },
           ]}
         >
@@ -179,9 +309,9 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
               <View style={styles.headerIconBadge}>
                 <Ionicons name="receipt-outline" size={20} color={colors.green} />
               </View>
-              <View>
-                <Text style={styles.title}>Receipt & Notes</Text>
-                <Text style={styles.subtitle}>Transaction Notes, Tags & Reference</Text>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.title} numberOfLines={1}>Receipt & Notes</Text>
+                <Text style={styles.subtitle} numberOfLines={1}>Transaction Notes, Tags & Reference</Text>
               </View>
             </View>
             <Pressable
@@ -205,7 +335,14 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
             <Text
               style={[
                 styles.txAmount,
-                { color: transaction.type === "expense" ? colors.red : colors.green },
+                {
+                  color:
+                    txSign.kind === "income"
+                      ? colors.green
+                      : txSign.kind === "transfer"
+                      ? colors.primary
+                      : colors.red,
+                },
               ]}
             >
               {formattedAmount}
@@ -235,13 +372,23 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
                     <View style={styles.voucherRow}>
                       <Text style={styles.voucherLabel}>Amount:</Text>
                       <Text style={[styles.voucherVal, { color: colors.green, fontWeight: "800" }]}>
-                        ₹{transaction.amount.toLocaleString("en-IN")}
+                        {hideBalances ? "••••" : formatINR(transaction.amount)}
                       </Text>
                     </View>
                     <View style={styles.voucherRow}>
                       <Text style={styles.voucherLabel}>Entry ID:</Text>
                       <Text style={styles.voucherHash}>{transaction.id.slice(0, 18)}</Text>
                     </View>
+                  </View>
+                ) : receiptUri.toLowerCase().endsWith(".pdf") || receiptUri.startsWith("data:application/pdf") ? (
+                  <View style={styles.digitalVoucherBox}>
+                    <View style={styles.voucherHeader}>
+                      <Ionicons name="document" size={18} color={colors.primary} />
+                      <Text style={styles.voucherTitle}>ATTACHED PDF RECEIPT</Text>
+                    </View>
+                    <Text style={styles.voucherHash} numberOfLines={2}>
+                      {receiptUri.split("/").pop() || receiptUri}
+                    </Text>
                   </View>
                 ) : (
                   <Pressable onPress={handleToggleZoom} style={styles.imageZoomWrapper}>
@@ -260,9 +407,29 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
                 )}
 
                 <View style={styles.receiptActionsRow}>
+                  {!receiptUri.startsWith("ref-note:") &&
+                    !receiptUri.startsWith("digital-voucher:") &&
+                    !receiptUri.toLowerCase().endsWith(".pdf") &&
+                    !receiptUri.startsWith("data:application/pdf") && (
+                      <Pressable
+                        style={[styles.generateVoucherBtn, { marginRight: 8, opacity: scanningReceipt ? 0.65 : 1 }]}
+                        disabled={scanningReceipt}
+                        onPress={() => void handleScanReceiptWithGemini()}
+                        accessibilityRole="button"
+                        accessibilityLabel="Scan receipt with Gemini AI"
+                      >
+                        <Ionicons name="sparkles-outline" size={14} color={colors.primary} />
+                        <Text style={[styles.generateVoucherText, { color: colors.primary }]}>
+                          {scanningReceipt ? "Scanning…" : "Scan with Gemini"}
+                        </Text>
+                      </Pressable>
+                    )}
                   <Pressable
                     style={styles.removeReceiptBtn}
-                    onPress={() => setReceiptUri(undefined)}
+                    onPress={() => {
+                      setReceiptUri(undefined);
+                      setScanResult(null);
+                    }}
                     accessibilityRole="button"
                     accessibilityLabel="Remove reference attachment"
                   >
@@ -270,6 +437,37 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
                     <Text style={styles.removeReceiptText}>Remove Reference</Text>
                   </Pressable>
                 </View>
+
+                {scanResult && (
+                  <View style={[styles.digitalVoucherBox, { marginTop: 10 }]}>
+                    <View style={styles.voucherHeader}>
+                      <Ionicons name="sparkles" size={16} color={colors.primary} />
+                      <Text style={styles.voucherTitle}>GEMINI RECEIPT EXTRACTION</Text>
+                    </View>
+                    <Text style={styles.voucherLabel}>
+                      {scanResult.merchant || "Detected Receipt"} · {scanResult.category}
+                      {scanResult.amount ? ` · ₹${scanResult.amount.toLocaleString("en-IN")}` : ""}
+                    </Text>
+                    <Text style={[styles.voucherHash, { marginTop: 4 }]}>{scanResult.itemsSummary}</Text>
+                    <Pressable
+                      style={[styles.generateVoucherBtn, { marginTop: 8, alignSelf: "flex-start" }]}
+                      onPress={() => {
+                        void updateTransaction(transaction.id, {
+                          merchant: scanResult.merchant || transaction.merchant,
+                          category: scanResult.category || transaction.category,
+                          amount: scanResult.amount || transaction.amount,
+                          paymentMethod: scanResult.paymentMethod || transaction.paymentMethod,
+                          note: scanResult.itemsSummary || note,
+                          tags: Array.from(new Set([...tags, ...scanResult.suggestedTags])),
+                        });
+                        showAlert("Applied Receipt Details", "Transaction updated with Gemini's scanned receipt fields.");
+                      }}
+                    >
+                      <Ionicons name="checkmark-circle-outline" size={14} color={colors.green} />
+                      <Text style={styles.generateVoucherText}>Apply to Transaction</Text>
+                    </Pressable>
+                  </View>
+                )}
               </View>
             ) : (
               <View style={styles.emptyReceiptDropzone}>
@@ -281,6 +479,17 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
                   Keep a structured reference tag & note for expense reimbursements or tracking.
                 </Text>
                 <View style={styles.dropzoneBtnRow}>
+                  <Pressable
+                    style={styles.generateVoucherBtn}
+                    onPress={() => void handleAttachReceiptFile()}
+                    accessibilityRole="button"
+                    accessibilityLabel="Attach Image or PDF Receipt"
+                  >
+                    <Ionicons name="image-outline" size={15} color={colors.primary} />
+                    <Text style={[styles.generateVoucherText, { color: colors.primary }]}>
+                      Attach Image / PDF
+                    </Text>
+                  </Pressable>
                   <Pressable
                     style={styles.generateVoucherBtn}
                     onPress={handleGenerateReferenceCard}
@@ -295,7 +504,7 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
             )}
 
             {/* Tags Section */}
-            <Text style={[styles.sectionTitle, { marginTop: 18 }]}>EXPENSE TAGS</Text>
+            <Text style={[styles.sectionTitle, { marginTop: 12 }]}>EXPENSE TAGS</Text>
             <View style={styles.tagsContainer}>
               {tags.map((tag) => (
                 <Pressable
@@ -366,8 +575,10 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
             style={[
               styles.saveBtn,
               savedSuccess && { backgroundColor: colors.green },
+              saving && { opacity: 0.65 },
             ]}
-            onPress={handleSave}
+            onPress={() => void handleSave()}
+            disabled={saving}
             accessibilityRole="button"
             accessibilityLabel={savedSuccess ? "Saved" : "Save Attachments"}
           >
@@ -377,11 +588,11 @@ export const ReceiptAttachmentModal: React.FC<ReceiptAttachmentModalProps> = ({
               color={colors.onPrimary}
             />
             <Text style={styles.saveBtnText}>
-              {savedSuccess ? "Notes & Tags Saved!" : "Save Attachments & Notes"}
+              {saving ? "Saving..." : savedSuccess ? "Notes & Tags Saved!" : "Save Attachments & Notes"}
             </Text>
           </Pressable>
         </Animated.View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 };
@@ -413,6 +624,9 @@ const createStyles = (colors: ThemeColors, isLight: boolean) => StyleSheet.creat
     marginBottom: 14,
   },
   headerLeft: {
+    flex: 1,
+    minWidth: 0,
+    marginRight: 8,
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
@@ -446,10 +660,10 @@ const createStyles = (colors: ThemeColors, isLight: boolean) => StyleSheet.creat
     justifyContent: "space-between",
     backgroundColor: colors.cardElevated,
     borderRadius: 16,
-    padding: 14,
+    padding: 12,
     borderWidth: 1,
     borderColor: colors.border,
-    marginBottom: 16,
+    marginBottom: 10,
   },
   txSummaryLeft: {
     flex: 1,
@@ -469,7 +683,7 @@ const createStyles = (colors: ThemeColors, isLight: boolean) => StyleSheet.creat
     fontWeight: "800",
   },
   scrollArea: {
-    maxHeight: 380,
+    flexShrink: 1,
   },
   sectionTitle: {
     fontSize: 10,
@@ -481,7 +695,7 @@ const createStyles = (colors: ThemeColors, isLight: boolean) => StyleSheet.creat
   emptyReceiptDropzone: {
     alignItems: "center",
     justifyContent: "center",
-    padding: 20,
+    padding: 14,
     borderRadius: 16,
     borderWidth: 1.5,
     borderStyle: "dashed",
@@ -489,13 +703,13 @@ const createStyles = (colors: ThemeColors, isLight: boolean) => StyleSheet.creat
     backgroundColor: colors.cardElevated,
   },
   dropzoneIconBox: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     backgroundColor: colors.surface,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 8,
+    marginBottom: 6,
   },
   dropzoneTitle: {
     fontSize: 13,
@@ -507,7 +721,7 @@ const createStyles = (colors: ThemeColors, isLight: boolean) => StyleSheet.creat
     color: colors.secondary,
     textAlign: "center",
     marginTop: 4,
-    marginBottom: 12,
+    marginBottom: 8,
     maxWidth: 260,
   },
   dropzoneBtnRow: {

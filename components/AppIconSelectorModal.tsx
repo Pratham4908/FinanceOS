@@ -9,12 +9,11 @@ import {
   Text,
   View,
 } from "react-native";
-import * as Haptics from "expo-haptics";
+import { triggerHaptic } from "@/lib/haptics";
 import { Ionicons } from "@expo/vector-icons";
 import { ThemeColors, useTheme } from "../constants/theme";
 import {
   APP_ICONS,
-  AppIconConfig,
   AppIconId,
   useAppIcon,
 } from "../constants/appIcons";
@@ -36,8 +35,16 @@ export const AppIconSelectorModal: React.FC<AppIconSelectorModalProps> = ({
 
   const slideAnim = useRef(new Animated.Value(350)).current;
   const pulseAnim = useRef(new Animated.Value(1)).current;
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    let pulseLoop: Animated.CompositeAnimation | null = null;
     if (visible) {
       setSelectedIcon(currentIconId);
       setJustApplied(false);
@@ -46,33 +53,38 @@ export const AppIconSelectorModal: React.FC<AppIconSelectorModalProps> = ({
         toValue: 0,
         damping: 24,
         stiffness: 220,
-        useNativeDriver: true,
+        useNativeDriver: Platform.OS !== "web",
       }).start();
 
-      Animated.loop(
+      pulseLoop = Animated.loop(
         Animated.sequence([
           Animated.timing(pulseAnim, {
             toValue: 1.05,
             duration: 1500,
-            useNativeDriver: true,
+            useNativeDriver: Platform.OS !== "web",
           }),
           Animated.timing(pulseAnim, {
             toValue: 1,
             duration: 1500,
-            useNativeDriver: true,
+            useNativeDriver: Platform.OS !== "web",
           }),
         ])
-      ).start();
+      );
+      pulseLoop.start();
     } else {
       slideAnim.setValue(350);
     }
+    return () => {
+      pulseLoop?.stop();
+      slideAnim.stopAnimation();
+    };
   }, [visible, currentIconId, slideAnim, pulseAnim]);
 
   const handlePick = async (id: AppIconId) => {
     setSelectedIcon(id);
     try {
       if (Platform.OS !== "web") {
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        await triggerHaptic("light");
       }
     } catch {}
   };
@@ -82,11 +94,12 @@ export const AppIconSelectorModal: React.FC<AppIconSelectorModalProps> = ({
     setJustApplied(true);
     try {
       if (Platform.OS !== "web") {
-        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        await triggerHaptic("success");
       }
     } catch {}
 
-    setTimeout(() => {
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = setTimeout(() => {
       onClose();
     }, 900);
   };
@@ -122,7 +135,7 @@ export const AppIconSelectorModal: React.FC<AppIconSelectorModalProps> = ({
               </View>
               <View>
                 <Text style={styles.title}>Custom App Icons</Text>
-                <Text style={styles.subtitle}>Bespoke Home Screen Aesthetics</Text>
+                <Text style={styles.subtitle}>In-App Brand & Preview Aesthetics (launcher icon stays default)</Text>
               </View>
             </View>
             <Pressable
@@ -198,7 +211,6 @@ export const AppIconSelectorModal: React.FC<AppIconSelectorModalProps> = ({
             {(Object.keys(APP_ICONS) as AppIconId[]).map((id) => {
               const icon = APP_ICONS[id];
               const isSelected = selectedIcon === id;
-              const isCurrent = currentIconId === id;
 
               return (
                 <Pressable
@@ -304,7 +316,7 @@ export const AppIconSelectorModal: React.FC<AppIconSelectorModalProps> = ({
                 { color: previewConfig.primaryColor === "#FFFFFF" ? "#000000" : "#FFFFFF" },
               ]}
             >
-              {justApplied ? "Home Screen Icon Applied!" : `Set "${previewConfig.name}" as Icon`}
+              {justApplied ? "In-App Icon Applied!" : `Set "${previewConfig.name}" as Icon`}
             </Text>
           </Pressable>
         </Animated.View>

@@ -139,7 +139,7 @@ export default function ForgotPassword() {
               >
                 {loading ? (
                   <View style={s.loadingRow}>
-                    <ActivityIndicator size="small" color="#fff" />
+                    <ActivityIndicator size="small" color={colors.onPrimary} />
                     <Text style={s.buttonText}>Dispatching Recovery Email…</Text>
                   </View>
                 ) : (
@@ -324,7 +324,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     transform: [{ scale: 0.99 }],
   },
   buttonText: {
-    color: "#fff",
+    color: colors.onPrimary,
     fontWeight: "900",
     fontSize: 15,
   },
@@ -414,7 +414,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     marginBottom: 14,
   },
   primaryActionBtnText: {
-    color: "#FFFFFF",
+    color: colors.onPrimary,
     fontWeight: "900",
     fontSize: 15,
   },

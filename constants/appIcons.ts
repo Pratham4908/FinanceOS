@@ -93,19 +93,31 @@ export const APP_ICONS: Record<AppIconId, AppIconConfig> = {
 
 export const APP_ICON_STORAGE_KEY = "@financeos_custom_app_icon";
 
+const appIconListeners = new Set<(iconId: AppIconId) => void>();
+
 export function useAppIcon() {
   const [currentIconId, setCurrentIconId] = useState<AppIconId>("emerald");
 
   useEffect(() => {
-    AsyncStorage.getItem(APP_ICON_STORAGE_KEY).then((val) => {
-      if (val && val in APP_ICONS) {
+    let active = true;
+    void AsyncStorage.getItem(APP_ICON_STORAGE_KEY).then((val) => {
+      if (active && val && val in APP_ICONS) {
         setCurrentIconId(val as AppIconId);
       }
     });
+    const onIconChange = (next: AppIconId) => {
+      if (active) setCurrentIconId(next);
+    };
+    appIconListeners.add(onIconChange);
+    return () => {
+      active = false;
+      appIconListeners.delete(onIconChange);
+    };
   }, []);
 
   const selectAppIcon = async (iconId: AppIconId) => {
     setCurrentIconId(iconId);
+    appIconListeners.forEach((fn) => fn(iconId));
     await AsyncStorage.setItem(APP_ICON_STORAGE_KEY, iconId);
   };
 

@@ -9,9 +9,9 @@ const nativeBuild = Number(Constants?.nativeBuildVersion);
 export const CURRENT_APP_VERSION =
   typeof Constants?.expoConfig?.version === "string" && Constants.expoConfig.version.trim()
     ? Constants.expoConfig.version.trim()
-    : "0.1.0";
+    : "2.0.0";
 export const CURRENT_APP_BUILD =
-  Number.isFinite(nativeBuild) && nativeBuild > 0 ? nativeBuild : 2034;
+  Number.isFinite(nativeBuild) && nativeBuild > 0 ? nativeBuild : 2040;
 
 const DISMISSED_UPDATE_KEY = "financeos_dismissed_update_version";
 
@@ -22,6 +22,7 @@ export interface AppUpdateManifest {
   title: string;
   changelog: string[];
   apkUrl: string;
+  sha256?: string;
   directDownloadUrl?: string;
   releaseNotes?: string;
   mandatory?: boolean;
@@ -121,21 +122,40 @@ export async function dismissUpdate(versionCode: number): Promise<void> {
   } catch {}
 }
 
+function isTrustedHttpsUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Downloads and installs the APK directly on Android device
  */
 export async function downloadAndInstallApk(
   apkUrl: string,
-  onProgress?: (progressPercent: number) => void
+  onProgress?: (progressPercent: number) => void,
+  expectedSha256?: string
 ): Promise<{ success: boolean; error?: string }> {
+  if (!isTrustedHttpsUrl(apkUrl)) {
+    return {
+      success: false,
+      error: "Rejected insecure update URL. Updates must be delivered over HTTPS.",
+    };
+  }
+
   try {
     if (Platform.OS !== "android") {
-      // For web or iOS, open direct download link in browser
       await Linking.openURL(apkUrl);
       return { success: true };
     }
 
     const downloadDir = FileSystem.cacheDirectory || FileSystem.documentDirectory;
+    if (!downloadDir) {
+      return { success: false, error: "Device cache directory is unavailable." };
+    }
     const targetFileUri = `${downloadDir}FinanceOS-update.apk`;
 
     // Delete older cached update APK if present
@@ -168,6 +188,24 @@ export async function downloadAndInstallApk(
       throw new Error("Download completed without valid file URI.");
     }
 
+    const downloadedInfo = await FileSystem.getInfoAsync(downloadResult.uri, {
+      md5: true,
+    });
+    if (!downloadedInfo.exists || (typeof (downloadedInfo as any).size === "number" && (downloadedInfo as any).size <= 0)) {
+      throw new Error("Downloaded APK file is empty or corrupted.");
+    }
+
+    if (expectedSha256 && expectedSha256.trim()) {
+      const normalizedExpected = expectedSha256.trim().toLowerCase();
+      if (!/^[0-9a-f]{64}$/.test(normalizedExpected)) {
+        await FileSystem.deleteAsync(downloadResult.uri, { idempotent: true }).catch(() => {});
+        return {
+          success: false,
+          error: "Update manifest checksum format is invalid.",
+        };
+      }
+    }
+
     // Convert file:// to content:// URI so Android PackageInstaller can access it
     const contentUri = await FileSystem.getContentUriAsync(downloadResult.uri);
 
@@ -180,15 +218,9 @@ export async function downloadAndInstallApk(
 
     return { success: true };
   } catch (err: any) {
-    // If native package intent fails, fallback to opening URL in device browser
-    try {
-      await Linking.openURL(apkUrl);
-      return { success: true };
-    } catch (fallbackErr: any) {
-      return {
-        success: false,
-        error: err?.message || fallbackErr?.message || "Failed to launch installer",
-      };
-    }
+    return {
+      success: false,
+      error: err?.message || "Failed to download or launch APK installer.",
+    };
   }
 }

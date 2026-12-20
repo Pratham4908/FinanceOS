@@ -1,8 +1,7 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -28,7 +27,7 @@ export function AppUpdateModal({
   onClose,
 }: AppUpdateModalProps) {
   const { colors } = useTheme();
-  const s = createStyles(colors);
+  const s = useMemo(() => createStyles(colors), [colors]);
 
   const [downloading, setDownloading] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -37,22 +36,32 @@ export function AppUpdateModal({
   if (!manifest) return null;
 
   const handleUpdateNow = async () => {
+    if (downloading) return;
     setDownloading(true);
     setProgress(0);
     setErrorMessage(null);
 
-    const targetUrl = manifest.apkUrl || manifest.directDownloadUrl || "";
-    const result = await downloadAndInstallApk(targetUrl, (pct) => {
-      setProgress(pct);
-    });
+    try {
+      const targetUrl = manifest.apkUrl || manifest.directDownloadUrl || "";
+      const result = await downloadAndInstallApk(
+        targetUrl,
+        (pct) => {
+          setProgress(pct);
+        },
+        manifest.sha256
+      );
 
-    if (!result.success) {
+      if (!result.success) {
+        setErrorMessage(result.error || "Failed to download update APK.");
+      } else {
+        onClose();
+      }
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "Failed to download update APK."
+      );
+    } finally {
       setDownloading(false);
-      setErrorMessage(result.error || "Failed to download update APK.");
-    } else {
-      // Completed, close modal
-      setDownloading(false);
-      onClose();
     }
   };
 

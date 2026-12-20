@@ -1,11 +1,18 @@
-import { describe, expect, it } from "@jest/globals";
+import { describe, expect, it, jest } from "@jest/globals";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   chooseAutomaticImportAccount,
   getSmsAutoImportPreferences,
+  processCapturedFinanceMessages,
   subscribeToSmsAutoImportPreferences,
   updateSmsAutoImportPreferences,
 } from "../lib/smsAutoSync";
+import * as notificationCapture from "../lib/financeNotificationCapture";
+import {
+  clearSmsSyncDiagnostics,
+  getSmsSyncDiagnosticsSnapshot,
+} from "../lib/smsSenderRules";
+import { useFinanceStore } from "../lib/store";
 import { CapturedFinanceNotification } from "../lib/financeNotificationCapture";
 import { Account } from "../lib/types";
 
@@ -162,5 +169,37 @@ describe("automatic finance message import preference", () => {
 
     expect((await getSmsAutoImportPreferences()).enabled).toBe(false);
     expect(updates).toEqual([true, false]);
+  });
+
+  it("deduplicates repeated auto sync logs and held diagnostics across polling cycles", async () => {
+    await AsyncStorage.clear();
+    await clearSmsSyncDiagnostics();
+    await updateSmsAutoImportPreferences({ enabled: true });
+
+    const now = Date.now() + 10_000;
+    useFinanceStore.setState({
+      accounts: [{ id: "hdfc-1", name: "HDFC 4821", institution: "HDFC Bank", type: "bank", balance: 10000, connected: true }],
+      transactions: [],
+    });
+
+    const heldQueue: CapturedFinanceNotification[] = [
+      {
+        id: "held-only-1",
+        packageName: "android.sms",
+        title: "UNKNOWN-SENDER",
+        text: "Rs. 750.00 debited from A/c **9999 to Test Merchant.",
+        postedAt: now,
+      },
+    ];
+    const spy = jest.spyOn(notificationCapture, "getCapturedFinanceNotifications").mockResolvedValue(heldQueue);
+
+    await processCapturedFinanceMessages("auto");
+    await processCapturedFinanceMessages("auto");
+
+    const snapshot = await getSmsSyncDiagnosticsSnapshot();
+    expect(snapshot.logs.length).toBe(1);
+    expect(snapshot.failedMessages.length).toBe(1);
+
+    spy.mockRestore();
   });
 });

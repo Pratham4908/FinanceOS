@@ -1,6 +1,7 @@
 import { logger } from "./logger";
-import {useFinanceStore} from "./store";
+import { setActiveUserId, useFinanceStore } from "./store";
 import { processCapturedFinanceMessages } from "./smsAutoSync";
+import { supabase } from "./supabase";
 
 export const FINANCE_BACKGROUND_TASK =
   "finance-os-background";
@@ -36,10 +37,28 @@ export async function executeFinanceBackgroundTask(){
 
     const store=useFinanceStore.getState();
 
+    // Ensure background wakes hydrate the active signed-in user's scoped ledger, not "local"
+    let sessionUserId: string | undefined;
+    if (supabase) {
+      try {
+        const sessionResp = await Promise.race([
+          supabase.auth.getSession(),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000)),
+        ]);
+        const uid = sessionResp?.data?.session?.user?.id;
+        if (uid) {
+          sessionUserId = uid;
+          setActiveUserId(uid);
+        }
+      } catch {
+        // Fallback to existing activeUserId scope
+      }
+    }
+
     /*
      * Load persisted Finance OS state first.
      */
-    await store.hydrate();
+    await store.hydrate(sessionUserId);
 
     logger.info("FINANCE BACKGROUND HYDRATED");
 
@@ -91,6 +110,15 @@ export function defineFinanceBackgroundTask(){
           const ok=
             await executeFinanceBackgroundTask();
 
+          try {
+            const BackgroundTask = require("expo-background-task");
+            const BackgroundTaskResult = BackgroundTask?.BackgroundTaskResult;
+            if (BackgroundTaskResult) {
+              return ok ? BackgroundTaskResult.Success : BackgroundTaskResult.Failed;
+            }
+          } catch {
+            // fallback when running under mocked unit test environment
+          }
           return ok;
         }
       );

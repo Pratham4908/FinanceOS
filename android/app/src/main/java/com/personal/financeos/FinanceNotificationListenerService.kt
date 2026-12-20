@@ -7,6 +7,7 @@ import android.service.notification.StatusBarNotification
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.util.Log
 import java.security.KeyStore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -24,11 +25,11 @@ class FinanceNotificationListenerService : NotificationListenerService() {
     if ((flags and Notification.FLAG_ONGOING_EVENT) != 0) return
 
     val extras = sbn.notification.extras ?: return
-    val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
-    val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim().orEmpty()
-    val plainText = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
-    val subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim().orEmpty()
-    val body = buildString {
+    val title = stripInvisibleText(extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty())
+    val bigText = stripInvisibleText(extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty())
+    val plainText = stripInvisibleText(extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty())
+    val subText = stripInvisibleText(extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString().orEmpty())
+    val body = stripInvisibleText(buildString {
       if (bigText.isNotBlank()) append(bigText)
       if (plainText.isNotBlank() && !bigText.contains(plainText, ignoreCase = true)) {
         if (isNotBlank()) append(" ")
@@ -43,13 +44,15 @@ class FinanceNotificationListenerService : NotificationListenerService() {
       if (isBlank() && subText.isNotBlank()) {
         append(subText)
       }
-    }.trim()
+    })
     if (body.isBlank() || !looksLikeTransaction(title, body)) return
 
     try {
       val postedAt = sbn.postTime
+      if (!isSenderAllowed(this, title, sbn.packageName)) return
       val contentFingerprint = sha256("${sbn.packageName}|$title|$body")
       if (isRecentDuplicateFingerprint(contentFingerprint, postedAt)) return
+      val refToken = extractReferenceToken(body)
       val id = sha256("${sbn.packageName}|${sbn.key}|$postedAt|$title|$body")
       val item = JSONObject()
         .put("id", id)
@@ -58,18 +61,7 @@ class FinanceNotificationListenerService : NotificationListenerService() {
         .put("text", body.take(MAX_BODY_LENGTH))
         .put("postedAt", postedAt)
       updateCaptured(this) { current ->
-        val duplicate = (0 until current.length()).any { index ->
-          val existing = current.optJSONObject(index)
-          if (existing?.optString("id") == id) return@any true
-          val existingPkg = existing?.optString("packageName").orEmpty()
-          val existingTitle = existing?.optString("title").orEmpty()
-          val existingText = existing?.optString("text").orEmpty()
-          val existingAt = existing?.optLong("postedAt", 0L) ?: 0L
-          existingPkg == sbn.packageName &&
-            existingTitle == title.take(MAX_TITLE_LENGTH) &&
-            existingText == body.take(MAX_BODY_LENGTH) &&
-            kotlin.math.abs(postedAt - existingAt) < CONTENT_DEDUPE_WINDOW_MS
-        }
+        val duplicate = isDuplicateEntry(current, id, sbn.packageName, title, body, postedAt, refToken)
         if (duplicate) {
           current
         } else {
@@ -80,8 +72,10 @@ class FinanceNotificationListenerService : NotificationListenerService() {
           }
         }
       }
-    } catch (_: Exception) {
-      // Preserve the existing encrypted queue if it cannot be read or rewritten.
+    } catch (error: Exception) {
+      // Preserve the existing encrypted queue if it cannot be read or rewritten, but record diagnostic detail.
+      Log.w(TAG, "Failed to process captured notification", error)
+      recordLastCaptureError(this, error.message ?: error.javaClass.simpleName)
     }
   }
 
@@ -92,7 +86,20 @@ class FinanceNotificationListenerService : NotificationListenerService() {
     const val MAX_TITLE_LENGTH = 180
     const val MAX_BODY_LENGTH = 1600
     private const val KEY_ALIAS = "FinanceOS.NotificationCapture.AES"
+    private const val TAG = "FinanceNotifListener"
+    private const val LAST_CAPTURE_ERROR_KEY = "last_capture_error_v1"
     private const val CONTENT_DEDUPE_WINDOW_MS = 60_000L
+    private const val REF_DEDUPE_WINDOW_MS = 86_400_000L
+
+    private fun recordLastCaptureError(context: android.content.Context, message: String) {
+      try {
+        context.getSharedPreferences(PREFERENCES_NAME, android.content.Context.MODE_PRIVATE)
+          .edit()
+          .putString(LAST_CAPTURE_ERROR_KEY, message.take(240))
+          .apply()
+      } catch (_: Exception) {
+      }
+    }
     private val queueLock = Any()
     private val recentFingerprints = linkedMapOf<String, Long>()
 
@@ -170,21 +177,182 @@ class FinanceNotificationListenerService : NotificationListenerService() {
       return generator.generateKey()
     }
 
+    private const val SENDER_RULES_TRUSTED_KEY = "sms_trusted_senders_v2"
+    private const val SENDER_RULES_BLOCKED_KEY = "sms_blocked_senders_v2"
+    private const val SENDER_RULES_STRICT_KEY = "sms_strict_sender_verification_v2"
+
+    data class SenderRulesConfig(
+      val trustedSenders: List<String>,
+      val blockedSenders: List<String>,
+      val strictVerification: Boolean
+    )
+
+    private val knownFinancialSenderRegex = Regex(
+      "(HDFC|SBI|SBIPSG|ICICI|AXIS|KOTAK|PNB|BARODA|BOB(?:SMS|TXN|CRD|MSG)?|CANBNK|CANARA|INDUS|IDFC|YESB|FEDB|FEDERAL|UBOI|UNION|AUBANK|AUSMFB|BANDHN|BANDHAN|RBL|DBSBNK|SCBANK|HSBC|CITI|AMEX|AIRBNK|JIOBNK|IPPB|DOPBNK|IOB|MAHABK|UCOBNK|CSBBNK|KVB|PAYTM|PHONPE|PHONEPE|GPAY|AMZPAY|CRED|NPCI|BHIM|ZERODH|GROWWS|KFINMT|CAMS|BSESTM|NSEIND|NSDL|CDSL)",
+      RegexOption.IGNORE_CASE
+    )
+
+    fun normalizeSenderHeader(sender: String): String {
+      val upper = sender.trim().uppercase()
+      val dlt = Regex("^[A-Z]{2}-([A-Z0-9]{3,11})(?:-[STPG])?$").find(upper)?.groupValues?.getOrNull(1)
+      return dlt ?: upper.replace(Regex("[\\s\\-_]+"), "")
+    }
+
+    fun getSenderRules(context: android.content.Context): SenderRulesConfig {
+      val prefs = context.getSharedPreferences(PREFERENCES_NAME, android.content.Context.MODE_PRIVATE)
+      val trustedRaw = prefs.getString(SENDER_RULES_TRUSTED_KEY, "[]").orEmpty()
+      val blockedRaw = prefs.getString(SENDER_RULES_BLOCKED_KEY, "[]").orEmpty()
+      val strict = prefs.getBoolean(SENDER_RULES_STRICT_KEY, true)
+      return SenderRulesConfig(
+        trustedSenders = parseStringArray(trustedRaw),
+        blockedSenders = parseStringArray(blockedRaw),
+        strictVerification = strict
+      )
+    }
+
+    fun setSenderRules(
+      context: android.content.Context,
+      trustedJson: String,
+      blockedJson: String,
+      strictVerification: Boolean
+    ) {
+      context.getSharedPreferences(PREFERENCES_NAME, android.content.Context.MODE_PRIVATE)
+        .edit()
+        .putString(SENDER_RULES_TRUSTED_KEY, trustedJson)
+        .putString(SENDER_RULES_BLOCKED_KEY, blockedJson)
+        .putBoolean(SENDER_RULES_STRICT_KEY, strictVerification)
+        .apply()
+    }
+
+    private fun parseStringArray(json: String): List<String> = try {
+      val arr = JSONArray(json)
+      (0 until arr.length()).mapNotNull { arr.optString(it).trim().takeIf(String::isNotBlank) }
+    } catch (_: Exception) {
+      emptyList()
+    }
+
+    private fun matchesSenderToken(sender: String, normalized: String, rule: String): Boolean {
+      val clean = rule.trim().uppercase()
+      if (clean.isBlank()) return false
+      val normalizedRule = normalizeSenderHeader(clean)
+      return sender.trim().uppercase() == clean ||
+        normalized == normalizedRule ||
+        (normalizedRule.length >= 4 && normalized.contains(normalizedRule))
+    }
+
+    private val smsNotificationPackages = setOf(
+      "com.google.android.apps.messaging",
+      "com.samsung.android.messaging",
+      "com.android.mms",
+      "com.oneplus.mms",
+      "com.miui.mms"
+    )
+
+    private val ignoredChatBrowserPackages = setOf(
+      "com.whatsapp",
+      "com.whatsapp.w4b",
+      "org.telegram.messenger",
+      "org.telegram.plus",
+      "com.discord",
+      "com.Slack",
+      "com.facebook.orca",
+      "com.instagram.android",
+      "com.snapchat.android",
+      "com.google.android.gm",
+      "com.microsoft.office.outlook",
+      "com.android.chrome",
+      "org.mozilla.firefox",
+      "com.brave.browser",
+      "com.sec.android.app.sbrowser",
+      "com.microsoft.emmx",
+      "com.google.android.youtube"
+    )
+
+    fun isSenderAllowed(context: android.content.Context, sender: String, packageName: String): Boolean {
+      val rules = getSenderRules(context)
+      val normalized = normalizeSenderHeader(sender)
+      val pkg = packageName.trim()
+      if (rules.blockedSenders.any { matchesSenderToken(sender, normalized, it) || it.equals(pkg, ignoreCase = true) }) {
+        return false
+      }
+      if (rules.trustedSenders.any { matchesSenderToken(sender, normalized, it) || it.equals(pkg, ignoreCase = true) }) {
+        return true
+      }
+      if (pkg in ignoredChatBrowserPackages) {
+        return false
+      }
+      if (pkg != "android.sms" && pkg !in smsNotificationPackages) {
+        return true
+      }
+      if (!rules.strictVerification) {
+        val isPersonalMobile = Regex("^(?:\\+?91)?[6-9]\\d{9}$|^\\+?\\d{10,13}$").matches(normalized)
+        return !isPersonalMobile
+      }
+      return knownFinancialSenderRegex.containsMatchIn(sender) || knownFinancialSenderRegex.containsMatchIn(normalized)
+    }
+
+    fun extractReferenceToken(body: String): String? {
+      val match = Regex(
+        "(?:upi\\s*(?:ref(?:\\s*no\\.?)?|id|txn)?\\s*[:=\\-]?\\s*([A-Za-z0-9]{6,})|utr(?:\\s*no\\.?)?\\s*[:=\\-]?\\s*([A-Za-z0-9]{6,})|rrn\\s*[:=\\-]?\\s*([A-Za-z0-9]{6,})|ref(?:\\s*no\\.?)?\\s*[:=\\-#]?\\s*([A-Za-z0-9]{6,}))",
+        RegexOption.IGNORE_CASE
+      ).find(body)
+      return match?.groupValues?.drop(1)?.firstOrNull { it.isNotBlank() }?.lowercase()
+    }
+
+    fun isDuplicateEntry(
+      current: JSONArray,
+      id: String,
+      packageName: String,
+      title: String,
+      body: String,
+      postedAt: Long,
+      refToken: String?
+    ): Boolean {
+      val cleanTitle = title.take(MAX_TITLE_LENGTH)
+      val cleanBody = body.take(MAX_BODY_LENGTH)
+      return (0 until current.length()).any { index ->
+        val existing = current.optJSONObject(index) ?: return@any false
+        if (existing.optString("id") == id) return@any true
+        val existingText = existing.optString("text")
+        val existingAt = existing.optLong("postedAt", 0L)
+        if (!refToken.isNullOrBlank()) {
+          val existingRef = extractReferenceToken(existingText)
+          if (existingRef == refToken && kotlin.math.abs(postedAt - existingAt) < REF_DEDUPE_WINDOW_MS) {
+            return@any true
+          }
+        }
+        existing.optString("packageName") == packageName &&
+          existing.optString("title") == cleanTitle &&
+          existingText == cleanBody &&
+          kotlin.math.abs(postedAt - existingAt) < CONTENT_DEDUPE_WINDOW_MS
+      }
+    }
+
+    private val invisibleCharsRegex = Regex("[\\u034F\\u00AD\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF]+")
+
+    fun stripInvisibleText(input: String): String =
+      input
+        .replace(invisibleCharsRegex, "")
+        .replace(Regex("[ \\t]{2,}"), " ")
+        .replace(Regex("\\n{3,}"), "\n\n")
+        .trim()
+
     fun looksLikeTransaction(title: String, body: String): Boolean {
       val text = "$title $body".lowercase()
-      val hasAmount = Regex("(?:(?:₹|rs\\.?|inr)\\s*\\d|\\bby\\s+(?:rs\\.?\\s*)?\\d)", RegexOption.IGNORE_CASE).containsMatchIn(text)
+      val hasAmount = Regex(
+        "(?:(?:₹|rs\\.?|inr|\\$|€|£)\\s*\\d|\\d[\\d,]*(?:\\.\\d{1,2})?\\s*(?:₹|rs\\.?|inr)|\\b(?:by|for|of)\\s+(?:rs\\.?\\s*)?\\d)",
+        RegexOption.IGNORE_CASE
+      ).containsMatchIn(text)
       // Keep authentication codes and marketing alerts out of the local finance queue.
-      // Failed, pending, reversed, and due alerts are retained for review, but the JS parser
-      // still refuses to post them as completed ledger transactions.
       if (Regex(
           "\\b(otp|one.time.password|verification code|login code|payment request|request money|offer|discount|coupon|promotion|promo code|claim now|apply now|pre.approved|reward points|referral|refer a friend|refer and earn|refer now|refer bhim|invite friends?|gift voucher|prize|scratch card|spin and win|save up to|limited time|cashback awaits|win surprise|valid today only|expires today|enjoy up to|t&c apply|rate us on the experience|using code|keep your bank balance untouched)\\b",
           RegexOption.IGNORE_CASE
         ).containsMatchIn(text)
       ) {
         val hasHardTransactionMarker = Regex(
-          "\\b(debited|withdrawn|spent|upi\\s*ref|ref\\s*(?:no)?|utr|rrn|a/c|acct)\\b",
+          "\\b(debited|withdrawn|spent|upi\\s*ref|ref\\s*(?:no)?|utr|rrn)\\b",
           RegexOption.IGNORE_CASE
-        ).containsMatchIn(text)
+        ).containsMatchIn(text) && !Regex("\\b(otp|verification code|one.time.password|login code)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
         if (!hasHardTransactionMarker) return false
       }
 
@@ -192,16 +360,27 @@ class FinanceNotificationListenerService : NotificationListenerService() {
         !Regex("\\b(credited|deposited|received in)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
       ) return false
 
+      // Skip balance-only notifications unless an actual debit/credit movement occurred.
+      val hasSettledMovement = Regex(
+        "\\b(debit(?:ed)?|credit(?:ed)?|spent|received|withdrawn|deposited|refund(?:ed)?|reversed|paid|purchased|transferred)\\b",
+        RegexOption.IGNORE_CASE
+      ).containsMatchIn(text)
+      val looksBalanceOnly = Regex(
+        "\\b(available balance|avl\\.?\\s*bal|closing balance|clear balance|ledger balance|balance (?:is|as on))\\b",
+        RegexOption.IGNORE_CASE
+      ).containsMatchIn(text)
+      if (looksBalanceOnly && !hasSettledMovement) return false
+
       val hasFinanceContext = Regex(
-        "\\b(bank|account|a/c|acct|upi|vpa|wallet|credit card|debit card|card|loan|emi|deposit|investment|mutual fund|fixed deposit|statement|mandate|autopay|bill|transaction|payment|transfer|refund|balance|gpay|google pay|phonepe|paytm|bhim|cred|amazon pay|hdfc|sbi|icici|axis|kotak|neft|imps|rtgs|rupay|visa|mastercard|fastag)\\b",
+        "(hdfc|sbi|icici|axis|kotak|pnb|idfc|indus|yesb|federal|canara|union|au\\s*bank|paytm|gpay|google pay|phonepe|bhim|cred|amazon pay|\\b(?:bank|account|a/c|acct|upi|vpa|wallet|credit card|debit card|card|loan|emi|deposit|investment|mutual fund|fixed deposit|statement|mandate|autopay|bill|transaction|payment|transfer|refund|reversal|balance|neft|imps|rtgs|rupay|visa|mastercard|fastag|utr|rrn)\\b)",
         RegexOption.IGNORE_CASE
       ).containsMatchIn(text)
       val hasFinanceEvent = Regex(
-        "\\b(debit(?:ed)?|credit(?:ed)?|spent|received|withdrawn|deposited|refund(?:ed)?|paid|payment|transaction|purchase|sent|transfer(?:red)?|failed|declined|pending|initiated|processing|scheduled|reversed|due|statement|balance|charged|charge|emi|mandate|autopay)\\b",
+        "\\b(debit(?:ed)?|credit(?:ed)?|spent|received|withdrawn|deposited|refund(?:ed)?|reversed|paid|payment|transaction|purchase|sent|transfer(?:red)?|failed|declined|pending|initiated|processing|scheduled|due|statement|charged|charge|emi|mandate|autopay)\\b",
         RegexOption.IGNORE_CASE
       ).containsMatchIn(text)
 
-      return hasFinanceEvent && (hasAmount || hasFinanceContext)
+      return hasFinanceContext && hasFinanceEvent && hasAmount
     }
 
     fun sha256(value: String): String = MessageDigest.getInstance("SHA-256")
