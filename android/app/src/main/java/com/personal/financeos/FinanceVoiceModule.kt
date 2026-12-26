@@ -484,8 +484,32 @@ class FinanceVoiceModule(
     try {
       FinanceVoiceForegroundService.clearPendingUtterances(reactCtx)
       promise.resolve(true)
-    } catch (e: Exception) {
+    } catch (e: Throwable) {
       promise.reject("PENDING_VOICE_CLEAR_FAILED", e)
+    }
+  }
+
+  @ReactMethod
+  fun triggerOfflineVoicePackDownload(locale: String?, promise: Promise) {
+    try {
+      val resolvedLocale = if (!locale.isNullOrBlank()) locale else currentLocale
+      val triggered = PipeSpeechTranscriber.triggerOfflinePackDownload(reactCtx, resolvedLocale)
+      if (!triggered) {
+        try {
+          val settingsIntent = Intent("com.android.settings.VOICE_INPUT_SETTINGS").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          }
+          reactCtx.startActivity(settingsIntent)
+        } catch (_: Exception) {
+          val fallbackSettings = Intent(android.provider.Settings.ACTION_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          }
+          reactCtx.startActivity(fallbackSettings)
+        }
+      }
+      promise.resolve(true)
+    } catch (e: Exception) {
+      promise.reject("VOICE_PACK_SETUP_FAILED", e)
     }
   }
 
@@ -537,7 +561,7 @@ class FinanceVoiceModule(
               if (isContinuous && !isPaused) emitState("listening") else emitState("idle")
             }
           },
-          onUnsupportedOrError = { _msg ->
+          onUnsupportedOrError = { _errorCode, _msg ->
             mainHandler.post {
               if (isContinuous && !isPaused && !pipeUnsupported) {
                 pipeUnsupported = true

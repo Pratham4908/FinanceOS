@@ -164,6 +164,9 @@ export function scoreVoiceVsSmsMatch(
   if (voiceTx.source !== "voice") {
     return { score: 0, reasons: [], minutesApart: Number.POSITIVE_INFINITY, status: null };
   }
+  if (voiceTx.accountId && smsLike.accountId && voiceTx.accountId !== smsLike.accountId) {
+    return { score: 0, reasons: ["Different accounts"], minutesApart: Number.POSITIVE_INFINITY, status: null };
+  }
   if (!sameTransactionDirection(voiceTx.type, smsLike.type)) {
     return { score: 0, reasons: [], minutesApart: Number.POSITIVE_INFINITY, status: null };
   }

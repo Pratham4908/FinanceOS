@@ -6,10 +6,17 @@ export type Account = {
   id: string;
   name: string;
   institution: string;
+  accountNumber?: string;
   type: AccountType;
   balance: number;
+  currency?: string;
   connected: boolean;
+  archived?: boolean;
   lastSyncedAt?: string;
+  clientVersion?: number;
+  updatedAt?: string;
+  isDeleted?: boolean;
+  deletedAt?: string;
 };
 
 export type Transaction = {
@@ -17,6 +24,7 @@ export type Transaction = {
   accountId: string;
   destinationAccountId?: string;
   amount: number;
+  currency?: string;
   type: TransactionType;
   category: string;
   subcategory?: string;
@@ -28,6 +36,10 @@ export type Transaction = {
   date: string;
   source: "manual" | "sync" | "voice" | "demo" | "recurring";
   externalId?: string;
+  clientVersion?: number;
+  updatedAt?: string;
+  isDeleted?: boolean;
+  deletedAt?: string;
 };
 
 export type Asset = {

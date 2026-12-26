@@ -23,7 +23,9 @@ import {
   formatCurrency,
   formatCompactINR,
   formatDateIndian,
+  hasNonInrRecords,
   monthlyCashFlow,
+  parseLedgerDate,
 } from "@/lib/finance";
 import { useFinanceStore } from "@/lib/store";
 import { Transaction } from "@/lib/types";
@@ -35,6 +37,7 @@ import {
   suggestAccountForPaymentMethod,
 } from "@/lib/paymentAccounts";
 import { MessageCaptureSetupModal } from "@/components/MessageCaptureSetupModal";
+import { CurrencyNotice } from "@/components/CurrencyNotice";
 import {
   getStartupPermissionPromptState,
   markPermissionPromptHandled,
@@ -217,15 +220,21 @@ export default function Home() {
   useEffect(() => {
     if (accounts.length > 0) {
       if (!txAccountId || !accounts.some((a) => a.id === txAccountId)) {
-        setTxAccountId(suggestAccountForPaymentMethod(accounts, "UPI") || accounts[0].id);
+        setTxAccountId(suggestAccountForPaymentMethod(accounts, "UPI") || accounts[0]?.id || "");
       }
       if (!transferFromId || !accounts.some((a) => a.id === transferFromId)) {
-        setTransferFromId(accounts[0].id);
+        setTransferFromId(accounts[0]?.id || "");
       }
       if (!transferToId || transferToId === transferFromId) {
         const other = accounts.find((a) => a.id !== transferFromId);
         if (other) setTransferToId(other.id);
       }
+    } else {
+      setSelectedHomeTx(null);
+      setEditingHomeTx(null);
+      setSplitHomeTx(null);
+      setReceiptHomeTx(null);
+      setUndoToast(null);
     }
   }, [accounts, txAccountId, transferFromId, transferToId]);
 
@@ -304,12 +313,14 @@ export default function Home() {
     today.setHours(0, 0, 0, 0);
     const end = new Date(today);
     end.setDate(end.getDate() + 7);
+    end.setHours(23, 59, 59, 999);
     return recurring
       .filter((rule) => {
-        const due = new Date(rule.nextRun);
-        return rule.active && Number.isFinite(due.getTime()) && due >= today && due < end;
+        if (!rule.active || rule.type !== "expense") return false;
+        const due = parseLedgerDate(rule.nextRun);
+        return due !== null && due >= today && due <= end;
       })
-      .sort((a, b) => +new Date(a.nextRun) - +new Date(b.nextRun))
+      .sort((a, b) => +(parseLedgerDate(a.nextRun) ?? 0) - +(parseLedgerDate(b.nextRun) ?? 0))
       .slice(0, 3);
   }, [recurring]);
 
@@ -346,7 +357,11 @@ export default function Home() {
     };
 
     try {
-      await addTransaction(newTx);
+      const saved = await addTransaction(newTx);
+      if (!saved) {
+        showAlert("Not Saved", "This transaction may already be recorded. Check your ledger before trying again.");
+        return;
+      }
       triggerHaptic("success");
       setShowAddModal(false);
       setTxAmount("");
@@ -354,7 +369,7 @@ export default function Home() {
 
       // Trigger Undo Toast
       setUndoToast({
-        message: `${txType === "expense" ? "Expense" : "Income"} of ${formatINR(val)} saved`,
+        message: `${txType === "expense" ? "Expense" : "Income"} of ${hideBalances ? "••••••" : formatINR(val)} saved`,
         txId: newTx.id,
         snapshotTx: newTx,
         type: "add",
@@ -391,7 +406,7 @@ export default function Home() {
       setTransferNote("");
 
       setUndoToast({
-        message: `Transferred ${formatINR(val)} between accounts`,
+        message: `Transferred ${hideBalances ? "••••••" : formatINR(val)} between accounts`,
         type: "add",
       });
     } catch (e: any) {
@@ -484,6 +499,7 @@ export default function Home() {
           />
         }
       >
+        {hasNonInrRecords(accounts, holdings, transactions) && <CurrencyNotice />}
         <View style={s.screenshotHeaderRow}>
           <View style={s.headerGreeting}>
             <Text style={s.greetingText} numberOfLines={1}>{greeting}</Text>

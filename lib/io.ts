@@ -32,6 +32,7 @@ const TRANSACTION_COLUMNS = new Set([
   "tags",
   "receipturi",
   "source",
+    "currency",
 ]);
 
 function neutralizeFormulaInjection(raw: string): string {
@@ -44,7 +45,7 @@ function neutralizeFormulaInjection(raw: string): string {
 
 export function transactionsToCSV(ts: Transaction[]) {
   const header =
-    "id,date,type,amount,category,subcategory,merchant,accountId,destinationAccountId,paymentMethod,note,externalId,tags,receiptUri,source";
+    "id,date,type,amount,category,subcategory,merchant,accountId,destinationAccountId,paymentMethod,note,externalId,tags,receiptUri,source,currency";
   const esc = (v: unknown) => {
     const raw = Array.isArray(v) ? v.join(";") : String(v ?? "");
     const safe = neutralizeFormulaInjection(raw);
@@ -69,6 +70,7 @@ export function transactionsToCSV(ts: Transaction[]) {
         t.tags,
         t.receiptUri,
         t.source,
+          t.currency,
       ]
         .map(esc)
         .join(",")
@@ -105,7 +107,7 @@ export function parseCSVLine(line: string) {
 }
 
 /** Splits CSV text into logical records respecting quoted multi-line fields. */
-function splitCsvRecords(csv: string): string[] {
+export function splitCsvRecords(csv: string): string[] {
   const records: string[] = [];
   let cur = "";
   let quoted = false;
@@ -139,6 +141,7 @@ export function isSafeAttachmentUri(uri: unknown): boolean {
   if (typeof uri !== "string") return false;
   const trimmed = uri.trim();
   if (!trimmed) return true;
+  if (/^ref-note:[A-Za-z0-9._-]+$/i.test(trimmed)) return true;
   const lower = trimmed.toLowerCase();
   return (
     lower.startsWith("https://") ||
@@ -149,6 +152,19 @@ export function isSafeAttachmentUri(uri: unknown): boolean {
     lower.startsWith("data:application/pdf") ||
     lower.startsWith("assets/")
   );
+}
+
+function isValidTransferDestinations(row: {
+  type?: unknown;
+  accountId?: unknown;
+  destinationAccountId?: unknown;
+}): boolean {
+  if (row.type !== "transfer") return true;
+  const dest = typeof row.destinationAccountId === "string" ? row.destinationAccountId.trim() : "";
+  if (!dest) return false;
+  const src = typeof row.accountId === "string" ? row.accountId.trim() : "";
+  if (src && src === dest) return false;
+  return true;
 }
 
 export function csvToTransactions(csv: string): Partial<Transaction>[] {
@@ -209,7 +225,8 @@ export function csvToTransactions(csv: string): Partial<Transaction>[] {
       row.amount <= 0 ||
       typeof row.category !== "string" ||
       !row.category.trim() ||
-      (row.receiptUri !== undefined && !isSafeAttachmentUri(row.receiptUri))
+      (row.receiptUri !== undefined && !isSafeAttachmentUri(row.receiptUri)) ||
+      !isValidTransferDestinations(row)
     ) {
       continue;
     }
@@ -287,7 +304,8 @@ export function validateBackup(data: any): boolean {
       transaction.amount <= 0 ||
       typeof transaction.category !== "string" ||
       !transaction.category.trim() ||
-      !isSafeAttachmentUri(transaction.receiptUri)
+      !isSafeAttachmentUri(transaction.receiptUri) ||
+      !isValidTransferDestinations(transaction)
     ) {
       return false;
     }

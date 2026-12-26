@@ -1,9 +1,10 @@
-import {useMemo,useState}from"react";
-import{Platform,Pressable,ScrollView,StyleSheet,Text,View}from"react-native";
+import {useEffect,useMemo,useState}from"react";
+import{AppState,Platform,Pressable,ScrollView,StyleSheet,Text,View}from"react-native";
 import{Ionicons}from"@expo/vector-icons";
 import{useSafeAreaInsets}from"react-native-safe-area-context";
 import{ useTheme, ThemeColors }from"@/constants/theme";
-import{formatINR, isExpenseCashflowTransaction, isIncomeCashflowTransaction, parseLedgerDate}from"@/lib/finance";
+import{formatINR, hasNonInrRecords, isExpenseCashflowTransaction, isIncomeCashflowTransaction, parseLedgerDate, round2, summarizeCashflowPeriod}from"@/lib/finance";
+import { CurrencyNotice } from "@/components/CurrencyNotice";
 import{safeGoBack}from"@/lib/navigationBack";
 import{
   compareMonths,
@@ -24,6 +25,13 @@ export default function Reports(){
   const goals=useFinanceStore(s=>s.goals);
   const hideBalances=useFinanceStore(s=>s.hideBalances);
   const[month,setMonth]=useState(new Date());
+  const [today,setToday]=useState(()=>new Date().toDateString());
+  useEffect(()=>{
+    const refresh=()=>setToday(new Date().toDateString());
+    const timer=setInterval(refresh,60_000);
+    const sub=AppState.addEventListener("change",state=>{if(state==="active")refresh();});
+    return ()=>{clearInterval(timer);sub.remove();};
+  },[]);
   const[period,setPeriod]=useState<"daily"|"weekly"|"monthly"|"annual">("monthly");
   const[aiBrief,setAiBrief]=useState<FinancialReportBrief|null>(null);
   const[aiLoading,setAiLoading]=useState(false);
@@ -34,12 +42,17 @@ export default function Reports(){
     [transactions,month]
   );
 
-  const periodStats=useMemo(()=>{
-    const now=new Date();
+  const periodRange=useMemo(()=>{
+    const now=new Date(today);
     const start=new Date(now.getFullYear(),now.getMonth(),now.getDate(),0,0,0,0);
     const end=new Date(now.getFullYear(),now.getMonth(),now.getDate(),23,59,59,999);
     if(period==="weekly") start.setDate(start.getDate()-6);
     if(period==="annual") start.setMonth(0,1);
+    return {start,end};
+  },[period,today]);
+
+  const periodStats=useMemo(()=>{
+    const {start,end}=periodRange;
     const matching=transactions.filter((t)=>{
       const d=parseLedgerDate(t.date);
       if(!d)return false;
@@ -48,48 +61,46 @@ export default function Reports(){
       }
       return d.getTime()>=start.getTime()&&d.getTime()<=end.getTime();
     });
-    const incomeTxs=matching.filter((t)=>isIncomeCashflowTransaction(t));
-    const expenseTxs=matching.filter((t)=>isExpenseCashflowTransaction(t));
-    const income=incomeTxs.reduce((s,t)=>s+t.amount,0);
-    const expenses=expenseTxs.reduce((s,t)=>s+t.amount,0);
-    const savings=income-expenses;
+    const summary=summarizeCashflowPeriod(matching);
+    const income=summary.income;
+    const expenses=summary.expenses;
+    const savings=round2(income-expenses);
     const rate=income>0?((savings/income)*100):0;
-    const catTotals:Record<string,number>={};
-    const acctTotals:Record<string,number>={};
-    for(const t of expenseTxs){
-      const cat=t.category||"Other";
-      catTotals[cat]=(catTotals[cat]||0)+t.amount;
-      if(t.accountId)acctTotals[t.accountId]=(acctTotals[t.accountId]||0)+t.amount;
-    }
-    const categories=Object.entries(catTotals)
+    const categories=Object.entries(summary.byCategory)
       .sort((a,b)=>b[1]-a[1])
       .map(([category,amount])=>({
         category,
-        amount,
+        amount:round2(amount),
         percent:expenses>0?(amount/expenses)*100:0
       }));
-    const accountExpenses=Object.entries(acctTotals)
+    const accountExpenses=Object.entries(summary.byAccount)
       .sort((a,b)=>b[1]-a[1])
-      .map(([accountId,amount])=>({accountId,amount}));
+      .map(([accountId,amount])=>({accountId,amount:round2(amount)}));
+    const incomeCount=matching.filter((t)=>isIncomeCashflowTransaction(t)).length;
+    const expenseCount=matching.filter((t)=>isExpenseCashflowTransaction(t)).length;
     return{
       income,
       expenses,
       savings,
       rate,
       count:matching.length,
-      incomeCount:incomeTxs.length,
-      expenseCount:expenseTxs.length,
+      incomeCount,
+      expenseCount,
       categories,
       accountExpenses,
-      holdingsValue:holdings.reduce((s,h)=>s+(h.quantity*h.currentPrice),0),
-      goalsSaved:goals.reduce((s,g)=>s+g.current,0),
-      goalsTarget:goals.reduce((s,g)=>s+g.target,0),
+      holdingsValue:round2(holdings.reduce((s,h)=>s+(h.quantity*h.currentPrice),0)),
+      goalsSaved:round2(goals.reduce((s,g)=>s+g.current,0)),
+      goalsTarget:round2(goals.reduce((s,g)=>s+g.target,0)),
     };
-  },[transactions,period,month,holdings,goals]);
+  },[transactions,period,month,periodRange,holdings,goals]);
 
   const recurring=useMemo(
-    ()=>recurringExpenseTotal(transactions,month),
-    [transactions,month]
+    ()=>recurringExpenseTotal(
+      transactions,
+      month,
+      period==="monthly"?undefined:periodRange
+    ),
+    [transactions,month,period,periodRange]
   );
 
   const accountNames=useMemo(
@@ -161,7 +172,8 @@ export default function Reports(){
           </View>
         </View>
 
-        {/* PERIOD SWITCHER */}
+          {hasNonInrRecords(accounts, holdings, transactions) && <CurrencyNotice />}
+          {/* PERIOD SWITCHER */}
         <View style={s.periodBar}>
           {(["daily","weekly","monthly","annual"] as const).map((item)=>{
             const active=period===item;
@@ -386,7 +398,13 @@ export default function Reports(){
               Recurring expenses
             </Text>
             <Text style={s.recurringMeta}>
-              Money spent from recurring rules this month
+              {period==="daily"
+                ?"Money spent from recurring rules today"
+                :period==="weekly"
+                  ?"Money spent from recurring rules in the last 7 days"
+                  :period==="annual"
+                    ?"Money spent from recurring rules this year"
+                    :"Money spent from recurring rules this month"}
             </Text>
           </View>
 

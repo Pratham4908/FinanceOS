@@ -123,6 +123,20 @@ describe("month-end Savings transfers", () => {
     expect(useFinanceStore.getState().transactions.filter((transaction) => transaction.category === "Savings Sweep")).toHaveLength(1);
   });
 
+  it("records and reverses only the remaining portion of a partial sweep", async () => {
+    const month = new Date("2026-07-31T12:00:00Z");
+    await useFinanceStore.getState().sweepBudgetToSavings(month);
+    useFinanceStore.setState(state => ({
+      accounts: state.accounts.map(account => account.id === "checking" ? { ...account, balance: 25 } : account)
+    }));
+    const result = await useFinanceStore.getState().sweepBudgetToSavings(month);
+    expect(result.totalSwept).toBe(25);
+    const state = useFinanceStore.getState();
+    expect(state.savingsSweeps[0].totalSwept).toBe(75);
+    state.deleteTransaction(state.transactions[0].id);
+    expect(useFinanceStore.getState().savingsSweeps[0].totalSwept).toBe(50);
+  });
+
   it("rejects insufficient and same-account transfers without changing balances", async () => {
     await expect(useFinanceStore.getState().addTransfer("checking", "savings", 51)).rejects.toThrow("Insufficient balance");
     await expect(useFinanceStore.getState().addTransfer("checking", "checking", 10)).rejects.toThrow("must be different");

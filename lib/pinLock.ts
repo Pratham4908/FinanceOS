@@ -1,8 +1,12 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
 import { setAppLockEnabled } from "./appLock";
+import { withTimeout } from "./asyncTimeout";
+import { clearBalanceDriftAlerts } from "./balanceDrift";
+import { clearCloudEntityMappings, purgeCloudUserData } from "./cloud";
 import { clearNativeCapturedFinanceData } from "./financeNotificationCapture";
 import { wipeLegacyAdvisorConfig } from "./advisorConfig";
+import { beginDataReset, endDataReset } from "./realtimeStatus";
 import {
   clearAllSecureLedgerKeys,
   hmacSha256,
@@ -10,9 +14,18 @@ import {
   sha256Bytes,
   writeSecureLedger,
 } from "./secureLedgerStorage";
-import { resetCachedSmsSenderRules } from "./smsSenderRules";
-import { useFinanceStore } from "./store";
+import {
+  clearSmsSyncDiagnostics,
+  resetCachedSmsSenderRules,
+} from "./smsSenderRules";
+import {
+  useFinanceStore,
+  waitForPendingBackupSync,
+  waitForPendingTransactionSyncs,
+} from "./store";
+import { flushPendingPersists } from "./storeModules/persistence";
 import { supabase } from "./supabase";
+import { clearDeadLetterSyncQueue, clearSyncQueue } from "./syncQueue";
 import { clearPendingBackgroundVoiceUtterances } from "./voiceSchedule";
 
 const PIN_RECORD_KEY = "financeos_app_pin_hash_v1";
@@ -233,21 +246,21 @@ export async function clearAppPin(): Promise<void> {
 async function wipeLocalFileVaultDirectories(): Promise<void> {
   if (Platform.OS === "web") return;
   try {
-    const LegacyFS = require("expo-file-system/legacy");
-    const docDir = LegacyFS?.documentDirectory;
-    if (typeof docDir === "string" && docDir.length > 0 && typeof LegacyFS?.deleteAsync === "function") {
+    const FileSystem = require("expo-file-system");
+    const docDir = FileSystem?.documentDirectory;
+    if (typeof docDir === "string" && docDir.length > 0 && typeof FileSystem?.deleteAsync === "function") {
       for (const folder of ["vault", "receipts"]) {
         const target = `${docDir.replace(/\/$/, "")}/${folder}`;
-        await LegacyFS.deleteAsync(target, { idempotent: true }).catch(() => undefined);
+        await FileSystem.deleteAsync(target, { idempotent: true }).catch(() => undefined);
       }
     }
   } catch {
-    // ignore if expo-file-system/legacy is unavailable
+    // ignore if expo-file-system is unavailable
   }
   try {
-    const ModernFS = require("expo-file-system");
-    const docPath = ModernFS?.Paths?.document;
-    const Directory = ModernFS?.Directory;
+    const NextFS = require("expo-file-system/next");
+    const docPath = NextFS?.Paths?.document;
+    const Directory = NextFS?.Directory;
     if (docPath && typeof Directory === "function") {
       for (const folder of ["vault", "receipts"]) {
         const dir = new Directory(docPath, folder);
@@ -257,7 +270,7 @@ async function wipeLocalFileVaultDirectories(): Promise<void> {
       }
     }
   } catch {
-    // ignore if modern FileSystem API is unavailable
+    // ignore if expo-file-system/next is unavailable
   }
 }
 
@@ -288,61 +301,179 @@ function wipeWebStoragePrefixes(): void {
 }
 
 export async function deleteAccountAndWipeLocalData(): Promise<{ cloudDeleted: boolean; message: string }> {
-  let cloudDeleted = false;
-  if (supabase) {
-    let { data: sessionData } = await supabase.auth.getSession();
-    const expiresAtMs = sessionData?.session?.expires_at ? sessionData.session.expires_at * 1000 : 0;
-    if (sessionData?.session && expiresAtMs > 0 && expiresAtMs - Date.now() < 60_000) {
-      const refreshed = await supabase.auth.refreshSession().catch(() => null);
-      if (refreshed?.data?.session) {
-        sessionData = { session: refreshed.data.session };
+  beginDataReset();
+  try {
+    await waitForPendingTransactionSyncs().catch(() => undefined);
+    await waitForPendingBackupSync().catch(() => undefined);
+    await flushPendingPersists().catch(() => undefined);
+
+    let cloudDeleted = false;
+    if (supabase) {
+      let { data: sessionData } = await withTimeout(
+        supabase.auth.getSession(),
+        8000,
+        "Could not verify session before account deletion."
+      );
+      const expiresAtMs = sessionData?.session?.expires_at ? sessionData.session.expires_at * 1000 : 0;
+      if (sessionData?.session && expiresAtMs > 0 && expiresAtMs - Date.now() < 60_000) {
+        const refreshed = await withTimeout(supabase.auth.refreshSession(), 8000, "Session refresh timed out.").catch(() => null);
+        if (refreshed?.data?.session) {
+          sessionData = { session: refreshed.data.session };
+        }
+      }
+      if (sessionData?.session?.access_token) {
+        const { data, error } = await supabase.functions.invoke("delete-account");
+        if (error || data?.ok !== true) {
+          throw new Error(
+            error?.message || data?.error || "Could not complete cloud account deletion. Local data was preserved."
+          );
+        }
+        cloudDeleted = true;
+      }
+      try {
+        await supabase.auth.signOut();
+      } catch {
+        // ignore if user row already removed
       }
     }
-    if (sessionData?.session?.access_token) {
-      const { data, error } = await supabase.functions.invoke("delete-account");
-      if (error || data?.ok !== true) {
-        throw new Error(
-          error?.message || data?.error || "Could not complete cloud account deletion. Local data was preserved."
-        );
+
+    await clearCloudEntityMappings().catch(() => undefined);
+    useFinanceStore.getState().clearUserData();
+    await setAppLockEnabled(false).catch(() => undefined);
+    await clearAppPin();
+    await wipeLegacyAdvisorConfig();
+    await clearNativeCapturedFinanceData().catch(() => false);
+    await clearPendingBackgroundVoiceUtterances().catch(() => false);
+    resetCachedSmsSenderRules();
+    await clearAllSecureLedgerKeys().catch(() => undefined);
+    await wipeLocalFileVaultDirectories();
+    wipeWebStoragePrefixes();
+
+    const keys = await AsyncStorage.getAllKeys();
+    const appKeys = keys.filter(
+      (k) =>
+        k.startsWith("financeos") ||
+        k.startsWith("@financeos") ||
+        k.startsWith("finance-os") ||
+        k.startsWith("sb-")
+    );
+    if (appKeys.length) {
+      await AsyncStorage.multiRemove(appKeys);
+    }
+
+    return {
+      cloudDeleted,
+      message: cloudDeleted
+        ? "Your Supabase account and cloud financial records were permanently deleted, and this device was cleared."
+        : "Local FinanceOS data on this device was permanently wiped.",
+    };
+  } finally {
+    endDataReset();
+  }
+}
+
+const PRESERVED_SESSION_OR_SECURITY_KEYS = new Set([
+  PIN_RECORD_KEY,
+  "financeos_app_lock_enabled",
+  "financeos_app_lock_enabled_v1",
+  "finance-os-theme",
+  "financeos_theme",
+  "financeos_ledger_master_key_v1",
+  "financeos_message_setup_seen_v1",
+  "financeos_permission_prompt_build_v1",
+  "financeos_hidden_pages_v1",
+  "@financeos_custom_app_icon",
+  "@financeos_ambient_mood",
+]);
+
+/**
+ * Deletes all financial ledger records locally (and from Supabase if signed in)
+ * while keeping the user's account login, theme, and App Lock settings intact.
+ */
+export async function deleteAllFinancialData(): Promise<{ cloudCleared: boolean; message: string }> {
+  beginDataReset();
+  try {
+    await waitForPendingTransactionSyncs().catch(() => undefined);
+    await waitForPendingBackupSync().catch(() => undefined);
+    await flushPendingPersists().catch(() => undefined);
+    await clearCloudEntityMappings().catch(() => undefined);
+
+    let cloudCleared = false;
+    if (supabase) {
+      let { data: sessionData } = await withTimeout(
+        supabase.auth.getSession(),
+        8000,
+        "Could not check cloud session before deleting data."
+      );
+      const expiresAtMs = sessionData?.session?.expires_at ? sessionData.session.expires_at * 1000 : 0;
+      if (sessionData?.session && expiresAtMs > 0 && expiresAtMs - Date.now() < 60_000) {
+        const refreshed = await withTimeout(supabase.auth.refreshSession(), 8000, "Session refresh timed out.").catch(() => null);
+        if (refreshed?.data?.session) {
+          sessionData = { session: refreshed.data.session };
+        }
       }
-      cloudDeleted = true;
+      if (sessionData?.session?.user?.id) {
+        await purgeCloudUserData(sessionData.session.user.id);
+        cloudCleared = true;
+      }
     }
-    try {
-      await supabase.auth.signOut();
-    } catch {
-      // ignore if user row already removed
+
+    await clearSyncQueue().catch(() => undefined);
+    await clearDeadLetterSyncQueue().catch(() => undefined);
+    await clearBalanceDriftAlerts().catch(() => undefined);
+    await clearSmsSyncDiagnostics().catch(() => undefined);
+    await clearNativeCapturedFinanceData().catch(() => false);
+    await clearPendingBackgroundVoiceUtterances().catch(() => false);
+    resetCachedSmsSenderRules();
+    await wipeLocalFileVaultDirectories();
+
+    if (typeof window !== "undefined") {
+      try {
+        const storage = window.localStorage;
+        if (storage) {
+          const toRemove: string[] = [];
+          for (let i = 0; i < storage.length; i += 1) {
+            const k = storage.key(i);
+            if (
+              k &&
+              !k.startsWith("sb-") &&
+              !PRESERVED_SESSION_OR_SECURITY_KEYS.has(k) &&
+              (k.startsWith("financeos") || k.startsWith("@financeos") || k.startsWith("finance-os"))
+            ) {
+              toRemove.push(k);
+            }
+          }
+          for (const k of toRemove) {
+            storage.removeItem(k);
+          }
+        }
+      } catch {
+        // ignore storage errors
+      }
     }
+
+    const keys = await AsyncStorage.getAllKeys();
+    const dataKeys = keys.filter(
+      (k) =>
+        !k.startsWith("sb-") &&
+        !PRESERVED_SESSION_OR_SECURITY_KEYS.has(k) &&
+        (k.startsWith("financeos") || k.startsWith("@financeos") || k.startsWith("finance-os"))
+    );
+    if (dataKeys.length) {
+      await AsyncStorage.multiRemove(dataKeys);
+    }
+
+    await useFinanceStore.getState().resetAllFinancialData();
+
+    return {
+      cloudCleared,
+      message: cloudCleared
+        ? "All cloud and device financial data was permanently deleted. Your login account stays signed in."
+        : "All financial data on this device was permanently deleted.",
+    };
+  } finally {
+    endDataReset();
   }
-
-  useFinanceStore.getState().clearUserData();
-  await setAppLockEnabled(false).catch(() => undefined);
-  await clearAppPin();
-  await wipeLegacyAdvisorConfig();
-  await clearNativeCapturedFinanceData().catch(() => false);
-  await clearPendingBackgroundVoiceUtterances().catch(() => false);
-  resetCachedSmsSenderRules();
-  await clearAllSecureLedgerKeys().catch(() => undefined);
-  await wipeLocalFileVaultDirectories();
-  wipeWebStoragePrefixes();
-
-  const keys = await AsyncStorage.getAllKeys();
-  const appKeys = keys.filter(
-    (k) =>
-      k.startsWith("financeos") ||
-      k.startsWith("@financeos") ||
-      k.startsWith("finance-os") ||
-      k.startsWith("sb-")
-  );
-  if (appKeys.length) {
-    await AsyncStorage.multiRemove(appKeys);
-  }
-
-  return {
-    cloudDeleted,
-    message: cloudDeleted
-      ? "Your Supabase account and cloud financial records were permanently deleted, and this device was cleared."
-      : "Local FinanceOS data on this device was permanently wiped.",
-  };
 }
 
 export const FINANCEOS_PRIVACY_POLICY_SUMMARY = [

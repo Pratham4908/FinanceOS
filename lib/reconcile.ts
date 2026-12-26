@@ -1,4 +1,5 @@
-import {Account,Transaction} from "./types";
+import { chooseLatest } from "./syncQueue";
+import { Account, Transaction } from "./types";
 
 export type SyncRecord = {
   id:string;
@@ -117,12 +118,27 @@ function buildLogicalBuckets(
 export function reconcileTransactions(
   local:Transaction[],
   cloud:Transaction[],
-  cloudToLocalAccountId?:Map<string,string>
+  cloudToLocalAccountId?:Map<string,string>,
+  options?:{
+    pendingEditIds?:Set<string>;
+    pendingDeleteIds?:Set<string>;
+  }
 ){
+  const pendingEditIds=options?.pendingEditIds;
+  const pendingDeleteIds=options?.pendingDeleteIds;
+
   const remapAccountId=(rawId?:string)=>
     rawId && cloudToLocalAccountId?.get(String(rawId))
       ? cloudToLocalAccountId.get(String(rawId))!
       : rawId;
+
+  const accountsCompatible=(localAccId?:string,cloudAccId?:string)=>{
+    const remapped=remapAccountId(cloudAccId);
+    if(localAccId && remapped && String(localAccId)!==String(remapped)){
+      return false;
+    }
+    return true;
+  };
 
   const merged:Transaction[]=[];
   const duplicates:Transaction[]=[];
@@ -135,6 +151,11 @@ export function reconcileTransactions(
    * 1. EXACT ID MATCH
    * =========================================================
    */
+
+  const localById=new Map<string,Transaction>();
+  for(const t of local){
+    if(t?.id)localById.set(String(t.id),t);
+  }
 
   const cloudById=new Map<string,Transaction>();
 
@@ -155,6 +176,9 @@ export function reconcileTransactions(
    * Used for legacy/orphan cloud rows.
    */
 
+  const localByLogicalFingerprint=
+    buildLogicalBuckets(local);
+
   const cloudByLogicalFingerprint=
     buildLogicalBuckets(cloud);
 
@@ -169,6 +193,10 @@ export function reconcileTransactions(
   for(const localTx of local){
 
     const localId=String(localTx.id);
+
+    if(pendingDeleteIds?.has(localId)){
+      continue;
+    }
 
     /*
      * First priority: exact transaction ID.
@@ -186,57 +214,44 @@ export function reconcileTransactions(
 
       const resolvedAccountId=remapAccountId(exactCloud.accountId)??localTx.accountId;
       const resolvedDestId=remapAccountId(exactCloud.destinationAccountId)??localTx.destinationAccountId;
+      const localPending=pendingEditIds?.has(localId);
+      const localWins=
+        localPending ||
+        (
+          (localTx.clientVersion!==undefined || localTx.updatedAt!==undefined) &&
+          chooseLatest(localTx as any,exactCloud as any)===localTx
+        );
 
-      merged.push({
-        ...localTx,
-        ...exactCloud,
-
-        /*
-         * Local ID remains the application's identity.
-         */
-        id:localTx.id,
-
-        /*
-         * Never replace a valid local account with NULL or unmapped cloud UUID.
-         */
-        accountId:resolvedAccountId,
-        destinationAccountId:resolvedDestId,
-
-        date:
-          exactCloud.date ??
-          localTx.date,
-
-        merchant:
-          exactCloud.merchant ??
-          localTx.merchant,
-
-        category:
-          exactCloud.category ??
-          localTx.category,
-
-        note:
-          exactCloud.note ??
-          localTx.note,
-
-        paymentMethod:
-          exactCloud.paymentMethod ??
-          localTx.paymentMethod,
-
-        externalId:
-          exactCloud.externalId ??
-          localTx.externalId,
-
-        source:
-          localTx.source==="sync"
-            ? exactCloud.source
-            : localTx.source
-      });
+      merged.push(
+        localWins
+          ? {
+              ...exactCloud,
+              ...localTx,
+              id:localTx.id,
+              accountId:localTx.accountId??resolvedAccountId,
+              destinationAccountId:localTx.destinationAccountId??resolvedDestId,
+            }
+          : {
+              ...localTx,
+              ...exactCloud,
+              id:localTx.id,
+              accountId:resolvedAccountId,
+              destinationAccountId:resolvedDestId,
+              date:exactCloud.date??localTx.date,
+              merchant:exactCloud.merchant??localTx.merchant,
+              category:exactCloud.category??localTx.category,
+              note:exactCloud.note??localTx.note,
+              paymentMethod:exactCloud.paymentMethod??localTx.paymentMethod,
+              externalId:exactCloud.externalId??localTx.externalId,
+              source:localTx.source==="sync"?exactCloud.source:localTx.source,
+            }
+      );
 
       continue;
     }
 
     /*
-     * Second priority: logical fingerprint (ignoring differing externalIds).
+     * Second priority: logical fingerprint (same/compatible account, compatible externalIds).
      */
     const logicalKey=
       logicalFingerprint(localTx);
@@ -248,6 +263,7 @@ export function reconcileTransactions(
 
     const logicalCloud=candidates.find(c=>{
       if(matchedCloudIds.has(String(c.id)))return false;
+      if(!accountsCompatible(localTx.accountId,c.accountId))return false;
       if(
         localTx.externalId &&
         c.externalId &&
@@ -270,54 +286,38 @@ export function reconcileTransactions(
 
       const resolvedAccountId=remapAccountId(logicalCloud.accountId)??localTx.accountId;
       const resolvedDestId=remapAccountId(logicalCloud.destinationAccountId)??localTx.destinationAccountId;
+      const localPending=pendingEditIds?.has(localId);
+      const localWins=
+        localPending ||
+        (
+          (localTx.clientVersion!==undefined || localTx.updatedAt!==undefined) &&
+          chooseLatest(localTx as any,logicalCloud as any)===localTx
+        );
 
-      merged.push({
-        ...localTx,
-        ...logicalCloud,
-
-        /*
-         * IMPORTANT:
-         * Keep local ID because this is the ID
-         * used by the application.
-         */
-        id:localTx.id,
-
-        /*
-         * Preserve local account when cloud account
-         * is NULL or unmapped cloud UUID.
-         */
-        accountId:resolvedAccountId,
-        destinationAccountId:resolvedDestId,
-
-        date:
-          logicalCloud.date ??
-          localTx.date,
-
-        merchant:
-          logicalCloud.merchant ??
-          localTx.merchant,
-
-        category:
-          logicalCloud.category ??
-          localTx.category,
-
-        note:
-          logicalCloud.note ??
-          localTx.note,
-
-        paymentMethod:
-          logicalCloud.paymentMethod ??
-          localTx.paymentMethod,
-
-        externalId:
-          logicalCloud.externalId ??
-          localTx.externalId,
-
-        source:
-          localTx.source==="sync"
-            ? logicalCloud.source
-            : localTx.source
-      });
+      merged.push(
+        localWins
+          ? {
+              ...logicalCloud,
+              ...localTx,
+              id:localTx.id,
+              accountId:localTx.accountId??resolvedAccountId,
+              destinationAccountId:localTx.destinationAccountId??resolvedDestId,
+            }
+          : {
+              ...localTx,
+              ...logicalCloud,
+              id:localTx.id,
+              accountId:resolvedAccountId,
+              destinationAccountId:resolvedDestId,
+              date:logicalCloud.date??localTx.date,
+              merchant:logicalCloud.merchant??localTx.merchant,
+              category:logicalCloud.category??localTx.category,
+              note:logicalCloud.note??localTx.note,
+              paymentMethod:logicalCloud.paymentMethod??localTx.paymentMethod,
+              externalId:logicalCloud.externalId??localTx.externalId,
+              source:localTx.source==="sync"?logicalCloud.source:localTx.source,
+            }
+      );
 
       continue;
     }
@@ -341,7 +341,8 @@ export function reconcileTransactions(
       String(cloudTx.id);
 
     if(
-      matchedCloudIds.has(cloudId)
+      matchedCloudIds.has(cloudId) ||
+      pendingDeleteIds?.has(cloudId)
     ){
       continue;
     }
@@ -349,10 +350,11 @@ export function reconcileTransactions(
     const logicalKey=
       logicalFingerprint(cloudTx);
 
+    const localBucket=localByLogicalFingerprint.get(logicalKey) || [];
     const representedLocally=
-      local.some(
+      localBucket.some(
         localTx=>
-          logicalFingerprint(localTx)===logicalKey &&
+          accountsCompatible(localTx.accountId,cloudTx.accountId) &&
           !(
             localTx.externalId &&
             cloudTx.externalId &&
@@ -404,15 +406,8 @@ export function reconcileTransactions(
       old.id!==t.id
     ){
 
-      const localRecord=
-        local.find(
-          x=>x.id===old.id
-        );
-
-      const cloudRecord=
-        cloud.find(
-          x=>x.id===t.id
-        );
+      const localRecord=localById.get(String(old.id));
+      const cloudRecord=cloudById.get(String(t.id));
 
       if(
         localRecord &&
@@ -464,26 +459,114 @@ export function reconcileTransactions(
   };
 }
 
+function accountFullIdentityKey(a: Account): string {
+  return [
+    clean(a.name),
+    clean(a.type),
+    clean(a.institution),
+    clean((a as Account & { accountNumber?: string }).accountNumber),
+  ].join("|");
+}
+
+function accountStrongKey(a: Account): string {
+  return [clean(a.name), clean(a.type), clean(a.institution)].join("|");
+}
+
+function accountWeakKey(a: Account): string {
+  return [clean(a.name), clean(a.type)].join("|");
+}
+
+function indexUniqueAccounts(list: Account[]) {
+  const byFull = new Map<string, Account>();
+  const byStrong = new Map<string, Account | null>();
+  const byWeak = new Map<string, Account | null>();
+  const byNameOnly = new Map<string, Account | null>();
+
+  for (const acc of list) {
+    if (!acc) continue;
+    const fk = accountFullIdentityKey(acc);
+    if (!byFull.has(fk)) byFull.set(fk, acc);
+
+    const sk = accountStrongKey(acc);
+    byStrong.set(sk, byStrong.has(sk) ? null : acc);
+
+    const wk = accountWeakKey(acc);
+    byWeak.set(wk, byWeak.has(wk) ? null : acc);
+
+    const nk = clean(acc.name);
+    if (nk) {
+      byNameOnly.set(nk, byNameOnly.has(nk) ? null : acc);
+    }
+  }
+  return { byFull, byStrong, byWeak, byNameOnly };
+}
+
+function findUniqueCloudAccountMatch(
+  localAcc: Account,
+  cloudIndex: ReturnType<typeof indexUniqueAccounts>,
+  localIndex: ReturnType<typeof indexUniqueAccounts>,
+  cloudById: Map<string, Account>,
+  usedCloudIds?: Set<string>
+): Account | undefined {
+  const byId = cloudById.get(String(localAcc.id));
+  if (byId && (!usedCloudIds || !usedCloudIds.has(String(byId.id)))) return byId;
+
+  const fk = accountFullIdentityKey(localAcc);
+  const fullHit = cloudIndex.byFull.get(fk);
+  if (fullHit && (!usedCloudIds || !usedCloudIds.has(String(fullHit.id)))) return fullHit;
+
+  const sk = accountStrongKey(localAcc);
+  const strongHit = cloudIndex.byStrong.get(sk);
+  if (strongHit && (!usedCloudIds || !usedCloudIds.has(String(strongHit.id)))) return strongHit;
+
+  const wk = accountWeakKey(localAcc);
+  const weakLocalUnique = localIndex.byWeak.get(wk);
+  const weakCloudUnique = cloudIndex.byWeak.get(wk);
+  if (
+    weakLocalUnique &&
+    weakCloudUnique &&
+    (!usedCloudIds || !usedCloudIds.has(String(weakCloudUnique.id))) &&
+    (!localAcc.institution || !weakCloudUnique.institution || clean(localAcc.institution) === clean(weakCloudUnique.institution))
+  ) {
+    return weakCloudUnique;
+  }
+
+  const nk = clean(localAcc.name);
+  if (nk && localIndex.byNameOnly.get(nk) && cloudIndex.byNameOnly.get(nk)) {
+    const c = cloudIndex.byNameOnly.get(nk)!;
+    if (
+      (!usedCloudIds || !usedCloudIds.has(String(c.id))) &&
+      (!localAcc.type || !c.type || clean(localAcc.type) === clean(c.type)) &&
+      (!localAcc.institution || !c.institution || clean(localAcc.institution) === clean(c.institution))
+    ) {
+      return c;
+    }
+  }
+  return undefined;
+}
+
 export function buildCloudToLocalAccountIdMap(
   local: Account[],
   cloud: Account[]
 ): Map<string, string> {
-  const byId = new Map(cloud.map((x) => [String(x.id), x]));
-  const byName = new Map(
-    cloud
-      .filter((x) => x?.name)
-      .map((x) => [String(x.name).trim().toLowerCase(), x])
-  );
+  const cloudById = new Map(cloud.map((x) => [String(x.id), x]));
+  const cloudIndex = indexUniqueAccounts(cloud);
+  const localIndex = indexUniqueAccounts(local);
+  const usedCloudIds = new Set<string>();
   const map = new Map<string, string>();
   for (const localAccount of local) {
     const localId = String(localAccount.id);
-    let cloudAccount = byId.get(localId);
-    if (!cloudAccount) {
-      const nameKey = String(localAccount.name || "").trim().toLowerCase();
-      if (nameKey) cloudAccount = byName.get(nameKey);
-    }
+    const cloudAccount = findUniqueCloudAccountMatch(
+      localAccount,
+      cloudIndex,
+      localIndex,
+      cloudById,
+      usedCloudIds
+    );
     if (cloudAccount) {
-      map.set(String(cloudAccount.id), localId);
+      const cid = String(cloudAccount.id);
+      usedCloudIds.add(cid);
+      map.set(cid, localId);
     }
   }
   return map;
@@ -492,7 +575,11 @@ export function buildCloudToLocalAccountIdMap(
 export function reconcileAccounts(
   local: Account[],
   cloud: Account[],
-  options?: { preserveBalanceIds?: Set<string> }
+  options?: {
+    preserveBalanceIds?: Set<string>;
+    pendingAccountIds?: Set<string>;
+    pendingDeleteIds?: Set<string>;
+  }
 ){
   const byId = new Map(
     cloud.map(x=>[
@@ -500,78 +587,70 @@ export function reconcileAccounts(
       x
     ])
   );
-
-  const byName = new Map(
-    cloud
-      .filter(x=>x?.name)
-      .map(x=>[
-        String(x.name).trim().toLowerCase(),
-        x
-      ])
-  );
-
+  const cloudIndex = indexUniqueAccounts(cloud);
+  const localIndex = indexUniqueAccounts(local);
   const matchedCloudIds = new Set<string>();
+  const matchedLocalIds = new Set<string>();
 
-  const result = local.map(localAccount=>{
+  const result: Account[] = [];
+  for(const localAccount of local){
     const localId = String(localAccount.id);
-
-    let cloudAccount =
-      byId.get(localId);
-
-    if(!cloudAccount){
-      const nameKey =
-        String(localAccount.name||"")
-          .trim()
-          .toLowerCase();
-
-      if(nameKey){
-        cloudAccount = byName.get(nameKey);
-      }
+    if(options?.pendingDeleteIds?.has(localId)){
+      matchedLocalIds.add(localId);
+      continue;
     }
+
+    const cloudAccount = findUniqueCloudAccountMatch(
+      localAccount,
+      cloudIndex,
+      localIndex,
+      byId,
+      matchedCloudIds
+    );
 
     if(cloudAccount){
-      matchedCloudIds.add(
-        String(cloudAccount.id)
-      );
+      matchedCloudIds.add(String(cloudAccount.id));
+      matchedLocalIds.add(localId);
 
       const keepLocalBalance = options?.preserveBalanceIds?.has(localId);
+      const localPending = options?.pendingAccountIds?.has(localId);
+      const localWins =
+        localPending ||
+        (
+          (localAccount.clientVersion !== undefined || localAccount.updatedAt !== undefined) &&
+          chooseLatest(localAccount as any, cloudAccount as any) === localAccount
+        );
 
-      return {
-        ...localAccount,
-        ...cloudAccount,
-        id:localAccount.id,
-        balance: keepLocalBalance ? localAccount.balance : cloudAccount.balance,
-      };
+      if(localWins){
+        result.push({
+          ...cloudAccount,
+          ...localAccount,
+          id:localAccount.id,
+        });
+      }else{
+        result.push({
+          ...localAccount,
+          ...cloudAccount,
+          id:localAccount.id,
+          balance: keepLocalBalance ? localAccount.balance : cloudAccount.balance,
+        });
+      }
+      continue;
     }
 
-    return localAccount;
-  });
+    result.push(localAccount);
+  }
 
   for(const cloudAccount of cloud){
+    const cid = String(cloudAccount.id);
     if(
-      !matchedCloudIds.has(
-        String(cloudAccount.id)
-      ) &&
-      !local.some(localAccount=>{
-        const nameA =
-          String(localAccount.name||"")
-            .trim()
-            .toLowerCase();
-
-        const nameB =
-          String(cloudAccount.name||"")
-            .trim()
-            .toLowerCase();
-
-        return (
-          String(localAccount.id) ===
-            String(cloudAccount.id) ||
-          (!!nameA && nameA===nameB)
-        );
-      })
+      matchedCloudIds.has(cid) ||
+      matchedLocalIds.has(cid) ||
+      options?.pendingDeleteIds?.has(cid)
     ){
-      result.push(cloudAccount);
+      continue;
     }
+    result.push(cloudAccount);
   }
 
   return result;

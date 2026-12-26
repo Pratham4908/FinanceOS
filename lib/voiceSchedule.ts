@@ -55,6 +55,7 @@ type NativeBackgroundVoiceBridge = {
   removePendingVoiceUtterance?: (id: string) => Promise<boolean>;
   clearPendingVoiceUtterances: () => Promise<boolean>;
   getVoiceScheduleLogs: () => Promise<VoiceScheduleLogEntry[]>;
+  triggerOfflineVoicePackDownload?: (locale: string) => Promise<boolean>;
 };
 
 const nativeVoice = Platform.OS === "android"
@@ -95,17 +96,23 @@ export function validateListeningSchedule(schedule: Omit<VoiceListeningSchedule,
 export function isScheduleActiveAt(schedule: VoiceListeningSchedule, at = new Date()): boolean {
   if (!schedule.enabled) return false;
   const day = at.getDay();
-  if (!schedule.daysOfWeek.includes(day)) return false;
-
+  const prevDay = (day + 6) % 7;
   const nowMinutes = at.getHours() * 60 + at.getMinutes();
   const startMinutes = schedule.startHour * 60 + schedule.startMinute;
   const endMinutes = schedule.endHour * 60 + schedule.endMinute;
 
   if (startMinutes < endMinutes) {
-    return nowMinutes >= startMinutes && nowMinutes < endMinutes;
+    return schedule.daysOfWeek.includes(day) && nowMinutes >= startMinutes && nowMinutes < endMinutes;
   }
-  // Overnight window (e.g. 22:00 – 02:00)
-  return nowMinutes >= startMinutes || nowMinutes < endMinutes;
+  // Overnight window (e.g. Mon 22:00 -> Tue 02:00):
+  // evening leg belongs to schedule day; post-midnight leg belongs to previous weekday.
+  if (nowMinutes >= startMinutes) {
+    return schedule.daysOfWeek.includes(day);
+  }
+  if (nowMinutes < endMinutes) {
+    return schedule.daysOfWeek.includes(prevDay);
+  }
+  return false;
 }
 
 export async function ensurePostNotificationPermission(): Promise<boolean> {
@@ -257,6 +264,19 @@ export async function getVoiceScheduleLogs(): Promise<VoiceScheduleLogEntry[]> {
     return await nativeVoice.getVoiceScheduleLogs();
   } catch {
     return [];
+  }
+}
+
+export async function triggerOfflineVoicePackSetup(
+  language: VoiceLanguage | "auto" = "auto"
+): Promise<boolean> {
+  if (Platform.OS !== "android" || !nativeVoice?.triggerOfflineVoicePackDownload) {
+    return false;
+  }
+  try {
+    return await nativeVoice.triggerOfflineVoicePackDownload(localeForVoiceLanguage(language));
+  } catch {
+    return false;
   }
 }
 

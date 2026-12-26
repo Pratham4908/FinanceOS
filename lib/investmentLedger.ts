@@ -40,6 +40,22 @@ export function validateInvestmentTxn(t: Partial<InvestmentTxn>) {
   );
 }
 
+export function validHoldingInventory(txns: InvestmentTxn[]): boolean {
+  let quantity = 0;
+  const ordered = [...txns].sort((a, b) =>
+    new Date(a.date).getTime() - new Date(b.date).getTime() ||
+      (a.type === "buy" ? 0 : 1) - (b.type === "buy" ? 0 : 1) || a.id.localeCompare(b.id)
+  );
+  for (const txn of ordered) {
+    if (!Number.isFinite(new Date(txn.date).getTime()) ||
+      !Number.isFinite(txn.quantity) || txn.quantity < 0) return false;
+    if (txn.type === "buy") quantity += txn.quantity;
+    if (txn.type === "sell") quantity -= txn.quantity;
+    if (quantity < -0.00000001) return false;
+  }
+  return true;
+}
+
 /**
  * Replays all chronological ledger events for a single holding so edits and deletions
  * compute exact weighted-average cost (including brokerage/fees) without stale state drift.
@@ -52,7 +68,8 @@ export function replayHoldingTransactions(
     const ta = new Date(a.date).getTime();
     const tb = new Date(b.date).getTime();
     if (Number.isFinite(ta) && Number.isFinite(tb) && ta !== tb) return ta - tb;
-    return String(a.id).localeCompare(String(b.id));
+    return (a.type === "buy" ? 0 : 1) - (b.type === "buy" ? 0 : 1) ||
+      String(a.id).localeCompare(String(b.id));
   });
 
   let quantity = 0;

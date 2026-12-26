@@ -4,8 +4,10 @@ import {
   isIncomeCashflowTransaction,
   isSameLocalMonth,
   monthlyCashFlow,
+  parseLedgerDate,
   round2,
   safeNumber,
+  summarizeCashflowPeriod,
 } from "./finance";
 
 export type CategoryReport = {
@@ -47,15 +49,11 @@ function incomeTransaction(t: Transaction) {
 }
 
 export function monthlyReport(transactions: Transaction[], month = new Date()) {
+  const monthTxns = transactions.filter((t) => isSameMonth(t.date, month));
+  const summary = summarizeCashflowPeriod(monthTxns);
   const cf = monthlyCashFlow(transactions, month);
 
-  const byCategory = transactions
-    .filter((t) => isSameMonth(t.date, month) && expenseTransaction(t))
-    .reduce<Record<string, number>>((out, t) => {
-      out[t.category] = round2((out[t.category] || 0) + safeNumber(t.amount));
-      return out;
-    }, {});
-
+  const byCategory = summary.byCategory;
   const total = round2(Object.values(byCategory).reduce((sum, n) => sum + n, 0));
 
   const categories: CategoryReport[] = Object.entries(byCategory)
@@ -68,12 +66,7 @@ export function monthlyReport(transactions: Transaction[], month = new Date()) {
 
   const topCategories = categories.slice(0, 5).map((x) => [x.category, x.amount] as [string, number]);
 
-  const accountExpenses = transactions
-    .filter((t) => isSameMonth(t.date, month) && expenseTransaction(t))
-    .reduce<Record<string, number>>((out, t) => {
-      out[t.accountId] = round2((out[t.accountId] || 0) + safeNumber(t.amount));
-      return out;
-    }, {});
+  const accountExpenses = summary.byAccount;
 
   const savings = round2(cf.income - cf.expenses);
 
@@ -91,9 +84,9 @@ export function monthlyReport(transactions: Transaction[], month = new Date()) {
         amount: round2(amount),
       }))
       .sort((a, b) => b.amount - a.amount),
-    transactionCount: transactions.filter((t) => isSameMonth(t.date, month)).length,
-    incomeTransactionCount: transactions.filter((t) => isSameMonth(t.date, month) && incomeTransaction(t)).length,
-    expenseTransactionCount: transactions.filter((t) => isSameMonth(t.date, month) && expenseTransaction(t)).length,
+    transactionCount: monthTxns.length,
+    incomeTransactionCount: monthTxns.filter((t) => incomeTransaction(t)).length,
+    expenseTransactionCount: monthTxns.filter((t) => expenseTransaction(t)).length,
   };
 }
 
@@ -117,11 +110,22 @@ export function compareMonths(transactions: Transaction[], month = new Date()) {
   };
 }
 
-export function recurringExpenseTotal(transactions: Transaction[], month = new Date()) {
+export function recurringExpenseTotal(
+  transactions: Transaction[],
+  month = new Date(),
+  range?: { start: Date; end: Date }
+) {
   return round2(
     transactions
-      .filter((t) => isSameMonth(t.date, month) && expenseTransaction(t) && t.source === "recurring")
-      .reduce((sum, t) => sum + safeNumber(t.amount), 0)
+      .filter((t) => {
+        if (!expenseTransaction(t) || t.source !== "recurring") return false;
+        if (range) {
+          const d = parseLedgerDate(t.date);
+          return d !== null && d.getTime() >= range.start.getTime() && d.getTime() <= range.end.getTime();
+        }
+        return isSameMonth(t.date, month);
+      })
+      .reduce((sum, t) => sum + Math.abs(safeNumber(t.amount)), 0)
   );
 }
 

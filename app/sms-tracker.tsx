@@ -10,7 +10,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { showAlert } from "@/lib/dialog";
+import { showAlert, confirmAction } from "@/lib/dialog";
 import * as Clipboard from "expo-clipboard";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
@@ -18,6 +18,17 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme, ThemeColors } from "@/constants/theme";
 import { formatCurrency, formatINR } from "@/lib/finance";
 import { useFinanceStore } from "@/lib/store";
+import { pickTextFile } from "@/lib/fileTransfer";
+import {
+  BalanceDriftAlert,
+  getBalanceDriftAlerts,
+  resolveBalanceDriftAlert,
+} from "@/lib/balanceDrift";
+import {
+  diffStatementAgainstLedger,
+  importMissingStatementRows,
+  parseStatementTextOrCsv,
+} from "@/lib/statementImporter";
 import {
   composeNotificationText,
   stripInvisibleNotificationText,
@@ -86,10 +97,13 @@ export default function SMSTrackerScreen() {
     trustedSenders: [],
     blockedSenders: [],
     requireVerifiedSenderForAutoSync: true,
+    allowEmailAlertNotifications: false,
     updatedAt: "",
   });
   const [newTrustedSender, setNewTrustedSender] = useState("");
   const [newBlockedSender, setNewBlockedSender] = useState("");
+  const [balanceDriftAlerts, setBalanceDriftAlerts] = useState<BalanceDriftAlert[]>([]);
+  const [statementImporting, setStatementImporting] = useState(false);
   const [diagnostics, setDiagnostics] = useState<SmsSyncDiagnosticsSnapshot>({
     lastAttemptAt: null,
     lastSuccessfulSyncAt: null,
@@ -120,12 +134,14 @@ export default function SMSTrackerScreen() {
   );
 
   const loadRulesAndDiagnostics = useCallback(async () => {
-    const [rules, diag] = await Promise.all([
+    const [rules, diag, drifts] = await Promise.all([
       getSmsSenderRules(),
       getSmsSyncDiagnosticsSnapshot(),
+      getBalanceDriftAlerts(),
     ]);
     setSenderRules(rules);
     setDiagnostics(diag);
+    setBalanceDriftAlerts(drifts);
   }, []);
 
   useEffect(() => {
@@ -337,7 +353,13 @@ export default function SMSTrackerScreen() {
         showAlert("Already Recorded", `This transaction${alert.referenceNo ? ` (${alert.referenceNo})` : ""} is already saved in your ledger.${queueCleanupFailed ? " The captured alert remains in the review queue." : ""}`);
       } else {
         setImportedIds((prev) => new Set(prev).add(alert.id));
-        showAlert("Added to Ledger", `Saved ${alert.merchant} for ${formatINR(alert.amount)} in this app.${queueCleanupFailed ? " The captured alert remains in the review queue." : ""}`);
+        if (res.driftAlert) {
+          setBalanceDriftAlerts(await getBalanceDriftAlerts());
+        }
+        const driftNote = res.driftAlert
+          ? `\n\nBalance gap detected on ${res.driftAlert.accountName}: ₹${res.driftAlert.gapAmount.toLocaleString("en-IN")} (${res.driftAlert.direction === "missing_expense" ? "possible missed spend SMS" : "possible missed credit SMS"}). Review above.`
+          : "";
+        showAlert("Added to Ledger", `Saved ${alert.merchant} for ${formatINR(alert.amount)} in this app.${queueCleanupFailed ? " The captured alert remains in the review queue." : ""}${driftNote}`);
       }
     } catch (e: any) {
       showAlert("Import Error", e?.message || "Could not save transaction");
@@ -411,6 +433,95 @@ export default function SMSTrackerScreen() {
       if (pendingNotification?.id === id) setPendingNotification(null);
     } catch {
       showAlert("Alert not removed", "FinanceOS could not update the saved review queue. Try again.");
+    }
+  };
+
+  const handleResolveDrift = async (
+    alert: BalanceDriftAlert,
+    action: "record_missing" | "adjust_only" | "dismiss"
+  ) => {
+    const res = await resolveBalanceDriftAlert(alert.id, action);
+    setBalanceDriftAlerts(await getBalanceDriftAlerts());
+    if (!res.ok) {
+      showAlert("Review required", "The account is unavailable or its balance changed since this alert. Review the current balance and reconcile it against a recent bank statement.");
+      return;
+    }
+    if (res.ok && action === "record_missing") {
+      showAlert(
+        "Missing Transaction Recorded",
+        `Logged ${formatINR(alert.gapAmount)} (${alert.direction === "missing_expense" ? "expense" : "credit"}) on ${alert.accountName} so your balance matches ${formatINR(alert.reportedAvailableBalance)}.`
+      );
+    } else if (res.ok && action === "adjust_only") {
+      showAlert(
+        "Account Balance Calibrated",
+        `${alert.accountName} balance updated to match bank Avl Bal (${formatINR(alert.reportedAvailableBalance)}).`
+      );
+    }
+  };
+
+  const handleStatementRecoveryImport = async () => {
+    if (statementImporting) return;
+    if (accounts.length === 0) {
+      showAlert("Account Required", "Add your bank or card account first before importing a bank statement.");
+      return;
+    }
+    const chosenAccount =
+      (targetAccountId ? accounts.find((acc) => acc.id === targetAccountId) : undefined) ||
+      (accounts.length === 1 ? accounts[0] : undefined);
+    if (!chosenAccount) {
+      showAlert(
+        "Select Target Account First",
+        "Choose the bank/card account below under 'Fallback Account', then tap Bank Statement CSV Import so we only import missing transactions for that account."
+      );
+      return;
+    }
+
+    setStatementImporting(true);
+    try {
+      const raw = await pickTextFile();
+      if (!raw) return;
+
+      const rejected: string[] = [];
+      const parsedRows = parseStatementTextOrCsv(raw, (row, reason) => rejected.push(`Row ${row}: ${reason}`));
+      if (rejected.length) {
+        const proceed = await confirmAction({
+          title: "Statement rows need review",
+          message: `${rejected.length} row(s) could not be read. ${rejected.slice(0, 3).join("; ")}. Continue with readable rows?`,
+          confirmLabel: "Continue",
+        });
+        if (!proceed) return;
+      }
+      if (parsedRows.length === 0) {
+        showAlert(
+          "No Statement Rows Found",
+          "Upload a bank statement CSV/TSV (HDFC, SBI, ICICI, Axis, Kotak, etc.) with Date, Narration, Debit/Credit, or paste bank alert text."
+        );
+        return;
+      }
+
+      const diff = diffStatementAgainstLedger(parsedRows, transactions, chosenAccount.id);
+      if (diff.missingRows.length === 0) {
+        showAlert(
+          "All Caught Up",
+          `Checked ${diff.totalRows} statement entries for ${chosenAccount.name} — every transaction is already in your ledger (${diff.matchedExistingCount} matched).`
+        );
+        return;
+      }
+
+      const confirmed = await confirmAction({
+        title: `Recover ${diff.missingRows.length} Missed Transaction${diff.missingRows.length === 1 ? "" : "s"}?`,
+        message: `Account: ${chosenAccount.name}\nTotal rows in file: ${diff.totalRows}\nAlready saved from SMS/manual: ${diff.matchedExistingCount}\nNew missed-SMS entries to import: ${diff.missingRows.length}`,
+        confirmLabel: `Import ${diff.missingRows.length}`,
+      });
+      if (!confirmed) return;
+
+      const res = importMissingStatementRows(diff, chosenAccount.id);
+      showAlert(
+        "Statement Diff Complete",
+        `Imported ${res.importedCount} missing transaction(s) to ${chosenAccount.name}; skipped ${res.skippedDuplicates} already-recorded entry(s).`
+      );
+    } finally {
+      setStatementImporting(false);
     }
   };
 
@@ -550,6 +661,21 @@ export default function SMSTrackerScreen() {
                   value={senderRules.requireVerifiedSenderForAutoSync}
                   onValueChange={(value) => {
                     void saveSmsSenderRules({ requireVerifiedSenderForAutoSync: value }).then(setSenderRules);
+                  }}
+                  trackColor={{ false: colors.border, true: colors.primary }}
+                />
+              </View>
+              <View style={s.autoImportToggleRow}>
+                <View style={{ flex: 1, marginRight: 12 }}>
+                  <Text style={s.autoImportToggleTitle}>Capture bank email alerts (Gmail / Outlook)</Text>
+                  <Text style={s.autoImportToggleSub}>
+                    Recovers missed SMS using bank email notifications when Android Notification Access is enabled. Promotional emails and OTPs stay filtered.
+                  </Text>
+                </View>
+                <Switch
+                  value={senderRules.allowEmailAlertNotifications === true}
+                  onValueChange={(value) => {
+                    void saveSmsSenderRules({ allowEmailAlertNotifications: value }).then(setSenderRules);
                   }}
                   trackColor={{ false: colors.border, true: colors.primary }}
                 />
@@ -834,6 +960,81 @@ export default function SMSTrackerScreen() {
               </View>
             );
           })}
+        </View>
+
+        {/* Missed SMS Recovery: Balance Drift Alerts & Bank Statement Diff */}
+        {balanceDriftAlerts.length > 0 && (
+          <View style={[s.notificationPanel, { borderColor: "rgba(245, 158, 11, 0.45)", backgroundColor: colors.lightGold }]}>
+            <View style={s.notificationHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={[s.notificationTitle, { color: colors.amber }]}>
+                  Possible Missed SMS Detected ({balanceDriftAlerts.length})
+                </Text>
+                <Text style={s.notificationStatus}>
+                  Your latest bank Avl Bal differs from FinanceOS expected balance.
+                </Text>
+              </View>
+              <Ionicons name="warning-outline" size={21} color={colors.amber} />
+            </View>
+            {balanceDriftAlerts.map((drift) => (
+              <View key={drift.id} style={[s.notificationItem, { backgroundColor: colors.card }]}>
+                <View style={s.notificationItemHeading}>
+                  <Text style={s.notificationItemTitle}>{drift.accountName}</Text>
+                  <Text style={[s.notificationParsed, { color: drift.direction === "missing_expense" ? colors.rose : colors.green }]}>
+                    {drift.direction === "missing_expense" ? "-" : "+"}
+                    {formatCurrency(drift.gapAmount, hideBalances)} gap
+                  </Text>
+                </View>
+                <Text style={s.notificationRawText}>
+                  Expected after {drift.triggerMerchant || "last txn"}: {formatCurrency(drift.expectedBalance, hideBalances)} · Bank Avl Bal: {formatCurrency(drift.reportedAvailableBalance, hideBalances)}
+                </Text>
+                <View style={s.notificationButtons}>
+                  <Pressable
+                    style={s.notificationReviewButton}
+                    onPress={() => void handleResolveDrift(drift, "record_missing")}
+                  >
+                    <Text style={s.notificationReviewText}>Log Missing {formatINR(drift.gapAmount)}</Text>
+                  </Pressable>
+                  <Pressable
+                    style={s.notificationDismissButton}
+                    onPress={() => void handleResolveDrift(drift, "adjust_only")}
+                  >
+                    <Text style={s.notificationDismissText}>Calibrate Bal</Text>
+                  </Pressable>
+                  <Pressable
+                    style={s.notificationDismissButton}
+                    onPress={() => void handleResolveDrift(drift, "dismiss")}
+                  >
+                    <Text style={s.notificationDismissText}>Dismiss</Text>
+                  </Pressable>
+                </View>
+              </View>
+            ))}
+          </View>
+        )}
+
+        <View style={s.notificationPanel}>
+          <View style={s.notificationHeader}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.notificationTitle}>Missed an SMS? Recover from Bank Statement</Text>
+              <Text style={s.notificationStatus}>
+                Upload a CSV/TSV export from your bank (HDFC, SBI, ICICI, Axis, Kotak). FinanceOS matches UTRs/dates and imports only missed entries.
+              </Text>
+            </View>
+            <Ionicons name="document-text-outline" size={21} color={colors.primary} />
+          </View>
+          <Pressable
+            style={[s.notificationAction, statementImporting && { opacity: 0.6 }]}
+            disabled={statementImporting}
+            onPress={() => void handleStatementRecoveryImport()}
+            accessibilityRole="button"
+            accessibilityLabel="Import bank statement CSV to recover missed SMS transactions"
+          >
+            <Ionicons name="cloud-upload-outline" size={17} color={colors.primary} />
+            <Text style={s.notificationActionText}>
+              {statementImporting ? "Checking statement…" : "Import Bank Statement CSV"}
+            </Text>
+          </Pressable>
         </View>
 
         {/* Clipboard Detected Floating Banner */}

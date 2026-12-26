@@ -1,4 +1,4 @@
-import { isSameLocalMonth, parseLedgerDate, round2, safeNumber } from "./finance";
+import { isReversalTransaction, isSameLocalMonth, parseLedgerDate, resolveReversalTargetCategory, round2, safeNumber } from "./finance";
 import { MonthlySavingsSweep, Transaction } from "./types";
 
 export type UnusedBudgetAction = "carry_over" | "transfer_to_savings";
@@ -121,6 +121,8 @@ function monthKeyOf(date: Date): string {
 export function spendingByCategory(transactions: Transaction[], month = new Date()) {
   const gross: Record<string, number> = {};
   const refunds: Record<string, number> = {};
+  const expenseTxns: Transaction[] = [];
+  const genericReversals: Transaction[] = [];
 
   for (const t of transactions) {
     if (!isSameLocalMonth(t.date, month)) continue;
@@ -128,9 +130,22 @@ export function spendingByCategory(transactions: Transaction[], month = new Date
     const amt = Math.abs(safeNumber(t.amount));
     if (t.type === "expense" || t.type === "fee") {
       gross[cat] = (gross[cat] || 0) + amt;
+      expenseTxns.push(t);
     } else if (t.type === "refund") {
-      refunds[cat] = (refunds[cat] || 0) + amt;
+      if (isReversalTransaction(t) && (cat === "Reversal" || cat === "Reversal / Refund" || cat === "Other")) {
+        genericReversals.push(t);
+      } else {
+        refunds[cat] = (refunds[cat] || 0) + amt;
+      }
     }
+  }
+
+  for (const rev of genericReversals) {
+    const remaining = Object.fromEntries(
+      Object.entries(gross).map(([cat, amount]) => [cat, Math.max(0, amount - (refunds[cat] || 0))])
+    );
+    const target = resolveReversalTargetCategory(rev, expenseTxns, remaining);
+    if (target) refunds[target] = (refunds[target] || 0) + Math.abs(safeNumber(rev.amount));
   }
 
   const out: Record<string, number> = {};
@@ -205,9 +220,24 @@ export function budgetStatus(
       ? new Date(createdDate.getFullYear(), createdDate.getMonth(), 1)
       : null;
 
-    // Accumulate multi-month carry-over up to 12 prior months (starting at creation month if known,
-    // or 1 prior month for legacy budgets without createdAt) while skipping already-swept months.
-    const maxLookback = createdMonthStart ? 12 : 1;
+    // Legacy budgets without a creation date retain the one-month fallback.
+    const monthsDiff = createdMonthStart
+      ? Math.max(
+          0,
+          (month.getFullYear() - createdMonthStart.getFullYear()) * 12 +
+            (month.getMonth() - createdMonthStart.getMonth())
+        )
+      : 1;
+    const maxLookback = monthsDiff;
+    const transactionsByMonth = new Map<string, Transaction[]>();
+    for (const transaction of transactions) {
+      const date = parseLedgerDate(transaction.date);
+      if (!date) continue;
+      const key = monthKeyOf(date);
+      const bucket = transactionsByMonth.get(key) || [];
+      bucket.push(transaction);
+      transactionsByMonth.set(key, bucket);
+    }
     let runningCarry = 0;
     for (let offset = maxLookback; offset >= 1; offset--) {
       const targetMonth = new Date(month.getFullYear(), month.getMonth() - offset, 1);
@@ -220,7 +250,7 @@ export function budgetStatus(
         runningCarry = 0;
         continue;
       }
-      const mSpending = spendingByCategory(transactions, targetMonth);
+      const mSpending = spendingByCategory(transactionsByMonth.get(key) || [], targetMonth);
       const mSpent = spendingForBudgetCategory(mSpending, budget.category);
       runningCarry = round2(Math.max(0, safeNumber(budget.monthlyLimit) + runningCarry - mSpent));
     }

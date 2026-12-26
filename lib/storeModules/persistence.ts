@@ -2,6 +2,7 @@ import { AlertPreferences } from "../alerts";
 import { saveAccount, setCloudUserScope } from "../cloud";
 import { logger } from "../logger";
 import { getPrivateStorageKey, setPrivateStorageUserId } from "../privateStorage";
+import { isDataResetInProgress } from "../realtimeStatus";
 import { readSecureLedger, writeSecureLedger } from "../secureLedgerStorage";
 import { enqueueSync } from "../syncQueue";
 import { Account } from "../types";
@@ -25,8 +26,11 @@ export const getStorageKey = (uid?: string | null) => {
 export const getHiddenAccountBalancesKey = () =>
   `financeos_hidden_account_balances:${activeUserId || "local"}`;
 
-export const persistState = async (s: State) =>
-  writeSecureLedger(getStorageKey(), {
+const activePersistByKey = new Map<string, Promise<void>>();
+const pendingStateByKey = new Map<string, State>();
+
+function buildPersistedSnapshot(s: State) {
+  return {
     accounts: s.accounts,
     archivedAccounts: s.archivedAccounts || [],
     transactions: s.transactions,
@@ -52,7 +56,47 @@ export const persistState = async (s: State) =>
     subscriptionExpiry: s.subscriptionExpiry,
     lastAutoSyncTime: s.lastAutoSyncTime,
     hasCompletedOnboarding: s.hasCompletedOnboarding,
-  });
+  };
+}
+
+export const persistState = (s: State, force = false): Promise<void> => {
+  if (isDataResetInProgress() && !force) {
+    return Promise.resolve();
+  }
+  const storageKey = getStorageKey();
+  pendingStateByKey.set(storageKey, s);
+
+  const inFlight = activePersistByKey.get(storageKey);
+  if (inFlight) return inFlight;
+
+  let runner: Promise<void> | null = null;
+  runner = (async () => {
+    await Promise.resolve();
+    try {
+      while (pendingStateByKey.has(storageKey)) {
+        const latest = pendingStateByKey.get(storageKey)!;
+        pendingStateByKey.delete(storageKey);
+        await writeSecureLedger(storageKey, buildPersistedSnapshot(latest));
+      }
+    } finally {
+      if (runner && activePersistByKey.get(storageKey) === runner) {
+        activePersistByKey.delete(storageKey);
+      }
+    }
+  })();
+
+  activePersistByKey.set(storageKey, runner);
+  return runner;
+};
+
+export const flushPendingPersists = async (uid?: string | null): Promise<void> => {
+  const targetKey = getStorageKey(uid);
+  while (true) {
+    const inFlight = activePersistByKey.get(targetKey);
+    if (!inFlight) break;
+    await inFlight.catch(() => undefined);
+  }
+};
 
 export const patchById = <T extends { id: string }>(xs: T[], id: string, p: Partial<T>) =>
   xs.map((x) => (x.id === id ? { ...x, ...p } : x));

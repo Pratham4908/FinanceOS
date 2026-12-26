@@ -68,13 +68,14 @@ export function splitBillEqually(
     };
   }
 
-  const share = round2(safeTotal / participants.length);
+  const totalPaise = Math.round(safeTotal * 100);
+  const count = participants.length;
+  const basePaise = Math.floor(totalPaise / count);
+  const remainderPaise = totalPaise % count;
 
   const calculated: BillParticipant[] = participants.map((p, idx) => {
-    const amount =
-      idx === participants.length - 1
-        ? round2(safeTotal - share * (participants.length - 1))
-        : share;
+    const sharePaise = basePaise + (idx < remainderPaise ? 1 : 0);
+    const amount = round2(sharePaise / 100);
 
     return {
       ...p,

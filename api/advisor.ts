@@ -1,10 +1,13 @@
 // Server-side Vercel handler for FinanceOS Wealth Advisor, Executive Briefs, Insights, Voice & Receipt Scan.
 // Uses environment variables AI_API_KEY / AI_PROJECT_NUMBER (never committed to source control).
 
-const INTERACTIONS_ENDPOINT = "https://generativelanguage.googleapis.com/v1/interactions";
+const INTERACTIONS_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/interactions";
 const MODELS = ["gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-4-neon"] as const;
 const MAX_TEXT_BYTES = 32 * 1024;
 const MAX_MULTIMODAL_BYTES = 6 * 1024 * 1024;
+const TOTAL_UPSTREAM_BUDGET_MS = 20_000;
+const PER_MODEL_TIMEOUT_MS = 7_500;
+const AUTH_VERIFY_TIMEOUT_MS = 4_500;
 const ALLOWED_TASKS = new Set([
   "advisor_qa",
   "voice_parse",
@@ -45,6 +48,13 @@ function extractText(interaction: Record<string, unknown> | null): string | null
       .join("");
     if (text.trim()) return text;
   }
+  const outputs = Array.isArray(interaction.outputs) ? interaction.outputs : [];
+  for (let i = outputs.length - 1; i >= 0; i--) {
+    const out = outputs[i] as Record<string, unknown> | undefined;
+    if (out?.type === "text" && typeof out.text === "string" && out.text.trim()) {
+      return out.text;
+    }
+  }
   return null;
 }
 
@@ -59,10 +69,18 @@ export default async function handler(req: RequestLike, res: ResponseLike) {
     return res.status(503).json({ ok: false, error: "Advisor backend key not configured" });
   }
 
-  const body =
-    typeof req.body === "string"
-      ? (JSON.parse(req.body) as Record<string, unknown>)
-      : ((req.body as Record<string, unknown>) || {});
+  let body: Record<string, unknown>;
+  try {
+    body =
+      typeof req.body === "string"
+        ? (JSON.parse(req.body) as Record<string, unknown>)
+        : ((req.body as Record<string, unknown>) || {});
+  } catch {
+    return res.status(400).json({ ok: false, error: "Invalid JSON body" });
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return res.status(400).json({ ok: false, error: "Invalid JSON object payload" });
+  }
 
   const task = typeof body.task === "string" ? body.task : "";
   if (!ALLOWED_TASKS.has(task)) {
@@ -81,18 +99,23 @@ export default async function handler(req: RequestLike, res: ResponseLike) {
   const authHeader = Array.isArray(authHeaderRaw) ? authHeaderRaw[0] : authHeaderRaw;
 
   if (supabaseUrl && supabaseAnon && authHeader) {
+    const authController = new AbortController();
+    const authTimer = setTimeout(() => authController.abort(), AUTH_VERIFY_TIMEOUT_MS);
     try {
       const authCheck = await fetch(`${supabaseUrl.replace(/\/$/, "")}/auth/v1/user`, {
         headers: {
           apikey: supabaseAnon,
           Authorization: authHeader,
         },
+        signal: authController.signal,
       });
       if (!authCheck.ok) {
         return res.status(401).json({ ok: false, error: "Invalid authentication session" });
       }
     } catch {
       return res.status(502).json({ ok: false, error: "Could not verify authentication session" });
+    } finally {
+      clearTimeout(authTimer);
     }
   }
 
@@ -109,9 +132,15 @@ export default async function handler(req: RequestLike, res: ResponseLike) {
     }
   }
 
+  const overallDeadline = Date.now() + TOTAL_UPSTREAM_BUDGET_MS;
+
   for (const model of MODELS) {
+    const remainingMs = overallDeadline - Date.now();
+    if (remainingMs < 1_500) break;
+    const attemptTimeoutMs = Math.min(PER_MODEL_TIMEOUT_MS, remainingMs);
+
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 14_000);
+    const timer = setTimeout(() => controller.abort(), attemptTimeoutMs);
     try {
       const headers: Record<string, string> = {
         "content-type": "application/json",
@@ -127,7 +156,7 @@ export default async function handler(req: RequestLike, res: ResponseLike) {
         signal: controller.signal,
       });
 
-      if (upstream.status === 429 || upstream.status === 503 || upstream.status === 504) {
+      if (upstream.status === 429 || upstream.status === 404 || upstream.status === 503 || upstream.status === 504) {
         continue;
       }
       if (!upstream.ok) {
@@ -139,7 +168,16 @@ export default async function handler(req: RequestLike, res: ResponseLike) {
       if (!text) continue;
 
       const clean = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
-      const parsed = JSON.parse(clean);
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(clean);
+      } catch {
+        if (task === "advisor_qa" && clean) {
+          parsed = { summary: clean, recommendations: [], followUps: [] };
+        } else {
+          continue;
+        }
+      }
       return res.status(200).json({
         ok: true,
         model,

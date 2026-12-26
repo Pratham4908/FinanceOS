@@ -830,6 +830,7 @@ export default function FixedDepositsScreen() {
                 }}
                 accessibilityLabel="Fixed deposit maturity amount"
               />
+              <Text style={s.helperText}>Calculated amounts are estimates. Enter the bank's quoted maturity amount for an exact record.</Text>
               {startDate && maturityDate && maturityDate > startDate ? (
                 <Text style={s.helperText}>Term: {Math.max(1, Math.round((new Date(`${maturityDate}T00:00:00`).getTime() - new Date(`${startDate}T00:00:00`).getTime()) / (1000 * 60 * 60 * 24 * 30.4375)))} months</Text>
               ) : null}

@@ -1,4 +1,8 @@
 import * as Clipboard from "expo-clipboard";
+import {
+  BalanceDriftAlert,
+  recordBalanceDriftIfNeeded,
+} from "./balanceDrift";
 import { Account, Transaction, TransactionType } from "./types";
 import { createId } from "./id";
 import { useFinanceStore } from "./store";
@@ -452,8 +456,12 @@ function detectBankName(sender: string, lower: string, institutionHint?: string)
 }
 
 function accountMatchesTail(account: Account, tail: string): boolean {
-  return account.name.includes(tail) ||
-    (account as Account & { accountNumber?: string }).accountNumber?.endsWith(tail) === true;
+  const cleanTail = tail.trim();
+  if (!cleanTail) return false;
+  const acctNum = (account as Account & { accountNumber?: string }).accountNumber?.trim();
+  if (acctNum && acctNum.endsWith(cleanTail)) return true;
+  const escaped = cleanTail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?:^|[^0-9])${escaped}(?:$|[^0-9])`).test(account.name || "");
 }
 
 /**
@@ -471,13 +479,13 @@ export function inspectSmsMessage(
 ): SmsPipelineInspection {
   const sourceType = options?.sourceType ?? "manual_paste";
   const rules = options?.rules ?? getCachedSmsSenderRules();
+  const raw = composeNotificationText(text, sender, sourceType);
   const senderVerification = verifySmsSender(sender, {
     packageName: metadata?.packageName,
     rules,
     sourceType,
+    bodyHint: raw,
   });
-
-  const raw = composeNotificationText(text, sender, sourceType);
 
   if (senderVerification.blocked) {
     return {
@@ -1126,14 +1134,22 @@ export function resetClipboardCache(): void {
 export async function importParsedSMSAlert(
   alert: ParsedSMSAlert,
   targetAccountId?: string
-): Promise<{ success: boolean; transactionId: string; isDuplicate?: boolean }> {
+): Promise<{
+  success: boolean;
+  transactionId: string;
+  isDuplicate?: boolean;
+  driftAlert?: BalanceDriftAlert | null;
+}> {
+  if (alert.currency?.trim() && alert.currency.trim().toUpperCase() !== "INR") {
+    throw new Error(`This alert is in ${alert.currency}. FinanceOS totals use INR. Convert and record it manually after checking the exchange rate.`);
+  }
   const store = useFinanceStore.getState();
 
   if (
     alert.isDuplicate ||
     store.transactions.some(
       (t) =>
-        t.externalId === alert.externalId ||
+        Boolean(alert.externalId && t.externalId === alert.externalId) ||
         Boolean(
           alert.referenceNo &&
             (t.externalId === alert.referenceNo ||
@@ -1152,6 +1168,13 @@ export async function importParsedSMSAlert(
   }
 
   const account = resolveSmsImportAccount(store.accounts, alert, targetAccountId);
+  if (account.currency?.trim() && account.currency.trim().toUpperCase() !== "INR") {
+    throw new Error("This account uses a different currency. FinanceOS totals currently use INR.");
+  }
+  const accountBefore: Account = { ...account };
+  const hadPriorAccountTransactions = store.transactions.some(
+    (t) => t.accountId === account.id || t.destinationAccountId === account.id
+  );
   const resolvedType: TransactionType = alert.isReversal
     ? "refund"
     : alert.transactionType || alert.type;
@@ -1183,16 +1206,23 @@ export async function importParsedSMSAlert(
     externalId: alert.externalId || alert.referenceNo,
   };
 
-  await store.addTransaction(txn);
-  const saved = useFinanceStore
-    .getState()
-    .transactions.some((transaction) => transaction.externalId === txn.externalId || transaction.id === txn.id);
+  const saved = await store.addTransaction(txn);
   if (!saved) return { success: false, transactionId: txn.id, isDuplicate: true };
+
+  const driftAlert = await recordBalanceDriftIfNeeded({
+    accountBefore,
+    savedTransaction: txn,
+    reportedAvailableBalance: alert.availableBalance,
+    currency: alert.currency,
+    hadPriorAccountTransactions,
+    triggerReferenceNo: alert.referenceNo,
+  }).catch(() => null);
 
   return {
     success: true,
     transactionId: txn.id,
     isDuplicate: false,
+    driftAlert,
   };
 }
 

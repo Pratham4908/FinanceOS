@@ -11,7 +11,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme, ThemeColors } from "@/constants/theme";
-import { consolidatedNetWorth, formatINR, formatCompactINR, totalAssets as computeTotalAssets, totalLiabilities as computeTotalLiabilities } from "@/lib/finance";
+import { consolidatedNetWorth, formatINR, formatCompactINR, hasNonInrRecords, totalAssets as computeTotalAssets, totalLiabilities as computeTotalLiabilities } from "@/lib/finance";
+import { CurrencyNotice } from "@/components/CurrencyNotice";
 import { seriesChange, sortSnapshots } from "@/lib/networth";
 import { useFinanceStore } from "@/lib/store";
 
@@ -71,6 +72,7 @@ export default function NetWorthScreen() {
         </View>
       </View>
 
+      {hasNonInrRecords(accounts, holdings) && <CurrencyNotice />}
       {/* Hero Card */}
       <View style={s.hero}>
         <Text style={s.label}>TOTAL CONSOLIDATED NET WORTH</Text>

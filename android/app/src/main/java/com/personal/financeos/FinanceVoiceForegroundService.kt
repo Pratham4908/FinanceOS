@@ -10,8 +10,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.net.Uri
 import android.os.Build
 import android.os.IBinder
+import android.speech.SpeechRecognizer
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -22,6 +24,7 @@ class FinanceVoiceForegroundService : Service() {
   private var continuousDetector: ContinuousVoiceDetector? = null
   private var currentLocale = "en-IN"
   private var isPausedState = false
+  @Volatile private var consecutivePipeErrors = 0
 
   override fun onBind(intent: Intent?): IBinder? = null
 
@@ -76,6 +79,10 @@ class FinanceVoiceForegroundService : Service() {
           return START_NOT_STICKY
         }
         isPausedState = false
+        consecutivePipeErrors = 0
+        if (action == ACTION_START) {
+          resetSpeechCount(this)
+        }
         updateState(this, running = true, paused = false, error = null)
         if (!ensureForegroundNotification()) {
           setShouldRunInBackground(this, false)
@@ -120,8 +127,12 @@ class FinanceVoiceForegroundService : Service() {
   }
 
   private fun buildOngoingNotification(): Notification {
-    val openIntent = (packageManager.getLaunchIntentForPackage(packageName)
-      ?: Intent(this, MainActivity::class.java)).apply {
+    val openIntent = Intent(
+      Intent.ACTION_VIEW,
+      Uri.parse("financeos://voice-background"),
+      this,
+      MainActivity::class.java
+    ).apply {
       addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     }
     val openPending = PendingIntent.getActivity(
@@ -181,38 +192,67 @@ class FinanceVoiceForegroundService : Service() {
     if (continuousDetector?.isRunning() == true) return
     stopContinuousDetector()
 
-    val detector = ContinuousVoiceDetector(
-      context = this,
-      onSpeechSegment = { pcmBytes ->
-        incrementSpeechCount(this)
-        PipeSpeechTranscriber.transcribePcmSegment(
-          context = this,
-          locale = currentLocale,
-          pcmBytes = pcmBytes,
-          onResult = { text, _ ->
-            appendPendingUtterance(this, text, currentLocale)
-            if (!isPausedState) {
-              ensureForegroundNotification()
-            }
-          },
-          onNoMatch = {
-            // Silent ignore — mic stream keeps running seamlessly without any beep.
-          },
-          onUnsupportedOrError = { msg ->
-            updateState(this, running = true, paused = isPausedState, error = msg)
-          }
+    PipeSpeechTranscriber.checkPipeLocaleSupport(this, currentLocale) { resolvedLocale, fatalError ->
+      if (isPausedState) return@checkPipeLocaleSupport
+      if (resolvedLocale == null) {
+        isPausedState = true
+        stopContinuousDetector()
+        updateState(
+          this,
+          running = true,
+          paused = true,
+          error = fatalError ?: "Offline speech pack missing. Tap 'Install Speech Pack' or use Tap-to-Speak."
         )
-      },
-      onError = { errMsg ->
-        updateState(this, running = false, paused = false, error = errMsg)
+        ensureForegroundNotification()
+        return@checkPipeLocaleSupport
+      }
+
+      val activeLocale = resolvedLocale
+      val detector = ContinuousVoiceDetector(
+        context = this,
+        onSpeechSegment = { pcmBytes ->
+          incrementSpeechCount(this)
+          PipeSpeechTranscriber.transcribePcmSegment(
+            context = this,
+            locale = activeLocale,
+            pcmBytes = pcmBytes,
+            onResult = { text, _ ->
+              consecutivePipeErrors = 0
+              appendPendingUtterance(this, text, activeLocale)
+              if (!isPausedState) {
+                ensureForegroundNotification()
+              }
+            },
+            onNoMatch = {
+              consecutivePipeErrors = 0
+            },
+            onUnsupportedOrError = { errorCode, msg ->
+              consecutivePipeErrors += 1
+              val isFatalPackError =
+                errorCode == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ||
+                  errorCode == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED
+              if (isFatalPackError || consecutivePipeErrors >= 3) {
+                isPausedState = true
+                stopContinuousDetector()
+                updateState(this, running = true, paused = true, error = msg)
+                ensureForegroundNotification()
+              } else {
+                updateState(this, running = true, paused = isPausedState, error = msg)
+              }
+            }
+          )
+        },
+        onError = { errMsg ->
+          updateState(this, running = false, paused = false, error = errMsg)
+          stopEverything()
+        }
+      )
+
+      if (detector.start()) {
+        continuousDetector = detector
+      } else {
         stopEverything()
       }
-    )
-
-    if (detector.start()) {
-      continuousDetector = detector
-    } else {
-      stopEverything()
     }
   }
 
@@ -223,7 +263,9 @@ class FinanceVoiceForegroundService : Service() {
 
   private fun stopEverything() {
     isPausedState = false
+    consecutivePipeErrors = 0
     stopContinuousDetector()
+    resetSpeechCount(this)
     updateStateSync(this, running = false, paused = false, error = null)
     ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
     stopSelf()
@@ -315,6 +357,13 @@ class FinanceVoiceForegroundService : Service() {
 
     fun updateState(context: Context, running: Boolean, paused: Boolean, error: String?) {
       updateStateSync(context, running, paused, error)
+    }
+
+    private fun resetSpeechCount(context: Context) {
+      context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        .edit()
+        .putInt(KEY_SPEECH_EVENTS, 0)
+        .apply()
     }
 
     private fun incrementSpeechCount(context: Context) {

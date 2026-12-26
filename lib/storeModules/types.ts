@@ -11,6 +11,11 @@ export type Budget = {
   monthlyLimit: number;
   rollover: boolean;
   unusedAction?: "carry_over" | "transfer_to_savings";
+  createdAt?: string;
+  updatedAt?: string;
+  clientVersion?: number;
+  isDeleted?: boolean;
+  deletedAt?: string;
 };
 
 export type RecurringRule = {
@@ -24,6 +29,11 @@ export type RecurringRule = {
   frequency: "weekly" | "monthly" | "yearly";
   nextRun: string;
   active: boolean;
+  anchorDay?: number;
+  updatedAt?: string;
+  clientVersion?: number;
+  isDeleted?: boolean;
+  deletedAt?: string;
 };
 
 export type Holding = {
@@ -90,6 +100,8 @@ export type State = {
   deleteTransaction: (id: string) => void;
   refreshTransactions: () => Promise<void>;
   refreshAccounts: () => Promise<void>;
+  deleteTransactionsBatch?: (ids: string[]) => void;
+  updateTransactionsBatch?: (ids: string[], patch: Partial<Transaction>) => void;
   addAccount: (a: Account) => void;
   updateAccount: (id: string, p: Partial<Account>) => void;
   deleteAccount: (id: string) => boolean;
@@ -137,12 +149,13 @@ export type State = {
   refreshAlerts: () => Promise<void>;
   runAutomations: () => Promise<void>;
   importTransactions: (rows: Partial<Transaction>[]) => number;
-  importBackup: (data: any) => boolean;
+  importBackup: (data: any) => Promise<boolean>;
   addIncome: (id: string, n: number, c: string, m?: string, p?: string) => Promise<void>;
   addExpense: (id: string, n: number, c: string, m?: string, p?: string) => Promise<void>;
   addTransfer: (from: string, to: string, n: number, note?: string) => Promise<void>;
   payLiability: (liabilityId: string, accountId: string, amount: number) => void;
   clearUserData: () => void;
+  resetAllFinancialData: () => Promise<void>;
 };
 
 export type FinanceState = State;

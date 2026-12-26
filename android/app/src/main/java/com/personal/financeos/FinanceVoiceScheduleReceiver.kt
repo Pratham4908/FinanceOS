@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import org.json.JSONArray
@@ -70,9 +71,13 @@ class FinanceVoiceScheduleReceiver : BroadcastReceiver() {
 
   private fun postSchedulePromptNotification(context: Context, label: String) {
     FinanceVoiceForegroundService.createNotificationChannel(context)
-    val openIntent = (context.packageManager.getLaunchIntentForPackage(context.packageName)
-      ?: Intent(context, MainActivity::class.java)).apply {
-      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    val openIntent = Intent(
+      Intent.ACTION_VIEW,
+      Uri.parse("financeos://voice-background?autostart=1"),
+      context,
+      MainActivity::class.java
+    ).apply {
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     }
 
     val openPending = PendingIntent.getActivity(

@@ -12,11 +12,13 @@ export type NativeSenderRulesConfig = {
   trustedSenders: string[];
   blockedSenders: string[];
   strictVerification: boolean;
+  allowEmailAlerts?: boolean;
 };
 
 export type NativeCaptureDiagnostics = {
   capturedCount: number;
   strictVerification: boolean;
+  allowEmailAlerts?: boolean;
   trustedCount: number;
   blockedCount: number;
   encryptionHealthy: boolean;
@@ -29,6 +31,7 @@ type NativeFinanceNotificationCapture = {
   removeCapturedNotifications: (ids: string[]) => Promise<boolean>;
   clearCapturedData?: () => Promise<boolean>;
   setSenderRules?: (trustedJson: string, blockedJson: string, strictVerification: boolean) => Promise<boolean>;
+  setEmailAlertCapture?: (enabled: boolean) => Promise<boolean>;
   getSenderRules?: () => Promise<NativeSenderRulesConfig>;
   getSmsSyncDiagnostics?: () => Promise<NativeCaptureDiagnostics>;
 };
@@ -62,14 +65,19 @@ export async function removeCapturedFinanceNotifications(ids: string[]): Promise
 export async function setNativeSenderRules(
   trustedSenders: string[],
   blockedSenders: string[],
-  strictVerification: boolean
+  strictVerification: boolean,
+  allowEmailAlerts: boolean = false
 ): Promise<boolean> {
   if (!nativeCapture?.setSenderRules) return false;
-  return nativeCapture.setSenderRules(
+  const saved = await nativeCapture.setSenderRules(
     JSON.stringify(trustedSenders),
     JSON.stringify(blockedSenders),
     strictVerification
   );
+  if (typeof nativeCapture.setEmailAlertCapture === "function") {
+    await nativeCapture.setEmailAlertCapture(Boolean(allowEmailAlerts)).catch(() => false);
+  }
+  return saved;
 }
 
 export async function getNativeSenderRules(): Promise<NativeSenderRulesConfig | null> {

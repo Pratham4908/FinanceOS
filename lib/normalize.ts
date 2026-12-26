@@ -9,12 +9,15 @@ export function normalizeAccount(row: any) {
     id: String(row.id),
     name: row.name ?? "",
     institution: row.institution ?? "",
+    accountNumber: row.account_number_last4 ?? row.accountNumber ?? undefined,
     type: row.type ?? "bank",
     balance: safeNumber(row.balance),
     currency: row.currency ?? "INR",
     connected: !!row.connected,
     archived: Boolean(row.archived),
     lastSyncedAt: row.last_synced_at ?? row.lastSyncedAt,
+    clientVersion: row.client_version ?? row.clientVersion ?? undefined,
+    updatedAt: row.updated_at ?? row.updatedAt ?? undefined,
     isDeleted: Boolean(row.is_deleted ?? row.isDeleted),
     deletedAt: row.deleted_at ?? row.deletedAt ?? undefined,
   };
@@ -45,11 +48,16 @@ export function normalizeTransaction(row:any){
   paymentMethod:row.payment_method??row.paymentMethod,
   source:row.source??"sync",
   externalId:row.external_id??row.externalId,
+  clientVersion:row.client_version??row.clientVersion??undefined,
+  updatedAt:row.updated_at??row.updatedAt??undefined,
   isDeleted:Boolean(row.is_deleted??row.isDeleted),
   deletedAt:row.deleted_at??row.deletedAt??undefined,
  };
 }
 export function normalizeRecurring(row: any) {
+  const rawAnchor = row.anchor_day ?? row.anchorDay;
+  const anchorNum = Number(rawAnchor);
+  const anchorDay = Number.isInteger(anchorNum) && anchorNum >= 1 && anchorNum <= 31 ? anchorNum : undefined;
   return {
     ...row,
     id: String(row.id),
@@ -60,6 +68,9 @@ export function normalizeRecurring(row: any) {
     category: row.category ?? "Other",
     merchant: row.merchant ?? "",
     note: row.note ?? row.description,
+    anchorDay,
+    clientVersion: row.client_version ?? row.clientVersion ?? undefined,
+    updatedAt: row.updated_at ?? row.updatedAt ?? undefined,
     isDeleted: Boolean(row.is_deleted ?? row.isDeleted),
     deletedAt: row.deleted_at ?? row.deletedAt ?? undefined,
   };
@@ -81,6 +92,8 @@ export function normalizeBudget(row: any) {
     rollover: unusedAction === "carry_over",
     unusedAction,
     createdAt: row.created_at ?? row.createdAt ?? undefined,
+    clientVersion: row.client_version ?? row.clientVersion ?? undefined,
+    updatedAt: row.updated_at ?? row.updatedAt ?? undefined,
     isDeleted: Boolean(row.is_deleted ?? row.isDeleted),
     deletedAt: row.deleted_at ?? row.deletedAt ?? undefined,
   };
@@ -93,7 +106,11 @@ export function normalizeAsset(row:any){
   type:row.type??"other",
   purchaseValue:safeNumber(row.purchase_value??row.purchaseValue),
   currentValue:safeNumber(row.current_value??row.currentValue),
-  purchaseDate:row.purchase_date??row.purchaseDate??undefined
+  purchaseDate:row.purchase_date??row.purchaseDate??undefined,
+  clientVersion:row.client_version??row.clientVersion??undefined,
+  updatedAt:row.updated_at??row.updatedAt??undefined,
+  isDeleted:Boolean(row.is_deleted??row.isDeleted),
+  deletedAt:row.deleted_at??row.deletedAt??undefined,
  };
 }
 export function normalizeLiability(row:any){
@@ -102,7 +119,11 @@ export function normalizeLiability(row:any){
   id:String(row.id),
   name:String(row.name??"Liability"),
   originalAmount:safeNumber(row.original_amount??row.originalAmount),
-  outstandingAmount:safeNumber(row.outstanding_amount??row.outstandingAmount)
+  outstandingAmount:safeNumber(row.outstanding_amount??row.outstandingAmount),
+  clientVersion:row.client_version??row.clientVersion??undefined,
+  updatedAt:row.updated_at??row.updatedAt??undefined,
+  isDeleted:Boolean(row.is_deleted??row.isDeleted),
+  deletedAt:row.deleted_at??row.deletedAt??undefined,
  };
 }
 export function normalizeGoal(row:any){
@@ -112,7 +133,11 @@ export function normalizeGoal(row:any){
   name:String(row.name??"Goal"),
   target:safeNumber(row.target),
   current:safeNumber(row.current),
-  deadline:row.deadline??undefined
+  deadline:row.deadline??undefined,
+  clientVersion:row.client_version??row.clientVersion??undefined,
+  updatedAt:row.updated_at??row.updatedAt??undefined,
+  isDeleted:Boolean(row.is_deleted??row.isDeleted),
+  deletedAt:row.deleted_at??row.deletedAt??undefined,
  };
 }
 export function normalizeHolding(row:any){
@@ -125,7 +150,11 @@ export function normalizeHolding(row:any){
   averageCost:safeNumber(row.average_cost??row.averageCost),
   currentPrice:safeNumber(row.current_price??row.currentPrice),
   assetClass:row.asset_class??row.assetClass??"equity",
-  currency:row.currency??"INR"
+  currency:row.currency??"INR",
+  clientVersion:row.client_version??row.clientVersion??undefined,
+  updatedAt:row.updated_at??row.updatedAt??undefined,
+  isDeleted:Boolean(row.is_deleted??row.isDeleted),
+  deletedAt:row.deleted_at??row.deletedAt??undefined,
  };
 }
 
@@ -140,6 +169,10 @@ export function normalizeInvestmentTransaction(row:any){
   price:safeNumber(row.price),
   fees:safeNumber(row.fees),
   note:row.note??undefined,
+  clientVersion:row.client_version??row.clientVersion??undefined,
+  updatedAt:row.updated_at??row.updatedAt??undefined,
+  isDeleted:Boolean(row.is_deleted??row.isDeleted),
+  deletedAt:row.deleted_at??row.deletedAt??undefined,
  };
 }
 
@@ -161,6 +194,10 @@ export function normalizeFixedDeposit(row:any){
   payoutOption:row.payout_option??row.payoutOption??"cumulative",
   taxSaver80C:Boolean(row.tax_saver_80c??row.taxSaver80C),
   notes:row.notes??undefined,
+  clientVersion:row.client_version??row.clientVersion??undefined,
+  updatedAt:row.updated_at??row.updatedAt??undefined,
+  isDeleted:Boolean(row.is_deleted??row.isDeleted),
+  deletedAt:row.deleted_at??row.deletedAt??undefined,
  };
 }
 
@@ -173,6 +210,10 @@ export function normalizeSavingsSweep(row:any){
   totalSwept:safeNumber(row.total_swept??row.totalSwept),
   breakdown:Array.isArray(row.breakdown)?row.breakdown:[],
   destinationAccountId:String(row.destination_account_id??row.destinationAccountId??""),
+  clientVersion:row.client_version??row.clientVersion??undefined,
+  updatedAt:row.updated_at??row.updatedAt??undefined,
+  isDeleted:Boolean(row.is_deleted??row.isDeleted),
+  deletedAt:row.deleted_at??row.deletedAt??undefined,
  };
 }
 

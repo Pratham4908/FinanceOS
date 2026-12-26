@@ -1,5 +1,12 @@
 import { getPrivateStorageUserId } from "./privateStorage";
-import { loadSyncQueue, removeSyncOperation, SyncOperation, updateSyncOperation } from "./syncQueue";
+import { logger } from "./logger";
+import {
+  enqueueDeadLetterSync,
+  loadSyncQueue,
+  removeSyncOperations,
+  SyncOperation,
+  updateSyncOperation,
+} from "./syncQueue";
 import { supabase } from "./supabase";
 import { rememberExternalId } from "./idempotency";
 import {
@@ -13,6 +20,7 @@ import {
   deleteInvestmentTransaction as deleteCloudInvestmentTransaction,
   deleteLiability as deleteCloudLiability,
   deleteRecurring as deleteCloudRecurring,
+  deleteSavingsSweep as deleteCloudSavingsSweep,
   deleteTransaction as deleteCloudTransaction,
   rememberCloudAccountId,
   rememberCloudEntityId,
@@ -145,9 +153,9 @@ export function mapPayloadToDatabaseRow(
   const nowIso = new Date().toISOString();
   const base: Record<string, any> = {
     user_id: userId,
-    client_version: version,
     updated_at: nowIso,
   };
+  if (Number.isSafeInteger(version) && version > 0) base.client_version = version;
 
   if (UUID_REGEX.test(entityId)) {
     base.id = entityId;
@@ -159,8 +167,10 @@ export function mapPayloadToDatabaseRow(
         ...base,
         name: payload.name,
         institution: payload.institution ?? null,
+        account_number_last4: payload.accountNumber ?? payload.account_number_last4 ?? null,
         type: payload.type ?? "bank",
         balance: Number(payload.balance ?? 0),
+        currency: payload.currency ?? "INR",
         connected: Boolean(payload.connected),
         archived: Boolean(payload.archived),
         last_synced_at: payload.lastSyncedAt ?? nowIso,
@@ -200,6 +210,8 @@ export function mapPayloadToDatabaseRow(
           payload.unusedAction ??
           payload.unused_action ??
           (rollover ? "carry_over" : "transfer_to_savings"),
+        is_deleted: false,
+        deleted_at: null,
       };
     }
     case "holdings":
@@ -225,6 +237,7 @@ export function mapPayloadToDatabaseRow(
         frequency: payload.frequency ?? "monthly",
         next_run: payload.nextRun ?? payload.next_run ?? nowIso.slice(0, 10),
         active: payload.active !== false,
+        anchor_day: payload.anchorDay ?? payload.anchor_day ?? null,
       };
     case "investment_transactions":
       return {
@@ -348,6 +361,14 @@ async function processSyncQueueInternal(): Promise<EngineResult> {
 
   let processed = 0;
   let failed = 0;
+  let completed: string[] = [];
+  const markCompleted = async (id: string) => {
+    completed.push(id);
+    if (completed.length >= 50) {
+      await removeSyncOperations(completed);
+      completed = [];
+    }
+  };
 
   for (const op of orderedQueue) {
     if (getPrivateStorageUserId() && getPrivateStorageUserId() !== user.id) {
@@ -358,7 +379,10 @@ async function processSyncQueueInternal(): Promise<EngineResult> {
       const canonical = normalizeSyncEntity(op.entity);
       const table = tableFor(op.entity);
       if (!table || !canonical) {
-        await removeSyncOperation(op.id);
+        logger.warn(`Quarantining unsupported sync queue entity: ${op.entity}`);
+        await enqueueDeadLetterSync(op, `Unsupported sync entity: ${op.entity}`);
+        await markCompleted(op.id);
+        failed++;
         continue;
       }
 
@@ -367,13 +391,13 @@ async function processSyncQueueInternal(): Promise<EngineResult> {
           if (await resolveOptionalCloudId("transaction", op.entityId)) {
             await deleteCloudTransaction(op.entityId);
           }
-          await removeSyncOperation(op.id);
+          await markCompleted(op.id);
           processed++;
           continue;
         }
         await saveTransaction(op.payload);
         if (op.payload?.externalId) await rememberExternalId(op.payload.externalId);
-        await removeSyncOperation(op.id);
+        await markCompleted(op.id);
         processed++;
         continue;
       }
@@ -386,7 +410,7 @@ async function processSyncQueueInternal(): Promise<EngineResult> {
         } else {
           await saveCloudInvestmentTransaction(op.payload);
         }
-        await removeSyncOperation(op.id);
+        await markCompleted(op.id);
         processed++;
         continue;
       }
@@ -399,16 +423,18 @@ async function processSyncQueueInternal(): Promise<EngineResult> {
         } else {
           await saveCloudFixedDeposit(op.payload);
         }
-        await removeSyncOperation(op.id);
+        await markCompleted(op.id);
         processed++;
         continue;
       }
 
       if (canonical === "savings_sweeps") {
-        if (op.action !== "delete") {
+        if (op.action === "delete") {
+          await deleteCloudSavingsSweep(op.entityId, op.payload?.month);
+        } else {
           await saveCloudSavingsSweep(op.payload);
         }
-        await removeSyncOperation(op.id);
+        await markCompleted(op.id);
         processed++;
         continue;
       }
@@ -421,31 +447,37 @@ async function processSyncQueueInternal(): Promise<EngineResult> {
         } else {
           await saveCloudDocument(op.payload);
         }
-        await removeSyncOperation(op.id);
+        await markCompleted(op.id);
         processed++;
         continue;
       }
 
       if (canonical === "recurring" && op.action !== "delete") {
         await saveCloudRecurring(op.payload);
-        await removeSyncOperation(op.id);
+        await markCompleted(op.id);
         processed++;
         continue;
       }
 
       const singular = singularFor(canonical);
       if (op.action === "delete") {
-        const mappedId = await resolveOptionalCloudId(singular, op.entityId);
-        if (mappedId && UUID_REGEX.test(mappedId)) {
-          await softDeleteEntityByCanonical(canonical, op.entityId);
+        if (canonical === "accounts") {
+          await deleteCloudAccount(op.entityId, op.payload);
+        } else {
+          const mappedId = await resolveOptionalCloudId(singular, op.entityId);
+          if (mappedId && UUID_REGEX.test(mappedId)) {
+            await softDeleteEntityByCanonical(canonical, mappedId);
+          }
         }
-        await removeSyncOperation(op.id);
+        await markCompleted(op.id);
         processed++;
         continue;
       }
 
       const resolvedId = (await resolveOptionalCloudId(singular, op.entityId)) ?? op.entityId;
-      const row = mapPayloadToDatabaseRow(canonical, resolvedId, op.payload || {}, user.id, op.version);
+        // Queue versions are timestamps used for ordering, not database row revisions.
+        const revision = Number(op.payload?.clientVersion ?? op.payload?.client_version ?? 0);
+        const row = mapPayloadToDatabaseRow(canonical, resolvedId, op.payload || {}, user.id, revision);
 
       const query = row.id
         ? supabase.from(table).upsert(row).select("id").single()
@@ -461,7 +493,7 @@ async function processSyncQueueInternal(): Promise<EngineResult> {
         }
       }
 
-      await removeSyncOperation(op.id);
+      await markCompleted(op.id);
       processed++;
     } catch (e: any) {
       failed++;
@@ -472,6 +504,7 @@ async function processSyncQueueInternal(): Promise<EngineResult> {
     }
   }
 
+  if (completed.length) await removeSyncOperations(completed);
   return { processed, failed, offline: false };
 }
 

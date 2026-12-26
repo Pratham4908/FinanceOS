@@ -110,9 +110,26 @@ export type VoiceCommandExecutionResult = {
   updatedTransactionId?: string;
 };
 
-function findLatestVoiceOrRecentTransaction() {
+function transactionTimestamp(t: { date: string; updatedAt?: string }): number {
+  const d = new Date(t.date).getTime();
+  return Number.isFinite(d) ? d : 0;
+}
+
+function findLatestVoiceOrRecentTransaction(preferVoiceOnly = false) {
   const { transactions } = useFinanceStore.getState();
-  return transactions.find((t) => t.source === "voice") ?? transactions[0] ?? null;
+  if (!transactions.length) return null;
+  const sorted = transactions
+    .map((tx, idx) => ({ tx, idx, ts: transactionTimestamp(tx) }))
+    .sort((a, b) => {
+      if (b.ts !== a.ts) return b.ts - a.ts;
+      return a.idx - b.idx;
+    });
+
+  if (preferVoiceOnly) {
+    return sorted.find((entry) => entry.tx.source === "voice")?.tx ?? sorted[0]?.tx ?? null;
+  }
+
+  return sorted[0]?.tx ?? null;
 }
 
 export function executeVoiceCommand(command: ParsedVoiceCommand): VoiceCommandExecutionResult {
@@ -133,7 +150,7 @@ export function executeVoiceCommand(command: ParsedVoiceCommand): VoiceCommandEx
     };
   }
 
-  const target = findLatestVoiceOrRecentTransaction();
+  const target = findLatestVoiceOrRecentTransaction(command.type === "delete_last_voice");
   if (!target) {
     return {
       executed: false,

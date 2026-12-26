@@ -40,8 +40,16 @@ export type SmsSenderRules = {
   trustedSenders: string[];
   blockedSenders: string[];
   requireVerifiedSenderForAutoSync: boolean;
+  allowEmailAlertNotifications?: boolean;
   updatedAt: string;
 };
+
+export const EMAIL_ALERT_PACKAGES = new Set([
+  "com.google.android.gm",
+  "com.microsoft.office.outlook",
+  "com.yahoo.mobile.client.android.mail",
+  "com.samsung.android.email.provider",
+]);
 
 export type SmsSyncLogEntry = {
   id: string;
@@ -129,12 +137,17 @@ export const APPROVED_FINANCE_PACKAGES: Record<string, string> = {
   "com.google.android.apps.messaging": "Google Messages",
   "com.samsung.android.messaging": "Samsung Messages",
   "android.sms": "Device SMS",
+  "com.google.android.gm": "Gmail Bank Alerts",
+  "com.microsoft.office.outlook": "Outlook Bank Alerts",
+  "com.yahoo.mobile.client.android.mail": "Yahoo Mail Bank Alerts",
+  "com.samsung.android.email.provider": "Samsung Email Bank Alerts",
 };
 
 const DEFAULT_RULES: SmsSenderRules = {
   trustedSenders: [],
   blockedSenders: [],
   requireVerifiedSenderForAutoSync: true,
+  allowEmailAlertNotifications: false,
   updatedAt: new Date(0).toISOString(),
 };
 
@@ -180,6 +193,7 @@ export function verifySmsSender(
     packageName?: string;
     rules?: SmsSenderRules;
     sourceType?: "sms" | "notification" | "manual_paste" | "clipboard";
+    bodyHint?: string;
   }
 ): SmsSenderVerification {
   const rawSender = (sender || "").trim();
@@ -191,6 +205,7 @@ export function verifySmsSender(
     (rulesCache && rulesCacheUserId === activeUserId ? rulesCache : DEFAULT_RULES);
   const rules = effectiveRules;
   const packageName = options?.packageName;
+  const isEmailAppPackage = Boolean(packageName && EMAIL_ALERT_PACKAGES.has(packageName));
 
   if (rules.blockedSenders.some((entry) => matchesRuleToken(rawSender, normalized, entry))) {
     return {
@@ -202,6 +217,19 @@ export function verifySmsSender(
       dltEntityCode,
       matchedRule: "user_blocked_rule",
       reason: `Sender "${rawSender || "Unknown"}" is blocked by your sender rules.`,
+    };
+  }
+
+  if (isEmailAppPackage && rules.allowEmailAlertNotifications !== true) {
+    return {
+      trusted: false,
+      blocked: false,
+      trustLevel: "unverified",
+      rawSender,
+      normalizedSender: normalized,
+      dltEntityCode,
+      matchedRule: "email_capture_disabled",
+      reason: "Email bank-alert capture is off in Sender Rules.",
     };
   }
 
@@ -218,8 +246,14 @@ export function verifySmsSender(
     };
   }
 
+  const hintText = isEmailAppPackage && options?.bodyHint ? `${rawSender} ${options.bodyHint}` : rawSender;
+  const normalizedHint = normalizeSenderIdentifier(hintText);
   for (const entry of KNOWN_INSTITUTION_PATTERNS) {
-    if (entry.pattern.test(rawSender) || entry.pattern.test(normalized)) {
+    if (
+      entry.pattern.test(rawSender) ||
+      entry.pattern.test(normalized) ||
+      (isEmailAppPackage && (entry.pattern.test(hintText) || entry.pattern.test(normalizedHint)))
+    ) {
       return {
         trusted: true,
         blocked: false,
@@ -228,13 +262,22 @@ export function verifySmsSender(
         normalizedSender: normalized,
         dltEntityCode,
         institution: entry.institution,
-        matchedRule: `known_institution:${entry.institution}`,
-        reason: `Verified ${entry.institution} sender ID (${rawSender || normalized}).`,
+        matchedRule: isEmailAppPackage
+          ? `email_institution:${entry.institution}`
+          : `known_institution:${entry.institution}`,
+        reason: isEmailAppPackage
+          ? `Verified ${entry.institution} email transaction alert (${rawSender || normalized}).`
+          : `Verified ${entry.institution} sender ID (${rawSender || normalized}).`,
       };
     }
   }
 
-  if (packageName && packageName !== "android.sms" && APPROVED_FINANCE_PACKAGES[packageName]) {
+  if (
+    packageName &&
+    packageName !== "android.sms" &&
+    !isEmailAppPackage &&
+    APPROVED_FINANCE_PACKAGES[packageName]
+  ) {
     const appLabel = APPROVED_FINANCE_PACKAGES[packageName];
     return {
       trusted: true,
@@ -301,7 +344,8 @@ export async function syncSenderRulesToNative(rules: SmsSenderRules): Promise<vo
     await setNativeSenderRules(
       rules.trustedSenders,
       rules.blockedSenders,
-      rules.requireVerifiedSenderForAutoSync
+      rules.requireVerifiedSenderForAutoSync,
+      Boolean(rules.allowEmailAlertNotifications)
     );
   } catch {
     // Non-fatal in Jest / unsupported builds
@@ -326,6 +370,7 @@ export async function getSmsSenderRules(): Promise<SmsSenderRules> {
           ? data.blockedSenders.map((v) => String(v).trim()).filter(Boolean)
           : [],
         requireVerifiedSenderForAutoSync: data.requireVerifiedSenderForAutoSync !== false,
+        allowEmailAlertNotifications: data.allowEmailAlertNotifications === true,
         updatedAt: typeof data.updatedAt === "string" ? data.updatedAt : new Date().toISOString(),
       };
       rulesCache = normalized;
@@ -340,6 +385,7 @@ export async function getSmsSenderRules(): Promise<SmsSenderRules> {
         trustedSenders: native.trustedSenders,
         blockedSenders: native.blockedSenders,
         requireVerifiedSenderForAutoSync: native.strictVerification,
+        allowEmailAlertNotifications: native.allowEmailAlerts === true,
         updatedAt: new Date().toISOString(),
       };
       rulesCache = hydrated;
@@ -363,7 +409,15 @@ export function getCachedSmsSenderRules(): SmsSenderRules {
 }
 
 export async function saveSmsSenderRules(
-  updates: Partial<Pick<SmsSenderRules, "trustedSenders" | "blockedSenders" | "requireVerifiedSenderForAutoSync">>
+  updates: Partial<
+    Pick<
+      SmsSenderRules,
+      | "trustedSenders"
+      | "blockedSenders"
+      | "requireVerifiedSenderForAutoSync"
+      | "allowEmailAlertNotifications"
+    >
+  >
 ): Promise<SmsSenderRules> {
   const current = await getSmsSenderRules();
   const dedupeList = (list: string[]) =>
@@ -381,6 +435,8 @@ export async function saveSmsSenderRules(
     blockedSenders,
     requireVerifiedSenderForAutoSync:
       updates.requireVerifiedSenderForAutoSync ?? current.requireVerifiedSenderForAutoSync,
+    allowEmailAlertNotifications:
+      updates.allowEmailAlertNotifications ?? (current.allowEmailAlertNotifications === true),
     updatedAt: new Date().toISOString(),
   };
 

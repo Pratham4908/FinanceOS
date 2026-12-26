@@ -20,7 +20,9 @@ import {
   cashFlowForHolding,
   InvestmentTxn,
   replayHoldingTransactions,
+  validHoldingInventory,
 } from "@/lib/investmentLedger";
+import { formatCalendarDate, isCalendarDate } from "@/lib/fixedDeposits";
 import {useFinanceStore} from "@/lib/store";
 import {createId} from "@/lib/id";
 import {showAlert,confirmAction} from "@/lib/dialog";
@@ -31,6 +33,8 @@ const types:InvestmentTxn["type"][]=[
   "dividend",
   "fee"
 ];
+
+const localTradeTime=(date:Date)=>`${String(date.getHours()).padStart(2,"0")}:${String(date.getMinutes()).padStart(2,"0")}`;
 
 export default function InvestmentLedger(){
   const { colors, isLight } = useTheme();
@@ -63,8 +67,14 @@ export default function InvestmentLedger(){
   const [price,setPrice]=useState("");
   const [fees,setFees]=useState("0");
   const [note,setNote]=useState("");
+  const [eventDate,setEventDate]=useState(()=>formatCalendarDate(new Date()));
+  const [eventTime,setEventTime]=useState(()=>localTradeTime(new Date()));
+  const [opening,setOpening]=useState(false);
 
   const reset=()=>{
+    setOpening(false);
+    setEventDate(formatCalendarDate(new Date()));
+    setEventTime(localTradeTime(new Date()));
     setEditing(null);
     setHoldingId(holdings[0]?.id||"");
     setType("buy");
@@ -76,6 +86,9 @@ export default function InvestmentLedger(){
   };
 
   const openCreate=()=>{
+    setOpening(false);
+    setEventDate(formatCalendarDate(new Date()));
+    setEventTime(localTradeTime(new Date()));
     setEditing(null);
     setHoldingId(holdings[0]?.id||"");
     setType("buy");
@@ -87,6 +100,9 @@ export default function InvestmentLedger(){
   };
 
   const openEdit=(t:InvestmentTxn)=>{
+    setOpening(false);
+    setEventDate(formatCalendarDate(new Date(t.date)));
+    setEventTime(localTradeTime(new Date(t.date)));
     setEditing(t);
     setHoldingId(t.holdingId);
     setType(t.type);
@@ -97,10 +113,28 @@ export default function InvestmentLedger(){
     setShow(true);
   };
 
-  const recalculateHoldingFromLedger=(targetHoldingId:string,nextTxnsForHolding:InvestmentTxn[])=>{
+  const openOpening=(id:string)=>{
+    const holding=holdings.find(h=>h.id===id);
+    if (!holding) return;
+    setEditing(null);
+    setOpening(true);
+    setHoldingId(id);
+    setType("buy");
+    setQty(String(holding.quantity));
+    setPrice(String(holding.averageCost));
+    setFees("0");
+    setNote("Opening position");
+    setEventDate(formatCalendarDate(new Date()));
+    setEventTime(localTradeTime(new Date()));
+    setShow(true);
+  };
+
+  const recalculateHoldingFromLedger=(targetHoldingId:string,nextTxnsForHolding:InvestmentTxn[],forceRecalculate=false)=>{
     const latestHoldings=useFinanceStore.getState().holdings;
     const parent=latestHoldings.find(h=>h.id===targetHoldingId);
     if(!parent)return;
+    const hasTradeLot=nextTxnsForHolding.some(t=>t.type==="buy"||t.type==="sell");
+    if(!hasTradeLot && !forceRecalculate)return;
     const summary=replayHoldingTransactions(nextTxnsForHolding);
     updateHolding(parent.id,{
       quantity:summary.quantity,
@@ -116,6 +150,9 @@ export default function InvestmentLedger(){
 
     if(
       !holdingId||
+      !isCalendarDate(eventDate)||
+      eventDate>formatCalendarDate(new Date())||
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(eventTime)||
       !Number.isFinite(q)||
       (needsQty?q<=0:q<0)||
       !Number.isFinite(p)||
@@ -131,10 +168,35 @@ export default function InvestmentLedger(){
     }
 
     const currentTxns=useFinanceStore.getState().investmentTransactions;
+    const parent=holdings.find(h=>h.id===holdingId);
+    if (opening && (!parent || q!==parent.quantity || p!==parent.averageCost || f!==0 || type!=="buy")) {
+      showAlert("Opening position changed", "Keep the existing quantity and average cost, and enter the original purchase date.");
+      return;
+    }
+    const existingTrades=currentTxns.filter(t=>t.holdingId===holdingId && (t.type==="buy"||t.type==="sell"));
+    if (!opening && !existingTrades.length && (parent?.quantity || 0)>0 && (type==="buy"||type==="sell")) {
+      showAlert("Opening position required", "Record the existing position first so its quantity and cost are preserved.");
+      return;
+    }
+    const editedDate=editing?new Date(editing.date):null;
+    const date = editedDate && formatCalendarDate(editedDate)===eventDate && localTradeTime(editedDate)===eventTime
+      ? editing!.date : new Date(`${eventDate}T${eventTime}:00`).toISOString();
+    const candidate:InvestmentTxn = {
+      id:editing?.id || createId(), holdingId, type, date, quantity:q, price:p, fees:f,
+      note:note.trim()||undefined
+    };
+    const proposed=currentTxns.filter(t=>t.id!==editing?.id);
+    proposed.push(candidate);
+    const affected=new Set([holdingId, ...(editing ? [editing.holdingId] : [])]);
+    if ([...affected].some(id=>!validHoldingInventory(proposed.filter(t=>t.holdingId===id)))) {
+      showAlert("Invalid trade sequence", "A sale exceeds the available units at that date. Review the opening position and trade dates.");
+      return;
+    }
 
     if(editing){
       const updatedTxn:InvestmentTxn={
         ...editing,
+        date,
         holdingId,
         type,
         quantity:q,
@@ -146,6 +208,7 @@ export default function InvestmentLedger(){
         editing.id,
         {
           holdingId,
+          date,
           type,
           quantity:q,
           price:p,
@@ -153,27 +216,21 @@ export default function InvestmentLedger(){
           note:note.trim()||undefined
         }
       );
+      const editingWasTrade=editing.type==="buy"||editing.type==="sell";
       if(editing.holdingId!==holdingId){
         recalculateHoldingFromLedger(
           editing.holdingId,
-          currentTxns.filter(t=>t.id!==editing.id&&t.holdingId===editing.holdingId)
+          currentTxns.filter(t=>t.id!==editing.id&&t.holdingId===editing.holdingId),
+          editingWasTrade
         );
       }
       recalculateHoldingFromLedger(
         holdingId,
-        [...currentTxns.filter(t=>t.id!==editing.id&&t.holdingId===holdingId),updatedTxn]
+        [...currentTxns.filter(t=>t.id!==editing.id&&t.holdingId===holdingId),updatedTxn],
+        editingWasTrade || type==="buy" || type==="sell"
       );
     }else{
-      const createdTxn:InvestmentTxn={
-        id:createId(),
-        holdingId,
-        date:new Date().toISOString(),
-        type,
-        quantity:q,
-        price:p,
-        fees:f,
-        note:note.trim()||undefined
-      };
+      const createdTxn:InvestmentTxn=candidate;
       addInvestmentTransaction(createdTxn);
       recalculateHoldingFromLedger(
         holdingId,
@@ -193,10 +250,16 @@ export default function InvestmentLedger(){
     }).then((confirmed)=>{
       if(!confirmed)return;
       const currentTxns=useFinanceStore.getState().investmentTransactions;
+      if (!validHoldingInventory(currentTxns.filter(item=>item.id!==t.id && item.holdingId===t.holdingId))) {
+        showAlert("Event required", "Deleting this event would leave a later sale without enough units.");
+        return;
+      }
+      const deletingTradeLot=t.type==="buy"||t.type==="sell";
       deleteInvestmentTransaction(t.id);
       recalculateHoldingFromLedger(
         t.holdingId,
-        currentTxns.filter(item=>item.id!==t.id&&item.holdingId===t.holdingId)
+        currentTxns.filter(item=>item.id!==t.id&&item.holdingId===t.holdingId),
+        deletingTradeLot
       );
     });
   };
@@ -410,6 +473,12 @@ export default function InvestmentLedger(){
                 ))
               )}
 
+              {holding.quantity>0&&!transactions.some(t=>t.type==="buy"||t.type==="sell")&&(
+                <Pressable style={s.chip} onPress={()=>openOpening(holding.id)}>
+                  <Text style={s.chipText}>Record opening position</Text>
+                </Pressable>
+              )}
+
             </View>
           );
         })}
@@ -442,7 +511,7 @@ export default function InvestmentLedger(){
 
             <View style={s.row}>
               <Text style={s.sheetTitle}>
-                {editing
+                {opening ? "Opening position" : editing
                   ?"Edit investment event"
                   :"Investment event"}
               </Text>
@@ -464,7 +533,7 @@ export default function InvestmentLedger(){
               {holdings.map(h=>(
                 <Pressable
                   key={h.id}
-                  onPress={()=>setHoldingId(h.id)}
+                  onPress={()=>{if(!opening)setHoldingId(h.id);}}
                   style={[
                     s.chip,
                     holdingId===h.id&&s.active
@@ -491,7 +560,7 @@ export default function InvestmentLedger(){
               {types.map(t=>(
                 <Pressable
                   key={t}
-                  onPress={()=>setType(t)}
+                  onPress={()=>{if(!opening)setType(t);}}
                   style={[
                     s.chip,
                     type===t&&s.active
@@ -509,8 +578,24 @@ export default function InvestmentLedger(){
               ))}
             </ScrollView>
 
+            <Text style={s.fieldLabel}>Transaction date</Text>
+            <TextInput
+              value={eventDate}
+              onChangeText={setEventDate}
+              placeholder="YYYY-MM-DD"
+              placeholderTextColor={colors.muted}
+              style={s.input}
+            />
+            <TextInput
+              value={eventTime}
+              onChangeText={setEventTime}
+              placeholder="HH:mm"
+              placeholderTextColor={colors.muted}
+              style={s.input}
+            />
             <TextInput
               value={qty}
+              editable={!opening}
               onChangeText={setQty}
               keyboardType="decimal-pad"
               placeholder="Quantity"
@@ -520,6 +605,7 @@ export default function InvestmentLedger(){
 
             <TextInput
               value={price}
+              editable={!opening}
               onChangeText={setPrice}
               keyboardType="decimal-pad"
               placeholder="Price / dividend per unit ₹"
@@ -529,6 +615,7 @@ export default function InvestmentLedger(){
 
             <TextInput
               value={fees}
+              editable={!opening}
               onChangeText={setFees}
               keyboardType="decimal-pad"
               placeholder="Fees ₹"

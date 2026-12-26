@@ -17,6 +17,9 @@ async function withTimeout<T>(promise: PromiseLike<T>, ms: number, errorMessage:
   }
 }
 
+let verifiedUidCache: { uid: string | null; checkedAt: number } | null = null;
+const USER_VERIFY_CACHE_TTL_MS = 120_000;
+
 async function userId(){
 
   logger.info("FINANCE CLOUD USERID ENTERED");
@@ -30,6 +33,7 @@ async function userId(){
 
   logger.info("FINANCE CLOUD USERID BEFORE GET SESSION");
 
+  let sessionResult;
   try{
 
     const sessionPromise =
@@ -37,7 +41,7 @@ async function userId(){
 
     logger.info("FINANCE CLOUD GET SESSION PROMISE CREATED");
 
-    await withTimeout(
+    sessionResult = await withTimeout(
       sessionPromise,
       10000,
       "FINANCE GET SESSION TIMEOUT AFTER 10000MS"
@@ -50,6 +54,26 @@ async function userId(){
     logger.error("FINANCE CLOUD USERID GET SESSION FAILED");
 
     throw error;
+  }
+
+  const sessionUid = sessionResult?.data?.session?.user?.id ?? null;
+  if (!sessionUid) {
+    verifiedUidCache = null;
+    return null;
+  }
+
+  const expiresAtMs = sessionResult?.data?.session?.expires_at
+    ? sessionResult.data.session.expires_at * 1000
+    : 0;
+  const sessionStillValid = !expiresAtMs || expiresAtMs - Date.now() > 15_000;
+  if (
+    sessionStillValid &&
+    verifiedUidCache &&
+    verifiedUidCache.uid === sessionUid &&
+    Date.now() - verifiedUidCache.checkedAt < USER_VERIFY_CACHE_TTL_MS
+  ) {
+    logger.info("FINANCE CLOUD USERID RETURNED");
+    return sessionUid;
   }
 
   logger.info("FINANCE CLOUD USERID BEFORE GET USER");
@@ -88,6 +112,8 @@ async function userId(){
   const uid =
     result.data?.user?.id??null;
 
+  verifiedUidCache = uid ? { uid, checkedAt: Date.now() } : null;
+
   logger.info("FINANCE CLOUD USERID RETURNED");
 
   return uid;
@@ -107,7 +133,21 @@ let cloudUserScope:string|null=null;
 export function setCloudUserScope(userId:string|null){
   if(cloudUserScope===userId && userId!==null)return;
 
+  verifiedUidCache=null;
   cloudUserScope=userId;
+  cloudAccountIds.clear();
+  cloudEntityIds.clear();
+  cloudEntityIdsHydrated=false;
+  pendingHydrationPromise=null;
+}
+
+export async function clearCloudEntityMappings(){
+  try{
+    await persistChain;
+  }catch{
+    // Ignore stale persist chain failure before clearing mappings
+  }
+  verifiedUidCache=null;
   cloudAccountIds.clear();
   cloudEntityIds.clear();
   cloudEntityIdsHydrated=false;
@@ -271,6 +311,12 @@ export async function resolveCloudEntityId(
   );
 }
 
+async function existingCloudId(entity: string, id: unknown): Promise<string | null> {
+  if (!id) return null;
+  try { return await resolveCloudEntityId(entity, String(id)); }
+  catch { return null; }
+}
+
 function normalizeDate(value:any){
   if(!value)return null;
 
@@ -320,32 +366,59 @@ export async function saveAccount(account:any){
    */
   let cloudId:string|undefined;
 
+  const accountName=String(account?.name||"Account").trim();
+  const accountType=String(account?.type||"bank").trim().toLowerCase();
+  const accountInstitution=String(account?.institution||"").trim().toLowerCase();
+  const accountNumberLast4=account?.accountNumber?String(account.accountNumber).trim():null;
+
   if(isUuid(account?.id)){
     cloudId=String(account.id);
   }else{
-    const existing=await supabase!
-      .from("accounts")
-      .select("id")
-      .eq("user_id",uid)
-      .eq("name",account?.name||"Account")
-      .limit(1);
+    const cachedId=
+      cloudAccountIds.get(String(account?.id||"")) ||
+      cloudEntityIds.get(`account:${String(account?.id||"")}`);
+    if(isUuid(cachedId)){
+      cloudId=cachedId;
+    }else{
+      const existing=await supabase!
+        .from("accounts")
+        .select("*")
+        .eq("user_id",uid)
+        .eq("name",accountName);
 
-    if(existing.error)throw existing.error;
+      if(existing.error)throw existing.error;
 
-    cloudId=existing.data?.[0]?.id;
+      const candidates=(existing.data||[]).filter((row:any)=>!row?.is_deleted);
+      const exactMatch=candidates.find((row:any)=>
+        String(row.type||"bank").trim().toLowerCase()===accountType &&
+        String(row.institution||"").trim().toLowerCase()===accountInstitution &&
+        (!accountNumberLast4 || !row.account_number_last4 || String(row.account_number_last4).trim()===accountNumberLast4)
+      );
+      const typeMatch=candidates.filter((row:any)=>
+        String(row.type||"bank").trim().toLowerCase()===accountType
+      );
+      cloudId=exactMatch?.id || (typeMatch.length===1 ? typeMatch[0].id : candidates.length===1 ? candidates[0].id : undefined);
+    }
   }
 
   const row:any={
     user_id:uid,
-    name:account?.name||"Account",
+    name:accountName||"Account",
     institution:account?.institution||"",
+    account_number_last4:accountNumberLast4,
     type:account?.type||"bank",
     balance:Number(account?.balance||0),
     currency:account?.currency||"INR",
     connected:!!account?.connected,
     archived:!!account?.archived,
-    last_synced_at:account?.lastSyncedAt||null
+    last_synced_at:account?.lastSyncedAt||null,
+    is_deleted:false,
+    deleted_at:null,
   };
+
+  if(typeof account?.clientVersion==="number" && account.clientVersion>0){
+    row.client_version=Math.floor(account.clientVersion);
+  }
 
   /*
    * Only send id when it is a valid UUID or when an
@@ -445,19 +518,49 @@ export async function resolveCloudAccountId(
 }
 
 
-export async function deleteAccount(id:string){
+export async function deleteAccount(id:string, hint?:{name?:string;type?:string;institution?:string}){
   const uid=await userId();
 
   if(!uid)return;
 
-  if(!isUuid(id)){
-    logger.info("SKIP CLOUD ACCOUNT DELETE — LEGACY LOCAL ID");
+  if(!cloudEntityIdsHydrated){
+    await hydrateCloudEntityIds();
+  }
+
+  let resolvedCloudId:string|undefined=isUuid(id) ? id : undefined;
+  if(!resolvedCloudId){
+    const mapped=cloudAccountIds.get(id) || cloudEntityIds.get(`account:${id}`);
+    if(isUuid(mapped)){
+      resolvedCloudId=mapped;
+    }else if(hint?.name){
+      const lookup=await supabase!
+        .from("accounts")
+        .select("id,name,type,institution")
+        .eq("user_id",uid)
+        .eq("name",String(hint.name).trim());
+      if(!lookup.error && Array.isArray(lookup.data)){
+        const matches=lookup.data.filter((row:any)=>
+          (!hint.type || String(row.type||"").toLowerCase()===String(hint.type).toLowerCase()) &&
+          (!hint.institution || String(row.institution||"").toLowerCase()===String(hint.institution).toLowerCase())
+        );
+        if(matches.length===1){
+          resolvedCloudId=String(matches[0].id);
+        }
+      }
+    }
+  }
+
+  if(!resolvedCloudId){
+    logger.info("SKIP CLOUD ACCOUNT DELETE — NO CLOUD UUID MAPPED");
     return;
   }
 
   logger.info("DELETE ACCOUNT CLOUD REQUEST");
 
-  await softDeleteCloudRow("accounts",id,uid);
+  await softDeleteCloudRow("accounts",resolvedCloudId,uid);
+  cloudAccountIds.delete(id);
+  cloudEntityIds.delete(`account:${id}`);
+  void persistCloudEntityIds();
 
   logger.info("DELETE ACCOUNT CLOUD RESULT");
 }
@@ -468,16 +571,40 @@ export async function saveBudget(budget:any){
   if(!uid)return;
 
   const rollover = Boolean(budget.rollover);
+  const categoryName = String(budget.category || "Other").trim() || "Other";
   const row:any={
     user_id:uid,
-    category:budget.category,
+    category:categoryName,
     monthly_limit:budget.monthlyLimit,
     rollover,
     unused_action:budget.unusedAction ?? (rollover ? "carry_over" : "transfer_to_savings"),
+    is_deleted:false,
+    deleted_at:null,
   };
+
+  if(budget?.createdAt){
+    row.created_at=budget.createdAt;
+  }
 
   if(isUuid(budget?.id)){
     row.id=String(budget.id);
+  }else{
+    if(!cloudEntityIdsHydrated)await hydrateCloudEntityIds();
+    const mapped=cloudEntityIds.get(`budget:${String(budget?.id||"")}`);
+    if(isUuid(mapped)){
+      row.id=mapped;
+    }else{
+      const existing=await supabase!
+        .from("budgets")
+        .select("id,category,is_deleted")
+        .eq("user_id",uid);
+      if(!existing.error && Array.isArray(existing.data)){
+        const match=existing.data.find(
+          (b:any)=>!b.is_deleted && String(b.category||"").trim().toLowerCase()===categoryName.toLowerCase()
+        );
+        if(match?.id)row.id=String(match.id);
+      }
+    }
   }
 
   logger.info("SAVE BUDGET CLOUD ROW");
@@ -536,9 +663,8 @@ export async function saveLiability(liability:any){
     outstanding_amount:liability.outstandingAmount
   };
 
-  if(isUuid(liability?.id)){
-    row.id=String(liability.id);
-  }
+  const mappedId = await existingCloudId("liability", liability?.id);
+  if (mappedId) row.id = mappedId;
 
   const {data,error}=await supabase!
     .from("liabilities")
@@ -590,9 +716,8 @@ export async function saveAsset(asset:any){
     purchase_date:normalizeDate(asset.purchaseDate)
   };
 
-  if(isUuid(asset?.id)){
-    row.id=String(asset.id);
-  }
+  const mappedId = await existingCloudId("asset", asset?.id);
+  if (mappedId) row.id = mappedId;
 
   const {data,error}=await supabase!
     .from("assets")
@@ -646,9 +771,8 @@ export async function saveHolding(holding:any){
     currency:holding.currency
   };
 
-  if(isUuid(holding?.id)){
-    row.id=String(holding.id);
-  }
+  const mappedId = await existingCloudId("holding", holding?.id);
+  if (mappedId) row.id = mappedId;
 
   const {data,error}=await supabase!
     .from("holdings")
@@ -707,9 +831,8 @@ export async function saveInvestmentTransaction(t:any){
     note:t.note||null
   };
 
-  if(isUuid(t?.id)){
-    row.id=String(t.id);
-  }
+  const mappedId = await existingCloudId("investment_transaction", t?.id);
+  if (mappedId) row.id = mappedId;
 
   const {data,error}=await supabase!
     .from("investment_transactions")
@@ -770,19 +893,29 @@ export async function saveRecurring(rule:any){
     merchant:rule.merchant||null,
     frequency:rule.frequency,
     next_run:rule.nextRun,
-    active:rule.active
+    active:rule.active,
+    ...(rule.anchorDay!==undefined&&rule.anchorDay!==null?{anchor_day:Number(rule.anchorDay)}:{})
   };
 
-  if(isUuid(rule?.id)){
-    row.id=String(rule.id);
-  }
+  const mappedId = await existingCloudId("recurring", rule?.id);
+  if (mappedId) row.id = mappedId;
 
-  const {data,error}=await supabase!
+  let res=await supabase!
     .from("recurring_rules")
     .upsert(row)
     .select("id")
     .single();
 
+  if(res.error && String(res.error.message||"").includes("anchor_day")){
+    const {anchor_day:_ignored,...legacyRow}=row;
+    res=await supabase!
+      .from("recurring_rules")
+      .upsert(legacyRow)
+      .select("id")
+      .single();
+  }
+
+  const {data,error}=res;
   if(error)throw error;
 
   const localId=String(rule?.id||"");
@@ -826,9 +959,8 @@ export async function saveGoal(goal:any){
     deadline:normalizeDate(goal.deadline)
   };
 
-  if(isUuid(goal?.id)){
-    row.id=String(goal.id);
-  }
+  const mappedId = await existingCloudId("goal", goal?.id);
+  if (mappedId) row.id = mappedId;
 
   const {data,error}=await supabase!
     .from("goals")
@@ -927,9 +1059,10 @@ export async function saveTransaction(t:any){
     external_id:t.externalId??null
   };
 
-  if(isUuid(t.id)){
-    row.id=String(t.id);
-  }
+  const transactionCloudId = isUuid(t.id)
+    ? String(t.id)
+    : await resolveCloudEntityId("transaction", String(t.id || "")).catch(() => null);
+  if (transactionCloudId && isUuid(transactionCloudId)) row.id = transactionCloudId;
 
   logger.info("FINANCE SAVE TRANSACTION BEFORE SUPABASE UPSERT");
 
@@ -1052,7 +1185,8 @@ export async function saveFixedDeposit(fd: any) {
     tax_saver_80c: Boolean(fd.taxSaver80C),
     notes: fd.notes ?? null,
   };
-  if (isUuid(fd?.id)) row.id = String(fd.id);
+  const mappedId = await existingCloudId("fixed_deposit", fd?.id);
+  if (mappedId) row.id = mappedId;
   const { data, error } = await supabase!.from("fixed_deposits").upsert(row).select("id").single();
   if (error) throw error;
   const localId = String(fd?.id || "");
@@ -1081,8 +1215,11 @@ export async function saveSavingsSweep(sweep: any) {
     total_swept: Number(sweep.totalSwept || 0),
     breakdown: Array.isArray(sweep.breakdown) ? sweep.breakdown : [],
     destination_account_id: destinationCloudId,
+    is_deleted: false,
+    deleted_at: null,
   };
-  if (isUuid(sweep?.id)) row.id = String(sweep.id);
+  const mappedId = await existingCloudId("savings_sweep", sweep?.id);
+  if (mappedId) row.id = mappedId;
   const { data, error } = await supabase!
     .from("savings_sweeps")
     .upsert(row, { onConflict: "user_id,sweep_month" })
@@ -1093,6 +1230,35 @@ export async function saveSavingsSweep(sweep: any) {
   const cloudId = String(data.id);
   rememberCloudEntityId("savings_sweep", localId, cloudId);
   return { localId, cloudId };
+}
+
+export async function deleteSavingsSweep(id: string, sweepMonth?: string) {
+  const uid = await userId();
+  if (!uid) return;
+
+  if (!cloudEntityIdsHydrated) {
+    await hydrateCloudEntityIds();
+  }
+
+  const resolved = isUuid(id) ? id : cloudEntityIds.get(`savings_sweep:${id}`);
+  if (resolved) {
+    await softDeleteCloudRow("savings_sweeps", resolved, uid);
+    cloudEntityIds.delete(`savings_sweep:${id}`);
+    void persistCloudEntityIds();
+    return;
+  }
+
+  if (sweepMonth) {
+    const { data, error } = await supabase!
+      .from("savings_sweeps")
+      .select("id")
+      .eq("user_id", uid)
+      .eq("sweep_month", sweepMonth)
+      .limit(1);
+    if (!error && data?.[0]?.id) {
+      await softDeleteCloudRow("savings_sweeps", String(data[0].id), uid);
+    }
+  }
 }
 
 export async function saveDocument(doc: any) {
@@ -1110,7 +1276,8 @@ export async function saveDocument(doc: any) {
     document_date: normalizeDate(doc.documentDate),
     notes: doc.notes ?? null,
   };
-  if (isUuid(doc?.id)) row.id = String(doc.id);
+  const mappedId = await existingCloudId("document", doc?.id);
+  if (mappedId) row.id = mappedId;
   const { data, error } = await supabase!.from("documents").upsert(row).select("id").single();
   if (error) throw error;
   const localId = String(doc?.id || "");
@@ -1204,11 +1371,15 @@ export async function pullAll(uid?:string){
     const rows:any[]=[];
     let offset=0;
     while(true){
-      const pagedQuery=supabase!
+      let pagedQuery:any=supabase!
         .from(table)
         .select("*")
-        .eq("user_id",resolvedUid)
-        .range(offset,offset+PAGE_SIZE-1);
+        .eq("user_id",resolvedUid);
+
+      if(typeof pagedQuery?.order==="function"){
+        pagedQuery=pagedQuery.order("id",{ascending:true});
+      }
+      pagedQuery=pagedQuery.range(offset,offset+PAGE_SIZE-1);
 
       const res=await withTimeout<any>(
         pagedQuery,
@@ -1224,62 +1395,47 @@ export async function pullAll(uid?:string){
     return {data:rows,error:null};
   }
 
-  for(const table of coreTables){
-
-    logger.info("FINANCE PULLALL BEFORE TABLE QUERY");
-
-    try{
-
-      logger.info("FINANCE PULLALL TABLE QUERY BEFORE INVOCATION");
-
-      const tableResult=await selectAllForUser(table);
-
-      const {
-        data,
-        error
-      } = tableResult;
-
-      logger.info("FINANCE PULLALL AFTER TABLE QUERY");
-
-      if(error){
-
-        logger.error("FINANCE PULLALL TABLE QUERY RETURNED ERROR");
-
+  await Promise.all([
+    ...coreTables.map(async(table)=>{
+      logger.info("FINANCE PULLALL BEFORE TABLE QUERY");
+      try{
+        logger.info("FINANCE PULLALL TABLE QUERY BEFORE INVOCATION");
+        const tableResult=await selectAllForUser(table);
+        const {data,error}=tableResult;
+        logger.info("FINANCE PULLALL AFTER TABLE QUERY");
+        if(error){
+          logger.error("FINANCE PULLALL TABLE QUERY RETURNED ERROR");
+          throw error;
+        }
+        out[table]=data??[];
+      }catch(error){
+        logger.error("FINANCE PULLALL TABLE QUERY THREW");
         throw error;
       }
-
-      out[table]=data??[];
-
-    }catch(error){
-
-      logger.error("FINANCE PULLALL TABLE QUERY THREW");
-
-      throw error;
-    }
-  }
-
-  for(const table of optionalV2Tables){
-    try{
-      const {data,error}=await selectAllForUser(table);
-      if(error){
-        const msg=String(error.message||"");
+    }),
+    ...optionalV2Tables.map(async(table)=>{
+      try{
+        const {data,error}=await selectAllForUser(table);
+        if(error){
+          const msg=String(error.message||"");
+          if(msg.includes("does not exist")||msg.includes("schema cache")){
+            out[table]=[];
+            return;
+          }
+          throw error;
+        }
+        out[table]=data??[];
+      }catch(error:any){
+        const msg=String(error?.message||"");
         if(msg.includes("does not exist")||msg.includes("schema cache")){
           out[table]=[];
-          continue;
+        }else{
+          logger.error(`Optional table pull failed (${table})`);
+          throw error;
         }
-        throw error;
       }
-      out[table]=data??[];
-    }catch(error:any){
-      const msg=String(error?.message||"");
-      if(msg.includes("does not exist")||msg.includes("schema cache")){
-        out[table]=[];
-      }else{
-        logger.error(`Optional table pull failed (${table})`);
-        throw error;
-      }
-    }
-  }
+    }),
+  ]);
 
   logger.info("FINANCE PULLALL ALL TABLES COMPLETE");
 
@@ -1303,7 +1459,7 @@ export async function pullAll(uid?:string){
 export async function replaceCloudSnapshot(payload:any){
   const uid=await userId();
 
-  if(!uid)return;
+  if(!uid)throw new Error("Sign in before uploading the backup.");
 
   const isUuid=(value:any)=>{
     return typeof value==="string" &&
@@ -1338,60 +1494,93 @@ export async function replaceCloudSnapshot(payload:any){
 
   const existingAccounts=await supabase!
     .from("accounts")
-    .select("id,name")
+    .select("*")
     .eq("user_id",uid);
 
   if(existingAccounts.error)throw existingAccounts.error;
 
-  const existingByName=new Map<string,string>();
+  const existingByStrongKey=new Map<string,string>();
+  const existingByWeakKey=new Map<string,string|null>();
+  const existingByUniqueName=new Map<string,string|null>();
+
+  const accStrong=(name:string,type:string,inst:string)=>
+    `${name.trim().toLowerCase()}|${type.trim().toLowerCase()}|${inst.trim().toLowerCase()}`;
+  const accWeak=(name:string,type:string)=>
+    `${name.trim().toLowerCase()}|${type.trim().toLowerCase()}`;
 
   for(const row of existingAccounts.data||[]){
-    if(row.name){
-      existingByName.set(
-        String(row.name).trim().toLowerCase(),
-        String(row.id)
-      );
-    }
+    if(!row?.name||row?.is_deleted)continue;
+    const idStr=String(row.id);
+    const nameStr=String(row.name);
+    const typeStr=String(row.type||"bank");
+    const instStr=String(row.institution||"");
+
+    const sk=accStrong(nameStr,typeStr,instStr);
+    if(!existingByStrongKey.has(sk))existingByStrongKey.set(sk,idStr);
+
+    const wk=accWeak(nameStr,typeStr);
+    existingByWeakKey.set(wk,existingByWeakKey.has(wk)?null:idStr);
+
+    const nk=nameStr.trim().toLowerCase();
+    existingByUniqueName.set(nk,existingByUniqueName.has(nk)?null:idStr);
   }
 
-  const accountRows=allLocalAccounts.map((a:any)=>{
+  const seenAccountIds=new Set<string>();
+  const accountRows:any[]=[];
+  for(const a of allLocalAccounts){
     const oldId=String(a.id||"");
-    const nameKey=String(a.name||"Account").trim().toLowerCase();
+    const nameVal=String(a.name||"Account");
+    const typeVal=String(a.type||"bank");
+    const instVal=String(a.institution||"");
+    const nameKey=nameVal.trim().toLowerCase();
 
     let cloudId:string|undefined;
 
     if(isUuid(oldId)){
       cloudId=oldId;
     }else{
-      cloudId=resolveMappedUuid("account",oldId) || existingByName.get(nameKey);
+      cloudId=
+        resolveMappedUuid("account",oldId) ||
+        existingByStrongKey.get(accStrong(nameVal,typeVal,instVal)) ||
+        existingByWeakKey.get(accWeak(nameVal,typeVal)) ||
+        existingByUniqueName.get(nameKey) ||
+        undefined;
     }
 
     const row:any={
       user_id:uid,
-      name:a.name||"Account",
-      institution:a.institution||"",
-      type:a.type||"bank",
+      name:nameVal,
+      institution:instVal,
+      account_number_last4:a.accountNumber||null,
+      type:typeVal,
       balance:Number(a.balance||0),
       currency:a.currency||"INR",
       connected:!!a.connected,
       archived:!!a.archived,
-      last_synced_at:a.lastSyncedAt||null
+      last_synced_at:a.lastSyncedAt||null,
+      is_deleted:false,
+      deleted_at:null,
     };
 
     if(cloudId){
+      if(seenAccountIds.has(cloudId)){
+        accountIdMap.set(oldId,cloudId);
+        continue;
+      }
+      seenAccountIds.add(cloudId);
       row.id=cloudId;
       accountIdMap.set(oldId,cloudId);
     }
 
-    return row;
-  });
+    accountRows.push(row);
+  }
 
   if(accountRows.length){
 
     const {data,error}=await supabase!
       .from("accounts")
       .upsert(accountRows)
-      .select("id,name");
+      .select("id,name,type,institution");
 
     if(error)throw error;
 
@@ -1401,17 +1590,14 @@ export async function replaceCloudSnapshot(payload:any){
 
       if(accountIdMap.has(oldId))continue;
 
-      const nameKey=
-        String(localAccount.name||"Account")
-          .trim()
-          .toLowerCase();
-
-      const cloudAccount=(data||[]).find(
-        (x:any)=>
-          String(x.name||"")
-            .trim()
-            .toLowerCase()===nameKey
+      const sk=accStrong(
+        String(localAccount.name||"Account"),
+        String(localAccount.type||"bank"),
+        String(localAccount.institution||"")
       );
+      const cloudAccount=
+        (data||[]).find((x:any)=>accStrong(String(x.name||""),String(x.type||"bank"),String(x.institution||""))===sk) ||
+        (data||[]).find((x:any)=>String(x.name||"").trim().toLowerCase()===String(localAccount.name||"").trim().toLowerCase());
 
       if(cloudAccount){
         const resolved=String(cloudAccount.id);
@@ -1425,13 +1611,13 @@ export async function replaceCloudSnapshot(payload:any){
 
   const existingHoldings=await supabase!
     .from("holdings")
-    .select("id,symbol")
+    .select("id,symbol,is_deleted")
     .eq("user_id",uid);
 
+  const existingBySymbol=new Map<string,string>();
   if(!existingHoldings.error){
-    const existingBySymbol=new Map<string,string>();
     for(const row of existingHoldings.data||[]){
-      if(row.symbol){
+      if(row.symbol&&!row.is_deleted){
         existingBySymbol.set(String(row.symbol).trim().toUpperCase(),String(row.id));
       }
     }
@@ -1443,6 +1629,51 @@ export async function replaceCloudSnapshot(payload:any){
         (sym ? existingBySymbol.get(sym) : undefined);
       if(oldId && resolved){
         holdingIdMap.set(oldId,resolved);
+      }
+    }
+  }
+
+  if((payload.holdings||[]).length){
+    const holdingRows=(payload.holdings||[]).map((x:any)=>{
+      const id=resolveMappedUuid("holding",x.id)||holdingIdMap.get(String(x.id||""));
+      return {
+        user_id:uid,
+        ...(id?{id}:{}),
+        symbol:x.symbol||"",
+        name:x.name||"Holding",
+        quantity:Number(x.quantity||0),
+        average_cost:Number(x.averageCost||0),
+        current_price:Number(x.currentPrice||0),
+        asset_class:x.assetClass||"other",
+        currency:x.currency||"INR",
+        is_deleted:false,
+        deleted_at:null,
+      };
+    });
+    const {data:upsertedHoldings,error:hErr}=await supabase!
+      .from("holdings")
+      .upsert(holdingRows)
+      .select("id,symbol,name");
+    if(hErr)throw hErr;
+
+    for(const h of payload.holdings||[]){
+      const oldId=String(h.id||"");
+      if(!oldId)continue;
+      if(isUuid(oldId)){
+        holdingIdMap.set(oldId,oldId);
+        continue;
+      }
+      if(holdingIdMap.has(oldId))continue;
+      const sym=String(h.symbol||"").trim().toUpperCase();
+      const matched=(upsertedHoldings||[]).find((row:any)=>
+        sym
+          ? String(row.symbol||"").trim().toUpperCase()===sym
+          : String(row.name||"").trim().toLowerCase()===String(h.name||"").trim().toLowerCase()
+      );
+      if(matched?.id){
+        const resolvedId=String(matched.id);
+        holdingIdMap.set(oldId,resolvedId);
+        rememberCloudEntityId("holding",oldId,resolvedId);
       }
     }
   }
@@ -1524,6 +1755,27 @@ export async function replaceCloudSnapshot(payload:any){
     if(error)throw error;
   }
 
+  const existingBudgetsRes=await supabase!
+    .from("budgets")
+    .select("id,category,is_deleted")
+    .eq("user_id",uid);
+  const existingBudgetsByCat=new Map<string,string>();
+  if(!existingBudgetsRes.error&&Array.isArray(existingBudgetsRes.data)){
+    for(const b of existingBudgetsRes.data){
+      if(!b.is_deleted&&b.category){
+        existingBudgetsByCat.set(String(b.category).trim().toLowerCase(),String(b.id));
+      }
+    }
+  }
+
+  const seenBudgetCategories=new Set<string>();
+  const dedupedBudgets=(payload.budgets||[]).filter((b:any)=>{
+    const k=String(b.category||"Other").trim().toLowerCase();
+    if(seenBudgetCategories.has(k))return false;
+    seenBudgetCategories.add(k);
+    return true;
+  });
+
   const simpleRows=[
     ["assets",payload.assets||[],(x:any)=>{
       const id=resolveMappedUuid("asset",x.id);
@@ -1561,30 +1813,19 @@ export async function replaceCloudSnapshot(payload:any){
       };
     }],
 
-    ["budgets",payload.budgets||[],(x:any)=>{
-      const id=resolveMappedUuid("budget",x.id);
+    ["budgets",dedupedBudgets,(x:any)=>{
+      const cat=String(x.category||"Other").trim()||"Other";
+      const id=resolveMappedUuid("budget",x.id)||existingBudgetsByCat.get(cat.toLowerCase());
       return {
         user_id:uid,
         ...(id?{id}:{}),
-        category:x.category||"Other",
+        category:cat,
         monthly_limit:Number(x.monthlyLimit||0),
         rollover:!!x.rollover,
-        unused_action:x.unusedAction??(x.rollover?"carry_over":"transfer_to_savings")
-      };
-    }],
-
-    ["holdings",payload.holdings||[],(x:any)=>{
-      const id=resolveMappedUuid("holding",x.id)||holdingIdMap.get(String(x.id||""));
-      return {
-        user_id:uid,
-        ...(id?{id}:{}),
-        symbol:x.symbol||"",
-        name:x.name||"Holding",
-        quantity:Number(x.quantity||0),
-        average_cost:Number(x.averageCost||0),
-        current_price:Number(x.currentPrice||0),
-        asset_class:x.assetClass||"other",
-        currency:x.currency||"INR"
+        unused_action:x.unusedAction??(x.rollover?"carry_over":"transfer_to_savings"),
+        ...(x.createdAt?{created_at:x.createdAt}:{}),
+        is_deleted:false,
+        deleted_at:null,
       };
     }],
 
@@ -1601,7 +1842,8 @@ export async function replaceCloudSnapshot(payload:any){
         merchant:x.merchant||null,
         frequency:x.frequency||"monthly",
         next_run:x.nextRun||new Date().toISOString(),
-        active:x.active!==false
+        active:x.active!==false,
+        ...(x.anchorDay!==undefined&&x.anchorDay!==null?{anchor_day:Number(x.anchorDay)}:{})
       };
     }],
 
@@ -1680,9 +1922,15 @@ export async function replaceCloudSnapshot(payload:any){
     const rows=items.map(mapper);
 
     const conflictOptions=table==="savings_sweeps"?{onConflict:"user_id,sweep_month"}:undefined;
-    const {error}=await supabase!
+    let {error}=await supabase!
       .from(table)
       .upsert(rows,conflictOptions);
+
+    if(error && table==="recurring_rules" && String(error.message||"").includes("anchor_day")){
+      const fallbackRows=rows.map(({anchor_day:_ignored,...rest}:any)=>rest);
+      const retry=await supabase!.from(table).upsert(fallbackRows);
+      error=retry.error;
+    }
 
     if(error){
       const msg=String(error.message||"");
@@ -1728,23 +1976,47 @@ export async function purgeCloudUserData(uid?: string) {
   ];
 
   const failedTables: string[] = [];
-  for (const table of tables) {
-    try {
-      const { error } = await supabase.from(table).delete().eq("user_id", resolvedUid);
-      if (error) {
-        const msg = String(error.message || "");
-        if (!msg.includes("does not exist") && !msg.includes("schema cache")) {
-          failedTables.push(`${table}: ${msg}`);
+  const batchSize = 6;
+  for (let i = 0; i < tables.length; i += batchSize) {
+    const chunk = tables.slice(i, i + batchSize);
+    await Promise.all(
+      chunk.map(async (table) => {
+        try {
+          const { error } = await supabase!.from(table).delete().eq("user_id", resolvedUid);
+          if (error) {
+            const msg = String(error.message || "");
+            if (!msg.includes("does not exist") && !msg.includes("schema cache")) {
+              failedTables.push(`${table}: ${msg}`);
+            }
+          }
+        } catch (e: any) {
+          failedTables.push(`${table}: ${e?.message || "delete failed"}`);
         }
-      }
-    } catch (e: any) {
-      failedTables.push(`${table}: ${e?.message || "delete failed"}`);
-    }
+      })
+    );
   }
 
   if (failedTables.length > 0) {
     logger.error("Cloud user data purge had errors");
     throw new Error(`Could not purge cloud tables: ${failedTables.join("; ")}`);
   }
+
+  // Best-effort purge of private uploaded files in 'finance-vault/<uid>/*'
+  try {
+    const { data: objects } = await supabase.storage.from("finance-vault").list(resolvedUid, { limit: 1000 });
+    if (Array.isArray(objects) && objects.length > 0) {
+      const paths = objects
+        .map((obj) => obj?.name)
+        .filter((name): name is string => typeof name === "string" && name.length > 0)
+        .map((name) => `${resolvedUid}/${name}`);
+      if (paths.length > 0) {
+        await supabase.storage.from("finance-vault").remove(paths).catch(() => undefined);
+      }
+    }
+  } catch {
+    // Ignore if storage bucket does not exist on this project
+  }
+
+  await clearCloudEntityMappings();
 }
 
